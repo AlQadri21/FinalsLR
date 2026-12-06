@@ -379,37 +379,37 @@ git commit -m "feat: add typed Magisk root gateway"
 - `data class GameDataLocation(val packageName: String, val targetFilePath: String, val backupDirectory: String)`
 - `interface SwapJournal { suspend fun begin(profileId: ProfileId, activePath: String, backupPath: String): Unit; suspend fun commit(): Unit; suspend fun rollback(): Unit }`
 
-- [ ] **Step 1: Create dummy fixtures and failing vault tests**
+- [x] **Step 1: Create dummy fixtures and failing vault tests**
 
 Test import, file hashing, profile manifest creation, and rejection of an
 unexpected filename. The fixture contents must be dummy values and never real
 session data.
 
-- [ ] **Step 2: Run vault tests to verify failure**
+- [x] **Step 2: Run vault tests to verify failure**
 
 Expected: FAIL because the vault and manifest code do not exist.
 
-- [ ] **Step 3: Implement import and protected storage**
+- [x] **Step 3: Implement import and protected storage**
 
 Import through the Android document picker, copy into app-private storage, hash
 the file, and persist only metadata plus the protected file reference.
 
-- [ ] **Step 4: Write failure-injection swap tests**
+- [x] **Step 4: Write failure-injection swap tests**
 
 Inject failures after stop, backup, copy, and verification. Assert that every
 failure leaves a recoverable backup and never reports success.
 
-- [ ] **Step 5: Implement swap journal and rollback**
+- [x] **Step 5: Implement swap journal and rollback**
 
 Require the game process controller to report stopped before file operations.
 Use a temporary destination, verify SHA-256, then commit the replacement.
 
-- [ ] **Step 6: Run all vault/swap tests**
+- [x] **Step 6: Run all vault/swap tests**
 
 Expected: PASS for successful swap, missing file, hash mismatch, and every
 failure-injection rollback case.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add app/src/main/kotlin/com/finalslr/data/vault app/src/main/kotlin/com/finalslr/platform/game fixtures app/src/test

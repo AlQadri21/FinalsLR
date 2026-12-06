@@ -43,6 +43,42 @@ data class InputSwipe(
     }
 }
 
+data class BackupActiveProfile(val backupPath: String) : RootCommand {
+    init {
+        require(BACKUP_PATH_PATTERN.matches(backupPath)) {
+            "Backup path must stay inside the app-private profile backup directory"
+        }
+    }
+}
+
+data class StageProfileFile(val sourcePath: String) : RootCommand {
+    init {
+        require(STAGING_PATH_PATTERN.matches(sourcePath)) {
+            "Staged source must stay inside app-private profile staging"
+        }
+    }
+}
+
+data object CommitStagedProfile : RootCommand
+
+data class RestoreProfileBackup(val backupPath: String) : RootCommand {
+    init {
+        require(BACKUP_PATH_PATTERN.matches(backupPath)) {
+            "Backup path must stay inside the app-private profile backup directory"
+        }
+    }
+}
+
+data class HashProfileFile(val path: String) : RootCommand {
+    init {
+        require(
+            path == GAME_PROFILE_PATH ||
+                path == GAME_STAGED_PATH ||
+                BACKUP_PATH_PATTERN.matches(path),
+        ) { "Hash path is not an allowlisted profile file" }
+    }
+}
+
 internal object RootCommandEncoder {
     fun encode(command: RootCommand): String = when (command) {
         CheckEffectiveUid -> "id"
@@ -52,9 +88,70 @@ internal object RootCommandEncoder {
         is InputTap -> "input tap ${command.point.x} ${command.point.y}"
         is InputSwipe -> "input swipe ${command.from.x} ${command.from.y} " +
             "${command.to.x} ${command.to.y} ${command.durationMs}"
+        is BackupActiveProfile -> backupCommand(command.backupPath)
+        is StageProfileFile -> stageCommand(command.sourcePath)
+        CommitStagedProfile -> commitCommand()
+        is RestoreProfileBackup -> restoreCommand(command.backupPath)
+        is HashProfileFile -> "sha256sum ${quoteValidatedPath(command.path)}"
     }
 
     private fun quoteValidatedPath(path: String): String = "'$path'"
+
+    private fun backupCommand(backupPath: String): String = """
+        set -eu
+        source='$GAME_PROFILE_PATH'
+        destination='$backupPath'
+        temporary="${'$'}{destination}.tmp"
+        test -f "${'$'}source"
+        test ! -e "${'$'}destination"
+        rm -f "${'$'}temporary"
+        cp -p "${'$'}source" "${'$'}temporary"
+        mv "${'$'}temporary" "${'$'}destination"
+        sync
+    """.trimIndent()
+
+    private fun stageCommand(sourcePath: String): String = """
+        set -eu
+        source='$sourcePath'
+        target='$GAME_PROFILE_PATH'
+        temporary='$GAME_STAGED_PATH'
+        test -f "${'$'}source"
+        test -f "${'$'}target"
+        rm -f "${'$'}temporary"
+        cp "${'$'}source" "${'$'}temporary"
+        chown --reference="${'$'}target" "${'$'}temporary"
+        chmod --reference="${'$'}target" "${'$'}temporary"
+        restorecon "${'$'}temporary"
+        sha256sum "${'$'}temporary"
+    """.trimIndent()
+
+    private fun commitCommand(): String = """
+        set -eu
+        test -f '$GAME_STAGED_PATH'
+        test -f '$GAME_PROFILE_PATH'
+        mv '$GAME_STAGED_PATH' '$GAME_PROFILE_PATH'
+        restorecon '$GAME_PROFILE_PATH'
+        sync
+    """.trimIndent()
+
+    private fun restoreCommand(backupPath: String): String = """
+        set -eu
+        backup='$backupPath'
+        target='$GAME_PROFILE_PATH'
+        temporary="${'$'}{target}.finalslr-restore.tmp"
+        test -f "${'$'}backup"
+        expected="${'$'}(sha256sum "${'$'}backup" | cut -d ' ' -f 1)"
+        cp "${'$'}backup" "${'$'}temporary"
+        chown --reference="${'$'}backup" "${'$'}temporary"
+        chmod --reference="${'$'}backup" "${'$'}temporary"
+        restorecon "${'$'}temporary"
+        actual="${'$'}(sha256sum "${'$'}temporary" | cut -d ' ' -f 1)"
+        test "${'$'}actual" = "${'$'}expected"
+        mv "${'$'}temporary" "${'$'}target"
+        restorecon "${'$'}target"
+        rm -f '$GAME_STAGED_PATH'
+        sync
+    """.trimIndent()
 }
 
 private fun ScreenPoint.isOnScreen(): Boolean =
@@ -63,6 +160,16 @@ private fun ScreenPoint.isOnScreen(): Boolean =
 private const val GAME_PACKAGE = "com.linecorp.LGRGS"
 private const val DISPLAY_WIDTH = 1080
 private const val DISPLAY_HEIGHT = 1920
+private const val GAME_PROFILE_PATH =
+    "/data/user/0/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml"
+private const val GAME_STAGED_PATH =
+    "/data/user/0/com.linecorp.LGRGS/shared_prefs/.finalslr-profile.tmp"
 private val CAPTURE_PATH_PATTERN = Regex(
     "^/sdcard/Android/data/com\\.finals\\.lr/files/captures/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.png$",
+)
+private val BACKUP_PATH_PATTERN = Regex(
+    "^/data/user/0/com\\.finals\\.lr/files/profile-backups/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.xml$",
+)
+private val STAGING_PATH_PATTERN = Regex(
+    "^/data/user/0/com\\.finals\\.lr/files/profile-staging/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.tmp$",
 )

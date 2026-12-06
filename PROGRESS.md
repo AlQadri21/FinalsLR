@@ -2,8 +2,8 @@
 
 ## Current status
 
-**Phase:** Task 4 — typed root gateway  
-**Implementation:** Scaffold, domain/state machine, Room, and typed root gateway implemented  
+**Phase:** Task 5 complete — encrypted vault and safe swap engine  
+**Implementation:** Scaffold, domain/state machine, Room, typed root gateway, encrypted vault, and rollback engine implemented  
 **Device modifications:** None performed  
 **Root changes:** None performed; existing Magisk root was only verified
 **Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
@@ -61,6 +61,12 @@ generated in the project.
   paths/coordinates, timeout bounds, and sanitized process failures.
 - Root security unit tests passed. Instrumentation ran on `SM-P615N - 12`;
   actual root check was skipped because it is not the authorized Redmi target.
+- Added Android Keystore AES-GCM profile storage, SHA-256 manifests, streaming
+  import for Android document-picker content, fixed game-data location
+  validation, and a persistent swap journal.
+- Safe switch engine tests cover stopped-game requirement, hash verification,
+  rollback on failure/cancellation, retry recovery, and failure injection.
+- Full unit suite and debug APK build passed after Task 5.
 - Scanned account-folder metadata only: 16 profile directories, each with
   `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
   not read.
@@ -80,9 +86,9 @@ generated in the project.
 
 ## Next steps
 
-1. Re-run the Magisk root check when the authorized Redmi (`begonia`) is
+1. Add game process, screenshot, and input adapters.
+2. Re-run the Magisk root check when the authorized Redmi (`begonia`) is
    connected.
-2. Build the profile vault and rollback-safe dummy profile switching.
 3. Decide whether to import `info.txt` and `team.png` as optional profile
    metadata.
 4. Confirm the app import/copy workflow for the 16 prepared profile folders.
@@ -97,6 +103,8 @@ generated in the project.
   implemented.
 - No game file has been read, copied, or modified.
 - No game data file has been read, copied, or modified.
+- Vault and swap tests use dummy profiles/fake stores; no real profile has been
+  imported or switched.
 - No UI template has been captured.
 - No automation action has been executed.
 - No scheduler has been configured.
