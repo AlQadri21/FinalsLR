@@ -44,8 +44,8 @@ class TaskStateMachineTest {
         val sequence = listOf(
             AutomationState.CHECK_PERMISSIONS,
             AutomationState.SELECT_PROFILE,
-            AutomationState.BACKUP_ACTIVE_PROFILE,
             AutomationState.STOP_GAME,
+            AutomationState.BACKUP_ACTIVE_PROFILE,
             AutomationState.SWAP_PROFILE,
             AutomationState.VERIFY_PROFILE,
             AutomationState.LAUNCH_GAME,

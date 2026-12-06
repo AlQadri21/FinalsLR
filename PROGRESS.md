@@ -2,8 +2,8 @@
 
 ## Current status
 
-**Phase:** Task 7 complete — template matching and OCR
-**Implementation:** Scaffold, domain/state machine, Room, typed root gateway, encrypted vault, safe swap engine, game adapters, template matching, and OCR implemented
+**Phase:** Task 8 complete — single-profile daily task runner
+**Implementation:** Scaffold, domain/state machine, Room, typed root gateway, encrypted vault, safe swap engine, game adapters, template matching, OCR, and daily runner implemented
 **Device modifications:** None performed  
 **Root changes:** None performed; existing Magisk root was only verified
 **Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
@@ -81,6 +81,12 @@ generated in the project.
   have JVM tests.
 - Focused instrumentation and full `test assembleDebug` passed after Task 7;
   no real game screenshots or inputs were used.
+- Added a single-profile runner with preflight checks, ordered state transitions,
+  per-task idempotency, template-gated taps, OCR confirmation, timeouts/retries,
+  typed failure events, and cancellation recovery.
+- Failure-path JVM tests cover root denial, missing templates, ambiguous OCR,
+  slow matcher timeout, game crash, rollback recovery, and cancellation. Full
+  `test assembleDebug` passed after Task 8.
 - Scanned account-folder metadata only: 16 profile directories, each with
   `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
   not read.
@@ -105,8 +111,8 @@ generated in the project.
 2. Decide whether to import `info.txt` and `team.png` as optional profile
    metadata.
 3. Confirm the app import/copy workflow for the 16 prepared profile folders.
-4. Implement the single-profile daily task runner.
-5. Build the first floating overlay prototype.
+4. Build the first floating overlay prototype.
+5. Add multi-profile queue and daily scheduler.
 6. Record and test one daily-login flow.
 
 ## Not started

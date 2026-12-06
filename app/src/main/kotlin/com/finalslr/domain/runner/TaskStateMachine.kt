@@ -52,9 +52,9 @@ class TaskStateMachine(
     private fun AutomationState.next(): AutomationState? = when (this) {
         AutomationState.CHECK_ROOT -> AutomationState.CHECK_PERMISSIONS
         AutomationState.CHECK_PERMISSIONS -> AutomationState.SELECT_PROFILE
-        AutomationState.SELECT_PROFILE -> AutomationState.BACKUP_ACTIVE_PROFILE
-        AutomationState.BACKUP_ACTIVE_PROFILE -> AutomationState.STOP_GAME
-        AutomationState.STOP_GAME -> AutomationState.SWAP_PROFILE
+        AutomationState.SELECT_PROFILE -> AutomationState.STOP_GAME
+        AutomationState.STOP_GAME -> AutomationState.BACKUP_ACTIVE_PROFILE
+        AutomationState.BACKUP_ACTIVE_PROFILE -> AutomationState.SWAP_PROFILE
         AutomationState.SWAP_PROFILE -> AutomationState.VERIFY_PROFILE
         AutomationState.VERIFY_PROFILE -> AutomationState.LAUNCH_GAME
         AutomationState.LAUNCH_GAME -> AutomationState.WAIT_FOR_HOME

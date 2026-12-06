@@ -541,26 +541,26 @@ git commit -m "feat: add safe template matching and OCR contracts"
 - `data class DailyTaskDependencies(val stateMachine: TaskStateMachine, val profileSwitcher: ProfileSwitcher, val gameController: GameProcessController, val frameSource: ScreenCapture, val inputController: InputController, val matcher: TemplateMatcher, val ocr: OcrEngine, val ledger: RunLedger, val recovery: RecoveryManager)`
 - `class DailyTaskRunner(private val dependencies: DailyTaskDependencies) { suspend fun run(profileId: ProfileId, definitions: List<TaskDefinition>): Flow<RunEvent> }`
 
-- [ ] **Step 1: Write fake-adapter runner tests**
+- [x] **Step 1: Write fake-adapter runner tests**
 
 Test the complete happy path from root check through verification and completion.
 Test missing template, OCR ambiguity, timeout, game crash, and rollback events.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Expected: FAIL because the runner does not exist.
 
-- [ ] **Step 3: Implement the runner**
+- [x] **Step 3: Implement the runner**
 
 Compose the interfaces from Tasks 2–7. Every action must capture a frame,
 match/verify before input, enforce timeout/retry limits, and emit a typed
 `RunEvent`.
 
-- [ ] **Step 4: Run runner tests**
+- [x] **Step 4: Run runner tests**
 
 Expected: all happy-path and failure-path tests PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add app/src/main/kotlin/com/finalslr/domain/runner app/src/main/kotlin/com/finalslr/automation/recovery app/src/test
