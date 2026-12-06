@@ -486,37 +486,37 @@ git commit -m "feat: add runtime game process and input adapters"
 - `interface OcrEngine { suspend fun read(frame: Bitmap, region: Rect?): OcrResult }`
 - `interface TemplateRecorder { suspend fun record(state: String, frame: Bitmap, region: Rect): Template }`
 
-- [ ] **Step 1: Write matcher tests**
+- [x] **Step 1: Write matcher tests**
 
 Test exact synthetic match, scaled/shifted match, missing template, and a
 below-threshold false match. The initial default confidence is `0.90` and is
 configurable per action.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Expected: FAIL because the matcher and template models do not exist.
 
-- [ ] **Step 3: Implement repository and OpenCV matcher**
+- [x] **Step 3: Implement repository and OpenCV matcher**
 
 Store templates under the display profile, return match coordinates and
 confidence, and never return a tap instruction for a below-threshold result.
 
-- [ ] **Step 4: Add OCR contract and fake tests**
+- [x] **Step 4: Add OCR contract and fake tests**
 
 Test that ambiguous OCR returns an explicit `AMBIGUOUS` result rather than a
 claim-success result.
 
-- [ ] **Step 5: Integrate on-device OCR**
+- [x] **Step 5: Integrate on-device OCR**
 
 Add ML Kit text recognition behind `OcrEngine`; keep the runner independent of
 the concrete OCR provider.
 
-- [ ] **Step 6: Run automation unit tests**
+- [x] **Step 6: Run automation unit tests**
 
 Expected: matcher and OCR contract tests PASS without requiring a real game
 screen or network connection.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```powershell
 git add app/src/main/kotlin/com/finalslr/automation fixtures/screens app/src/test

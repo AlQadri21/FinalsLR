@@ -2,8 +2,8 @@
 
 ## Current status
 
-**Phase:** Task 6 adapters implemented; authorized-device smoke test deferred
-**Implementation:** Scaffold, domain/state machine, Room, typed root gateway, encrypted vault, rollback engine, and game adapters implemented
+**Phase:** Task 7 complete — template matching and OCR
+**Implementation:** Scaffold, domain/state machine, Room, typed root gateway, encrypted vault, safe swap engine, game adapters, template matching, and OCR implemented
 **Device modifications:** None performed  
 **Root changes:** None performed; existing Magisk root was only verified
 **Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
@@ -73,6 +73,14 @@ generated in the project.
   verification, and connected instrumentation passed on `SM-P615N - 12`.
 - Synthetic screenshot instrumentation passed; tests requiring the authorized
   `begonia` skipped on the Samsung. No game stop/start or game-file action ran.
+- Added profile-scoped template storage/recording, confidence-gated tap decisions,
+  OpenCV exact/scaled image matching, and bundled ML Kit OCR with explicit
+  ambiguous/empty/failure results.
+- Synthetic OpenCV tests cover exact, scaled, missing, unrelated, and mismatched
+  display-profile cases. OCR ambiguity and configurable confidence contracts
+  have JVM tests.
+- Focused instrumentation and full `test assembleDebug` passed after Task 7;
+  no real game screenshots or inputs were used.
 - Scanned account-folder metadata only: 16 profile directories, each with
   `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
   not read.
@@ -97,7 +105,7 @@ generated in the project.
 2. Decide whether to import `info.txt` and `team.png` as optional profile
    metadata.
 3. Confirm the app import/copy workflow for the 16 prepared profile folders.
-4. Build template matching and OCR.
+4. Implement the single-profile daily task runner.
 5. Build the first floating overlay prototype.
 6. Record and test one daily-login flow.
 
