@@ -1,0 +1,90 @@
+package com.finals.lr.platform.game
+
+import com.finals.lr.domain.model.ScreenPoint
+import com.finals.lr.platform.root.ForceStop
+import com.finals.lr.platform.root.InputSwipe
+import com.finals.lr.platform.root.InputTap
+import com.finals.lr.platform.root.IsPackageRunning
+import com.finals.lr.platform.root.LaunchPackage
+import com.finals.lr.platform.root.RootCommand
+import com.finals.lr.platform.root.RootResult
+import com.finals.lr.platform.root.RootShell
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GameAdapterTest {
+    @Test
+    fun restartStopsAndConfirmsStoppedBeforeLaunching() = runBlocking {
+        val shell = FakeRootShell(
+            isPackageRunning = listOf(
+                RootResult(exitCode = 1, output = ""),
+            ),
+        )
+        val controller = RootGameProcessController(shell)
+
+        controller.restart()
+
+        assertEquals(
+            listOf(
+                ForceStop("com.linecorp.LGRGS"),
+                IsPackageRunning,
+                LaunchPackage("com.linecorp.LGRGS"),
+            ),
+            shell.commands,
+        )
+    }
+
+    @Test
+    fun inputAdapterUsesTypedTapAndSwipeCommands() = runBlocking {
+        val shell = FakeRootShell()
+        val input = RootInputController(shell)
+
+        input.tap(ScreenPoint(100, 200))
+        input.swipe(ScreenPoint(100, 200), ScreenPoint(300, 500), durationMs = 400)
+
+        assertEquals(
+            listOf(
+                InputTap(ScreenPoint(100, 200)),
+                InputSwipe(ScreenPoint(100, 200), ScreenPoint(300, 500), 400),
+            ),
+            shell.commands,
+        )
+    }
+
+    @Test
+    fun unsupportedDisplayProfileFailsClosed() {
+        assertTrue(DeviceDisplayProfile(1080, 1920, 440).isSupported)
+        assertThrows<UnsupportedDisplayProfileException> {
+            DeviceDisplayProfile(1200, 2000, 300).requireSupported()
+        }
+    }
+
+    private class FakeRootShell(
+        private val isPackageRunning: List<RootResult> = emptyList(),
+    ) : RootShell {
+        val commands = mutableListOf<RootCommand>()
+        private var processCheckIndex = 0
+
+        override suspend fun execute(command: RootCommand): RootResult {
+            commands += command
+            return when (command) {
+                IsPackageRunning -> isPackageRunning.getOrElse(processCheckIndex++) {
+                    RootResult(exitCode = 1, output = "")
+                }
+                else -> RootResult(exitCode = 0, output = "")
+            }
+        }
+    }
+
+    private inline fun <reified T : Throwable> assertThrows(block: () -> Unit) {
+        try {
+            block()
+        } catch (error: Throwable) {
+            if (error is T) return
+            throw AssertionError("Expected ${T::class.java.simpleName}, got ${error::class.java.simpleName}", error)
+        }
+        throw AssertionError("Expected ${T::class.java.simpleName}")
+    }
+}

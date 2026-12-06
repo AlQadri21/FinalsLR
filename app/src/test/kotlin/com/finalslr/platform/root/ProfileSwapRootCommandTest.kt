@@ -38,6 +38,16 @@ class ProfileSwapRootCommandTest {
         }
     }
 
+    @Test
+    fun captureAllowsOnlyAndroidAppSpecificExternalFilesDirectory() {
+        CaptureScreen(
+            "/storage/emulated/0/Android/data/com.finals.lr/files/captures/screen-001.png",
+        )
+        assertThrows<IllegalArgumentException> {
+            CaptureScreen("/storage/emulated/0/Download/screen.png")
+        }
+    }
+
     private inline fun <reified T : Throwable> assertThrows(block: () -> Unit) {
         try {
             block()

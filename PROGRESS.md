@@ -2,8 +2,8 @@
 
 ## Current status
 
-**Phase:** Task 5 complete — encrypted vault and safe swap engine  
-**Implementation:** Scaffold, domain/state machine, Room, typed root gateway, encrypted vault, and rollback engine implemented  
+**Phase:** Task 6 adapters implemented; authorized-device smoke test deferred
+**Implementation:** Scaffold, domain/state machine, Room, typed root gateway, encrypted vault, rollback engine, and game adapters implemented
 **Device modifications:** None performed  
 **Root changes:** None performed; existing Magisk root was only verified
 **Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
@@ -67,6 +67,12 @@ generated in the project.
 - Safe switch engine tests cover stopped-game requirement, hash verification,
   rollback on failure/cancellation, retry recovery, and failure injection.
 - Full unit suite and debug APK build passed after Task 5.
+- Added typed process control, bounded stop polling, root-backed input,
+  app-specific screenshot capture, and a supported-display guard for `1080x1920`.
+- Fake-adapter unit tests, `compileDebugAndroidTestKotlin`, full unit/build
+  verification, and connected instrumentation passed on `SM-P615N - 12`.
+- Synthetic screenshot instrumentation passed; tests requiring the authorized
+  `begonia` skipped on the Samsung. No game stop/start or game-file action ran.
 - Scanned account-folder metadata only: 16 profile directories, each with
   `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
   not read.
@@ -86,21 +92,18 @@ generated in the project.
 
 ## Next steps
 
-1. Add game process, screenshot, and input adapters.
-2. Re-run the Magisk root check when the authorized Redmi (`begonia`) is
+1. Run the authorized-device smoke test when the Redmi (`begonia`) is
    connected.
-3. Decide whether to import `info.txt` and `team.png` as optional profile
+2. Decide whether to import `info.txt` and `team.png` as optional profile
    metadata.
-4. Confirm the app import/copy workflow for the 16 prepared profile folders.
-5. Add dummy profile fixtures and test backup/swap/rollback.
-6. Build the first floating overlay prototype.
-7. Build the template recorder.
-8. Record and test one daily-login flow.
+3. Confirm the app import/copy workflow for the 16 prepared profile folders.
+4. Build template matching and OCR.
+5. Build the first floating overlay prototype.
+6. Record and test one daily-login flow.
 
 ## Not started
 
-- APK project scaffold exists; automation and profile management are not yet
-  implemented.
+- Authorized-device process/display/root smoke test remains pending.
 - No game file has been read, copied, or modified.
 - No game data file has been read, copied, or modified.
 - Vault and swap tests use dummy profiles/fake stores; no real profile has been

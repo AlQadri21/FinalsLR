@@ -1,0 +1,44 @@
+package com.finals.lr.platform.game
+
+import android.content.Context
+
+data class DeviceDisplayProfile(
+    val width: Int,
+    val height: Int,
+    val density: Int,
+) {
+    init {
+        require(width > 0 && height > 0 && density > 0) {
+            "Display dimensions and density must be positive"
+        }
+    }
+
+    val isSupported: Boolean
+        get() = width == TARGET_WIDTH && height == TARGET_HEIGHT
+
+    fun requireSupported() {
+        if (!isSupported) {
+            throw UnsupportedDisplayProfileException(
+                "Unsupported display profile ${width}x${height}; expected ${TARGET_WIDTH}x${TARGET_HEIGHT}",
+            )
+        }
+    }
+
+    companion object {
+        const val TARGET_WIDTH = 1080
+        const val TARGET_HEIGHT = 1920
+
+        fun from(context: Context): DeviceDisplayProfile {
+            val metrics = context.resources.displayMetrics
+            return DeviceDisplayProfile(
+                width = metrics.widthPixels,
+                height = metrics.heightPixels,
+                density = metrics.densityDpi,
+            )
+        }
+    }
+}
+
+class UnsupportedDisplayProfileException(
+    message: String,
+) : IllegalStateException(message)

@@ -6,6 +6,8 @@ sealed interface RootCommand
 
 data object CheckEffectiveUid : RootCommand
 
+data object IsPackageRunning : RootCommand
+
 data class ForceStop(val packageName: String) : RootCommand {
     init {
         require(packageName == GAME_PACKAGE) { "Only the configured game package is allowed" }
@@ -82,6 +84,7 @@ data class HashProfileFile(val path: String) : RootCommand {
 internal object RootCommandEncoder {
     fun encode(command: RootCommand): String = when (command) {
         CheckEffectiveUid -> "id"
+        IsPackageRunning -> "pidof $GAME_PACKAGE"
         is ForceStop -> "am force-stop ${command.packageName}"
         is LaunchPackage -> "am start -n ${command.packageName}/.LineRangersAdr"
         is CaptureScreen -> "screencap -p ${quoteValidatedPath(command.outputPath)}"
@@ -165,7 +168,7 @@ private const val GAME_PROFILE_PATH =
 private const val GAME_STAGED_PATH =
     "/data/user/0/com.linecorp.LGRGS/shared_prefs/.finalslr-profile.tmp"
 private val CAPTURE_PATH_PATTERN = Regex(
-    "^/sdcard/Android/data/com\\.finals\\.lr/files/captures/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.png$",
+    "^(/sdcard|/storage/emulated/0)/Android/data/com\\.finals\\.lr/files/captures/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.png$",
 )
 private val BACKUP_PATH_PATTERN = Regex(
     "^/data/user/0/com\\.finals\\.lr/files/profile-backups/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.xml$",

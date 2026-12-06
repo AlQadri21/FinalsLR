@@ -434,27 +434,28 @@ git commit -m "feat: add secure profile vault and rollback-safe switching"
 - `interface InputController { suspend fun tap(point: ScreenPoint): Unit; suspend fun swipe(from: ScreenPoint, to: ScreenPoint, durationMs: Long): Unit }`
 - `data class DeviceDisplayProfile(val width: Int, val height: Int, val density: Int)`
 
-- [ ] **Step 1: Write fake-adapter tests**
+- [x] **Step 1: Write fake-adapter tests**
 
 Assert that stop/launch/restart call the typed root gateway in the correct
 order and that input coordinates outside `1080x1920` are rejected.
 
-- [ ] **Step 2: Implement adapters**
+- [x] **Step 2: Implement adapters**
 
 Use the package constant `com.linecorp.LGRGS`, typed root commands, and a
 screen-capture implementation that does not require ADB at runtime.
 
-- [ ] **Step 3: Run JVM tests**
+- [x] **Step 3: Run JVM tests**
 
 Expected: all fake-adapter tests PASS.
 
-- [ ] **Step 4: Run device smoke test**
+- [ ] **Step 4: Run authorized-device smoke test**
 
-On the authorized device, validate root status, display profile, screenshot
-capture, and a harmless game stop/start cycle only after explicit runtime
-testing approval.
+Deferred: the connected device is `SM-P615N - 12`, not the authorized Redmi
+`begonia`. The synthetic screenshot instrumentation passed using a fake root
+shell; Redmi display/root checks were skipped. No game stop/start or real root
+game action was performed.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add app/src/main/kotlin/com/finalslr/platform/game app/src/test app/src/androidTest
