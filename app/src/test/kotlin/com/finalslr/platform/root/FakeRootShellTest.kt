@@ -1,0 +1,90 @@
+package com.finals.lr.platform.root
+
+import com.finals.lr.domain.model.ScreenPoint
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FakeRootShellTest {
+    @Test
+    fun acceptsMagiskResultOnlyWhenEffectiveUidIsRoot() = runBlocking {
+        val checker = RootStatusChecker(
+            FakeRootShell(RootResult(exitCode = 0, output = "uid=0(root) gid=0(root)")),
+        )
+
+        assertEquals(RootAccessResult.Granted, checker.check())
+    }
+
+    @Test
+    fun rejectsNormalShellUidForPrivilegedOperations() = runBlocking {
+        val checker = RootStatusChecker(
+            FakeRootShell(RootResult(exitCode = 0, output = "uid=2000(shell) gid=2000(shell)")),
+        )
+
+        assertEquals(RootAccessResult.Denied(RootDenialReason.NOT_ROOT), checker.check())
+    }
+
+    @Test
+    fun rejectsFailedOrTimedOutRootCheck() = runBlocking {
+        val failed = RootStatusChecker(FakeRootShell(RootResult(exitCode = 1, output = "")))
+        val timedOut = RootStatusChecker(
+            FakeRootShell(RootResult(exitCode = null, output = "", timedOut = true)),
+        )
+
+        assertEquals(RootAccessResult.Denied(RootDenialReason.COMMAND_FAILED), failed.check())
+        assertEquals(RootAccessResult.Denied(RootDenialReason.TIMEOUT), timedOut.check())
+    }
+
+    @Test
+    fun encoderUsesFixedAllowlistedCommandsAndValidatedArguments() {
+        assertEquals("id", RootCommandEncoder.encode(CheckEffectiveUid))
+        assertEquals(
+            "am force-stop com.linecorp.LGRGS",
+            RootCommandEncoder.encode(ForceStop("com.linecorp.LGRGS")),
+        )
+        assertEquals(
+            "input tap 100 200",
+            RootCommandEncoder.encode(InputTap(ScreenPoint(100, 200))),
+        )
+    }
+
+    @Test
+    fun rejectsPackageAndCapturePathCommandInjection() {
+        assertThrows<IllegalArgumentException> {
+            ForceStop("com.linecorp.LGRGS; rm -rf /")
+        }
+        assertThrows<IllegalArgumentException> {
+            CaptureScreen("/sdcard/Android/data/com.finals.lr/files/captures/../../secrets.png")
+        }
+        assertThrows<IllegalArgumentException> {
+            CaptureScreen("/sdcard/Android/data/com.finals.lr/files/captures/x.png;id")
+        }
+    }
+
+    @Test
+    fun rejectsTapOutsideConfiguredDisplay() {
+        assertThrows<IllegalArgumentException> {
+            InputTap(ScreenPoint(1080, 200))
+        }
+        assertThrows<IllegalArgumentException> {
+            InputTap(ScreenPoint(10, 1920))
+        }
+    }
+
+    private class FakeRootShell(
+        private val result: RootResult,
+    ) : RootShell {
+        override suspend fun execute(command: RootCommand): RootResult = result
+    }
+
+    private inline fun <reified T : Throwable> assertThrows(block: () -> Unit) {
+        try {
+            block()
+        } catch (error: Throwable) {
+            assertTrue("Expected ${T::class.java.simpleName}, got ${error::class.java.simpleName}", error is T)
+            return
+        }
+        throw AssertionError("Expected ${T::class.java.simpleName}")
+    }
+}

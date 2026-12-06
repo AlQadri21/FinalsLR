@@ -2,8 +2,8 @@
 
 ## Current status
 
-**Phase:** Task 3 complete — Room persistence  
-**Implementation:** Scaffold, domain/state machine, Room schema, and daily run ledger implemented  
+**Phase:** Task 4 — typed root gateway  
+**Implementation:** Scaffold, domain/state machine, Room, and typed root gateway implemented  
 **Device modifications:** None performed  
 **Root changes:** None performed; existing Magisk root was only verified
 **Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
@@ -57,6 +57,10 @@ generated in the project.
   records, and permits retry after failure.
 - RunLedger unit tests passed; in-memory Room instrumentation passed on Android
   device `SM-P615N - 12`; full `test` and `assembleDebug` passed.
+- Added a typed Magisk root gateway with allowlisted game commands, validated
+  paths/coordinates, timeout bounds, and sanitized process failures.
+- Root security unit tests passed. Instrumentation ran on `SM-P615N - 12`;
+  actual root check was skipped because it is not the authorized Redmi target.
 - Scanned account-folder metadata only: 16 profile directories, each with
   `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
   not read.
@@ -76,11 +80,12 @@ generated in the project.
 
 ## Next steps
 
-1. Implement the typed Magisk root gateway and root status checks.
-2. Decide whether to import `info.txt` and `team.png` as optional profile
+1. Re-run the Magisk root check when the authorized Redmi (`begonia`) is
+   connected.
+2. Build the profile vault and rollback-safe dummy profile switching.
+3. Decide whether to import `info.txt` and `team.png` as optional profile
    metadata.
-3. Confirm the app import/copy workflow for the 16 prepared profile folders.
-4. Add root permission/status checking.
+4. Confirm the app import/copy workflow for the 16 prepared profile folders.
 5. Add dummy profile fixtures and test backup/swap/rollback.
 6. Build the first floating overlay prototype.
 7. Build the template recorder.

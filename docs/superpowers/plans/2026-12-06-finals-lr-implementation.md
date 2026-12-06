@@ -318,7 +318,7 @@ git commit -m "feat: persist profiles and idempotent task runs"
 - `data class InputSwipe(val from: ScreenPoint, val to: ScreenPoint, val durationMs: Long) : RootCommand`
 - `class RootStatusChecker(private val shell: RootShell)`
 
-- [ ] **Step 1: Write failing security tests**
+- [x] **Step 1: Write failing security tests**
 
 Test that:
 
@@ -327,24 +327,25 @@ Test that:
 - Invalid package names and paths cannot become arbitrary command text.
 - Unsupported commands are rejected before reaching `su`.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Expected: FAIL because the gateway does not exist.
 
-- [ ] **Step 3: Implement the typed command gateway**
+- [x] **Step 3: Implement the typed command gateway**
 
 Use `su` through a controlled process invocation, fixed command builders, strict
 argument validation, bounded execution time, and sanitized error output.
 Never expose a generic `execute(String)` API to the rest of the app.
 
-- [ ] **Step 4: Run focused tests**
+- [x] **Step 4: Run focused tests**
 
 Expected: all fake-gateway security tests PASS.
 
 - [ ] **Step 5: Run device root verification**
 
-Run the instrumentation test only on the authorized rooted device. Expected:
-effective UID is 0; otherwise setup reports a blocking error.
+Run only on the authorized rooted Redmi (`Build.DEVICE=begonia`). The current
+connected device is a Samsung SM-P615N, so the instrumentation test correctly
+skips and no root request is sent to it. Re-run when the Redmi is connected.
 
 - [ ] **Step 6: Commit**
 
