@@ -2,8 +2,8 @@
 
 ## Current status
 
-**Phase:** Task 1 complete — Android foundation  
-**Implementation:** Minimal Kotlin/Gradle scaffold built and smoke test passed  
+**Phase:** Task 2 complete — domain and state machine  
+**Implementation:** Android scaffold, domain models, and guarded state machine implemented  
 **Device modifications:** None performed  
 **Root changes:** None performed; existing Magisk root was only verified
 **Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
@@ -47,6 +47,10 @@ generated in the project.
 - Generated the Gradle 8.9 wrapper.
 - Smoke test passed with package contract `com.finals.lr`.
 - Debug APK built at `app/build/outputs/apk/debug/app-debug.apk`.
+- Added validated profile/domain models and a state machine that rejects skipped
+  safety states and requires root verification to be the initial state.
+- Unit tests cover profile ID/hash validation, state order, failure handling,
+  and the complete planned state sequence.
 - Scanned account-folder metadata only: 16 profile directories, each with
   `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
   not read.
@@ -66,7 +70,7 @@ generated in the project.
 
 ## Next steps
 
-1. Define domain models and the automation state machine.
+1. Add Room persistence and daily idempotency.
 2. Decide whether to import `info.txt` and `team.png` as optional profile
    metadata.
 3. Confirm the app import/copy workflow for the 16 prepared profile folders.

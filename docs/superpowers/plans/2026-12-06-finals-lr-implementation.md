@@ -207,12 +207,12 @@ git commit -m "build: scaffold FinalsLR Android application"
 - `class TaskStateMachine(initial: AutomationState = CHECK_ROOT)`
 - `fun transition(command: TaskCommand): TransitionResult`
 
-- [ ] **Step 1: Write failing model tests**
+- [x] **Step 1: Write failing model tests**
 
 Test profile ID validation, stable profile equality, valid state transitions,
 and rejection of transitions that skip required safety states.
 
-- [ ] **Step 2: Run the focused tests**
+- [x] **Step 2: Run the focused tests**
 
 Run:
 
@@ -222,16 +222,16 @@ Run:
 
 Expected: FAIL because the domain classes do not exist.
 
-- [ ] **Step 3: Implement the models and transition table**
+- [x] **Step 3: Implement the models and transition table**
 
 Use the state order in `SPEC.md`. A transition result must include the new
 state or a typed rejection reason; it must never silently skip a failure.
 
-- [ ] **Step 4: Run the focused tests**
+- [x] **Step 4: Run the focused tests**
 
 Expected: all model and transition tests PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add app/src/main/kotlin/com/finalslr/domain app/src/test/kotlin/com/finalslr/domain

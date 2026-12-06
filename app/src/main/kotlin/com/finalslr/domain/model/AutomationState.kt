@@ -1,0 +1,22 @@
+package com.finals.lr.domain.model
+
+enum class AutomationState {
+    CHECK_ROOT,
+    CHECK_PERMISSIONS,
+    SELECT_PROFILE,
+    BACKUP_ACTIVE_PROFILE,
+    STOP_GAME,
+    SWAP_PROFILE,
+    VERIFY_PROFILE,
+    LAUNCH_GAME,
+    WAIT_FOR_HOME,
+    LOGIN_DAILY,
+    OPEN_EVENT,
+    CLAIM_TASKS,
+    VERIFY_RESULTS,
+    SAVE_RUN,
+    MARK_PROFILE_COMPLETE,
+    NEXT_PROFILE,
+    FINISHED,
+    FAILED,
+}
