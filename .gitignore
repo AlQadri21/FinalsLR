@@ -3,6 +3,7 @@
 
 # Android/Gradle build output and machine-local configuration.
 /.gradle/
+/.kotlin/
 /.idea/
 /local.properties
 /.superpowers/sdd/

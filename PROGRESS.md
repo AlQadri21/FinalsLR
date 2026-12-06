@@ -2,8 +2,8 @@
 
 ## Current status
 
-**Phase:** Task 2 complete — domain and state machine  
-**Implementation:** Android scaffold, domain models, and guarded state machine implemented  
+**Phase:** Task 3 complete — Room persistence  
+**Implementation:** Scaffold, domain/state machine, Room schema, and daily run ledger implemented  
 **Device modifications:** None performed  
 **Root changes:** None performed; existing Magisk root was only verified
 **Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
@@ -51,6 +51,12 @@ generated in the project.
   safety states and requires root verification to be the initial state.
 - Unit tests cover profile ID/hash validation, state order, failure handling,
   and the complete planned state sequence.
+- Added Room profile/run/result/template entities, DAOs, schema export, and a
+  unique daily completion key `(profileId, localDate, taskType)`.
+- Added a run ledger that is idempotent, preserves successful completion
+  records, and permits retry after failure.
+- RunLedger unit tests passed; in-memory Room instrumentation passed on Android
+  device `SM-P615N - 12`; full `test` and `assembleDebug` passed.
 - Scanned account-folder metadata only: 16 profile directories, each with
   `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
   not read.
@@ -70,7 +76,7 @@ generated in the project.
 
 ## Next steps
 
-1. Add Room persistence and daily idempotency.
+1. Implement the typed Magisk root gateway and root status checks.
 2. Decide whether to import `info.txt` and `team.png` as optional profile
    metadata.
 3. Confirm the app import/copy workflow for the 16 prepared profile folders.

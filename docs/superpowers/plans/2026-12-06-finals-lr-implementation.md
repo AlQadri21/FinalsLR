@@ -258,36 +258,36 @@ git commit -m "feat: define automation domain and state machine"
 - `interface RunLedger`
 - `suspend fun isComplete(profileId: ProfileId, localDate: LocalDate, taskType: TaskType): Boolean`
 - `suspend fun markComplete(profileId: ProfileId, localDate: LocalDate, taskType: TaskType, result: RunResult): Unit`
-- `suspend fun recordFailure(profileId: ProfileId, state: AutomationState, errorCode: String): Unit`
+- `suspend fun recordFailure(profileId: ProfileId, localDate: LocalDate, taskType: TaskType, state: AutomationState, errorCode: String): Unit`
 
-- [ ] **Step 1: Write failing idempotency tests**
+- [x] **Step 1: Write failing idempotency tests**
 
 Assert that the first successful `(profileId, localDate, taskType)` can be
 marked complete, a second mark is idempotent, and a failed run does not count
 as complete.
 
-- [ ] **Step 2: Run tests to verify failure**
+- [x] **Step 2: Run tests to verify failure**
 
 Expected: FAIL because the database and ledger are not implemented.
 
-- [ ] **Step 3: Implement Room entities, DAOs, and ledger**
+- [x] **Step 3: Implement Room entities, DAOs, and ledger**
 
 Add a unique database index over `profileId`, local date, and task type.
 Persist timestamps in UTC and derive the completion date using the configured
 device timezone.
 
-- [ ] **Step 4: Run JVM and instrumented database tests**
+- [x] **Step 4: Run JVM and instrumented database tests**
 
 Run:
 
 ```powershell
 .\gradlew.bat testDebugUnitTest --tests "*RunLedgerTest"
-.\gradlew.bat connectedDebugAndroidTest --tests "*AppDatabaseTest"
+.\gradlew.bat connectedDebugAndroidTest
 ```
 
 Expected: PASS with no duplicate completion rows.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```powershell
 git add app/src/main/kotlin/com/finalslr/data/db app/src/test app/src/androidTest
