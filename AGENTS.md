@@ -4,7 +4,7 @@
 
 FinalsLR is an Android application for managing prepared LINE Rangers account
 profiles on an owned/rooted Android device. It switches a prepared
-`_LINE_COCOS_PREF_KEY` profile, runs approved daily login/event tasks through
+`_LINE_COCOS_PREF_KEY.xml` profile, runs approved daily login/event tasks through
 the game UI, records results, and exposes floating controls.
 
 This project is **not** for creating new accounts, extracting other people's
@@ -18,6 +18,8 @@ services.
 - ABI: `arm64-v8a`
 - Active display: `1080x1920`
 - Game package: `com.linecorp.LGRGS`
+- Verified profile file path:
+  `/data/user/0/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml`
 - Root manager: Magisk
 - Root was verified with `su -c id` returning `uid=0(root)`
 
@@ -49,7 +51,7 @@ diagnostics only; it must not be required during normal runtime.
 
 ## Security and data handling
 
-- Treat `_LINE_COCOS_PREF_KEY` as a credential/session artifact.
+- Treat `_LINE_COCOS_PREF_KEY.xml` as a credential/session artifact.
 - Never print its contents, commit it, upload it, or include it in screenshots.
 - Log profile IDs, hashes, timestamps, and outcomes—not raw secrets.
 - Back up before swapping and fail closed when validation fails.

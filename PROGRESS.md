@@ -2,12 +2,13 @@
 
 ## Current status
 
-**Phase:** Implementation planning  
-**Implementation:** Not started  
+**Phase:** Task 1 complete — Android foundation  
+**Implementation:** Minimal Kotlin/Gradle scaffold built and smoke test passed  
 **Device modifications:** None performed  
 **Root changes:** None performed; existing Magisk root was only verified
-**Toolchain:** JDK 21 available; Android SDK, Android Studio, and Gradle are
-not installed yet.
+**Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
+35.0.0, Platform-Tools, and Gradle 8.9 are installed. Gradle Wrapper is
+generated in the project.
 
 ## Completed
 
@@ -18,6 +19,13 @@ not installed yet.
 - Identified device as Redmi Note 8 Pro, Android 13.
 - Identified active display profile as `1080x1920`.
 - Identified game package as `com.linecorp.LGRGS`.
+- Identified game version `12.4.4` (version code `201244`) and data directory
+  `/data/user/0/com.linecorp.LGRGS`.
+- Identified launcher activity `com.linecorp.LGRGS/.LineRangersAdr`; scanned
+  app UID is `10177` and must be discovered at runtime, not hardcoded.
+- Located the active profile file by filename and metadata only:
+  `/data/user/0/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml`.
+  Its contents were not read or copied.
 - Confirmed root access through Magisk:
   `su -c id` returned `uid=0(root)`.
 - Agreed on native Android APK direction.
@@ -29,6 +37,19 @@ not installed yet.
 - Created `docs/superpowers/plans/2026-12-06-finals-lr-implementation.md`.
 - Self-reviewed the implementation plan: 12 tasks and 67 executable checklist
   steps.
+- Confirmed the local profile source folder exists at
+  `C:\Bots\FinalsLR\account`.
+- Added `account/` and other sensitive local data paths to `.gitignore`.
+- Installed and verified Android SDK Platform 35 and Build-Tools 35.0.0.
+- Installed official Android command-line tools after verifying the published
+  SHA-1 checksum.
+- Created the minimal Android Gradle/Kotlin scaffold and smoke test.
+- Generated the Gradle 8.9 wrapper.
+- Smoke test passed with package contract `com.finals.lr`.
+- Debug APK built at `app/build/outputs/apk/debug/app-debug.apk`.
+- Scanned account-folder metadata only: 16 profile directories, each with
+  `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
+  not read.
 
 ## Current decisions
 
@@ -43,22 +64,24 @@ not installed yet.
 - Development workflow: Superpowers brainstorming → approved design →
   implementation plan → test-first implementation → verification.
 
-## Next steps after implementation-plan approval
+## Next steps
 
-1. Install/verify Android SDK Platform 35, Build-Tools 35.0.0, and Gradle.
-2. Initialize Git and create the Android Studio/Kotlin project skeleton.
-3. Confirm the exact prepared profile folder layout.
-4. Discover the game data path using metadata only.
-5. Add root permission/status checking.
-6. Add dummy profile fixtures and test backup/swap/rollback.
-7. Build the first floating overlay prototype.
-8. Build the template recorder.
-9. Record and test one daily-login flow.
+1. Define domain models and the automation state machine.
+2. Decide whether to import `info.txt` and `team.png` as optional profile
+   metadata.
+3. Confirm the app import/copy workflow for the 16 prepared profile folders.
+4. Add root permission/status checking.
+5. Add dummy profile fixtures and test backup/swap/rollback.
+6. Build the first floating overlay prototype.
+7. Build the template recorder.
+8. Record and test one daily-login flow.
 
 ## Not started
 
-- No APK project exists yet.
+- APK project scaffold exists; automation and profile management are not yet
+  implemented.
 - No game file has been read, copied, or modified.
+- No game data file has been read, copied, or modified.
 - No UI template has been captured.
 - No automation action has been executed.
 - No scheduler has been configured.
@@ -66,8 +89,10 @@ not installed yet.
 
 ## Open questions
 
-- Are the prepared profile folders already stored on the phone?
-- Should the app import/copy them into protected app storage?
+- Confirm whether `info.txt` and `team.png` should be imported as profile
+  metadata or left only in the source folder. No secret contents are needed.
+- The current proposal is to import/copy profiles into protected app storage;
+  confirm whether that matches the intended workflow.
 - Which exact daily login, event, and mission steps belong in version one?
 - How many profiles should one scheduled run process?
 - What local time should the daily schedule use?

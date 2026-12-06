@@ -30,7 +30,7 @@ Android Keystore, and JUnit.
   `0`; a normal `adb shell` UID is not sufficient.
 - Root operations must use typed, allowlisted commands; never execute raw user
   input as a shell command.
-- `_LINE_COCOS_PREF_KEY` is a credential/session artifact: never print,
+- `_LINE_COCOS_PREF_KEY.xml` is a credential/session artifact: never print,
   commit, upload, or include its contents in logs or screenshots.
 - Use dummy profile fixtures before touching a real profile.
 - Stop the game before swapping a profile and verify the resulting file hash.
@@ -40,8 +40,10 @@ Android Keystore, and JUnit.
   unofficial/private API integration.
 - Start with one profile and one recorded flow before enabling the
   multi-profile scheduler.
-- No exact game-data path may be hardcoded until metadata-only discovery on the
-  target device confirms it.
+- Verified current profile file path:
+  `/data/user/0/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml`.
+  Revalidate existence and permissions at runtime; do not assume this path is
+  unchanged after game updates.
 
 ## Review Focus
 
@@ -363,8 +365,8 @@ git commit -m "feat: add typed Magisk root gateway"
 - Create: `app/src/main/kotlin/com/finalslr/platform/game/GameDataLocator.kt`
 - Create: `app/src/main/kotlin/com/finalslr/platform/game/ProfileSwitcher.kt`
 - Create: `app/src/main/kotlin/com/finalslr/platform/game/SwapJournal.kt`
-- Create: `fixtures/profiles/dummy-001/_LINE_COCOS_PREF_KEY`
-- Create: `fixtures/profiles/dummy-002/_LINE_COCOS_PREF_KEY`
+- Create: `fixtures/profiles/dummy-001/_LINE_COCOS_PREF_KEY.xml`
+- Create: `fixtures/profiles/dummy-002/_LINE_COCOS_PREF_KEY.xml`
 - Test: `app/src/test/kotlin/com/finalslr/data/vault/ProfileVaultTest.kt`
 - Test: `app/src/test/kotlin/com/finalslr/platform/game/ProfileSwitcherTest.kt`
 
@@ -666,11 +668,11 @@ git commit -m "feat: schedule and queue daily profile tasks"
 - Create: `docs/device-calibration.md`
 - Create: `templates/1080x1920/*` through the recorder only
 
-- [ ] **Step 1: Perform metadata-only path discovery**
+- [x] **Step 1: Perform metadata-only path discovery**
 
-Confirm the package data path and required file location without printing file
-contents. Record only the sanitized path and permissions in
-`docs/device-calibration.md`.
+Completed 2026-12-06 using `pm path`, `dumpsys package`, and root `find`/`ls`.
+Confirmed package data directory and profile filename without reading file
+contents. Runtime must still revalidate path and permissions.
 
 - [ ] **Step 2: Import one prepared profile**
 

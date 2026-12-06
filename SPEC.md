@@ -3,12 +3,13 @@
 **Status:** Draft — pending implementation approval  
 **Created:** 2026-12-06  
 **Target:** Android 13, rooted Redmi Note 8 Pro, 1080x1920
+**Prepared profile source folder:** `C:\Bots\FinalsLR\account`
 
 ## 1. Summary
 
 FinalsLR is a native Android APK that manages prepared LINE Rangers account
 profiles. A profile consists of a user-provided folder containing a
-`_LINE_COCOS_PREF_KEY` file. The application safely switches profiles, starts
+`_LINE_COCOS_PREF_KEY.xml` file. The application safely switches profiles, starts
 the game, performs configured daily login and event/mission actions through UI
 automation, records outcomes, and provides a floating control panel.
 
@@ -45,6 +46,11 @@ between already prepared profiles.
 | ABI | arm64-v8a |
 | Display | 1080x1920 active override |
 | Game package | `com.linecorp.LGRGS` |
+| Game version | `12.4.4` (version code `201244`) |
+| Launcher activity | `com.linecorp.LGRGS/.LineRangersAdr` |
+| Game data directory | `/data/user/0/com.linecorp.LGRGS` |
+| Profile file | `/data/user/0/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml` |
+| Game app UID | `10177` on the scanned device (runtime value; do not hardcode) |
 | ADB | Available for development |
 | Root | Magisk; `su -c id` returned `uid=0(root)` |
 
@@ -70,9 +76,35 @@ Kotlin Android APK
 
 ### 5.1 Profile Manager
 
-Profiles are imported into application-managed storage. Each profile has a
-stable ID and display name. Raw file contents stay private and are never
-written to logs.
+Prepared profiles are organized under the project-local `account/` folder on
+the development PC. This folder is local sensitive input and must remain
+excluded from Git. During Android setup, the user imports each prepared profile
+into application-managed storage on the phone. Each profile has a stable ID
+and display name. Raw file contents stay private and are never written to logs.
+
+Expected source layout (confirm actual folder names/content without displaying
+the credential file):
+
+```text
+C:\Bots\FinalsLR\account\
+├── profile-001\
+│   ├── _LINE_COCOS_PREF_KEY.xml
+│   ├── info.txt
+│   └── team.png
+├── profile-002\
+│   ├── _LINE_COCOS_PREF_KEY.xml
+│   ├── info.txt
+│   └── team.png
+└── ...
+```
+
+Observed metadata: the account folder currently contains 16 profile
+subdirectories, each with three files: `_LINE_COCOS_PREF_KEY.xml`, `info.txt`,
+and `team.png`. File contents were not read. The app's import flow must support
+selecting this folder or its profile subfolders with Android's document picker.
+Importing copies the credential file into protected app storage and may retain
+the image/description as optional profile metadata; source files remain
+untouched.
 
 Suggested logical record:
 
@@ -288,7 +320,7 @@ sanitized screenshot. Never record raw profile contents.
 
 ## 11. Open decisions
 
-- Exact location and structure of the user's prepared profile folders.
+- Exact structure and profile folder names under `C:\Bots\FinalsLR\account`.
 - Exact daily login and event/mission flow to record.
 - Which events are included in the first release.
 - Schedule time and timezone.

@@ -1,0 +1,20 @@
+# Local account profiles may contain session credentials.
+/account/
+
+# Android/Gradle build output and machine-local configuration.
+/.gradle/
+/.idea/
+/local.properties
+/.superpowers/sdd/
+**/build/
+*.iml
+
+# Local signing material.
+*.jks
+*.keystore
+keystore.properties
+
+# Local logs and captures can contain account or session information.
+/logs/
+/captures/
+
