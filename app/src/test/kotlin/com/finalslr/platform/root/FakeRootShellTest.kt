@@ -47,6 +47,37 @@ class FakeRootShellTest {
             "input tap 100 200",
             RootCommandEncoder.encode(InputTap(ScreenPoint(100, 200))),
         )
+        assertEquals(
+            "screencap '/sdcard/Android/data/com.finals.lr/files/captures/frame.raw'",
+            RootCommandEncoder.encode(
+                CaptureScreenRaw("/sdcard/Android/data/com.finals.lr/files/captures/frame.raw"),
+            ),
+        )
+        assertEquals(
+            "pm install -r '/storage/emulated/0/Android/data/com.finals.lr/files/ota-updates/finalslr-v2.apk'",
+            RootCommandEncoder.encode(
+                InstallApkUpdate("/storage/emulated/0/Android/data/com.finals.lr/files/ota-updates/finalslr-v2.apk"),
+            ),
+        )
+        assertEquals(
+            "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp' || true",
+            RootCommandEncoder.encode(QueryFocusedWindow),
+        )
+        assertTrue(
+            isTermsOfUseWindowFocused(
+                "  mCurrentFocus=Window{123 u0 com.linecorp.LGRGS/com.linecorp.trident.android.LineGamePrivacyPolicyTermsActivity}",
+            ),
+        )
+        assertTrue(
+            !isTermsOfUseWindowFocused(
+                "  mCurrentFocus=Window{123 u0 com.linecorp.LGRGS/com.linecorp.LGRGS.LineRangersAdr}",
+            ),
+        )
+        assertTrue(
+            !isTermsOfUseWindowFocused(
+                "  mCurrentFocus=Window{123 u0 com.other.app/com.linecorp.trident.android.LineGamePrivacyPolicyTermsActivity}",
+            ),
+        )
     }
 
     @Test
@@ -59,6 +90,24 @@ class FakeRootShellTest {
         }
         assertThrows<IllegalArgumentException> {
             CaptureScreen("/sdcard/Android/data/com.finals.lr/files/captures/x.png;id")
+        }
+        assertThrows<IllegalArgumentException> {
+            CaptureScreenRaw("/sdcard/Android/data/com.finals.lr/files/captures/../../secrets.raw")
+        }
+        assertThrows<IllegalArgumentException> {
+            CaptureScreenRaw("/sdcard/Android/data/com.finals.lr/files/captures/x.raw;id")
+        }
+        assertThrows<IllegalArgumentException> {
+            CaptureScreenRaw("/sdcard/Android/data/com.finals.lr/files/captures/x.png")
+        }
+        assertThrows<IllegalArgumentException> {
+            InstallApkUpdate("/sdcard/Android/data/com.finals.lr/files/ota-updates/../../evil.apk")
+        }
+        assertThrows<IllegalArgumentException> {
+            InstallApkUpdate("/sdcard/Android/data/com.finals.lr/files/ota-updates/app.apk;id")
+        }
+        assertThrows<IllegalArgumentException> {
+            InstallApkUpdate("/sdcard/Android/data/com.finals.lr/files/ota-updates/app.png")
         }
     }
 

@@ -4,17 +4,63 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.finals.lr.platform.root.CaptureScreen
+import com.finals.lr.platform.root.CaptureScreenRaw
 import com.finals.lr.platform.root.RootShell
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.UUID
 
 interface ScreenCapture {
     suspend fun capture(): Bitmap
 }
 
+internal data class RawScreencapHeader(
+    val width: Int,
+    val height: Int,
+    val format: Int,
+    val headerSize: Int,
+    val pixelByteCount: Int,
+)
+
+internal object RawScreencapDecoder {
+    const val FORMAT_RGBA_8888 = 1
+    const val FORMAT_RGBX_8888 = 2
+    private const val MAX_DIMENSION = 4096
+
+    fun parseHeader(bytes: ByteArray): RawScreencapHeader? {
+        if (bytes.size < 16) return null
+        val width = readIntLe(bytes, 0)
+        val height = readIntLe(bytes, 4)
+        val format = readIntLe(bytes, 8)
+        if (width !in 1..MAX_DIMENSION || height !in 1..MAX_DIMENSION) return null
+        if (format != FORMAT_RGBA_8888 && format != FORMAT_RGBX_8888) return null
+
+        val pixelBytesLong = width.toLong() * height.toLong() * 4L
+        val headerSize = when (bytes.size.toLong()) {
+            pixelBytesLong + 16L -> 16
+            pixelBytesLong + 12L -> 12
+            else -> return null
+        }
+        return RawScreencapHeader(
+            width = width,
+            height = height,
+            format = format,
+            headerSize = headerSize,
+            pixelByteCount = pixelBytesLong.toInt(),
+        )
+    }
+
+    private fun readIntLe(bytes: ByteArray, offset: Int): Int =
+        (bytes[offset].toInt() and 0xFF) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 8) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 3].toInt() and 0xFF) shl 24)
+}
+
 class RootScreenCapture(
     context: Context,
     private val rootShell: RootShell,
+    private val preferRawCapture: Boolean = false,
 ) : ScreenCapture {
     private val captureDirectory: File = File(
         requireNotNull(context.getExternalFilesDir(null)) {
@@ -23,10 +69,46 @@ class RootScreenCapture(
         CAPTURE_DIRECTORY_NAME,
     )
 
+    @Volatile
+    private var rawSupported = true
+
     override suspend fun capture(): Bitmap {
         require(captureDirectory.isDirectory || captureDirectory.mkdirs()) {
             "Could not create app-specific capture directory"
         }
+        if (preferRawCapture && rawSupported) {
+            captureRawOrNull()?.let { return it }
+            rawSupported = false
+        }
+        return capturePng()
+    }
+
+    private suspend fun captureRawOrNull(): Bitmap? {
+        val rawFile = File(captureDirectory, "capture-${UUID.randomUUID()}.raw")
+        try {
+            val result = rootShell.execute(CaptureScreenRaw(rawFile.canonicalPath))
+            if (result.timedOut) {
+                throw GameProcessException("SCREEN_CAPTURE_TIMEOUT")
+            }
+            if (!result.succeeded || !rawFile.isFile) {
+                return null
+            }
+            val bytes = rawFile.readBytes()
+            val header = RawScreencapDecoder.parseHeader(bytes) ?: return null
+            val bitmap = Bitmap.createBitmap(header.width, header.height, Bitmap.Config.ARGB_8888)
+            bitmap.copyPixelsFromBuffer(
+                ByteBuffer.wrap(bytes, header.headerSize, header.pixelByteCount),
+            )
+            if (header.format == RawScreencapDecoder.FORMAT_RGBX_8888) {
+                bitmap.setHasAlpha(false)
+            }
+            return bitmap
+        } finally {
+            rawFile.delete()
+        }
+    }
+
+    private suspend fun capturePng(): Bitmap {
         val screenshot = File(captureDirectory, "capture-${UUID.randomUUID()}.png")
         try {
             val result = rootShell.execute(CaptureScreen(screenshot.canonicalPath))

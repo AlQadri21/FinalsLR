@@ -156,6 +156,24 @@ class DailyTaskRunnerTest {
         assertEquals(1, harness.ledger.failures.size)
     }
 
+    @Test
+    fun waitForHomePollsPastEmptyAndSplashFramesBeforeSucceeding() = runBlocking {
+        val harness = Harness(
+            ocrResults = listOf(
+                OcrResult(OcrStatus.EMPTY, null),
+                OcrResult(OcrStatus.SUCCESS, "LINE RANGERS LOADING"),
+                OcrResult(OcrStatus.SUCCESS, "HOME"),
+            ),
+            pollIntervalMs = 1L,
+            homeWaitTimeoutMs = 500L,
+        )
+
+        val events = harness.runner.run(PROFILE_ID, definitions()).toList()
+
+        assertTrue("events were $events", events.any { it == RunEvent.Completed(PROFILE_ID) })
+        assertEquals(3, harness.ledger.completed.size)
+    }
+
     private class Harness(
         private val missingTemplate: Boolean = false,
         ocrResults: List<OcrResult> = listOf(OcrResult(OcrStatus.SUCCESS, "HOME")),
@@ -166,6 +184,8 @@ class DailyTaskRunnerTest {
         private val switchError: Throwable? = null,
         private val recoveryResult: RecoveryResult = RecoveryResult(false, true),
         blockOnCapture: Boolean = false,
+        homeWaitTimeoutMs: Long = 30_000L,
+        pollIntervalMs: Long = 250L,
     ) {
         val operations = mutableListOf<String>()
         val input = FakeInput()
@@ -234,6 +254,8 @@ class DailyTaskRunnerTest {
                 recovery = recovery,
                 localDate = { LocalDate.of(2026, 12, 6) },
                 clockMillis = { 1_800_000_000_000L },
+                homeWaitTimeoutMs = homeWaitTimeoutMs,
+                pollIntervalMs = pollIntervalMs,
             ),
         )
     }

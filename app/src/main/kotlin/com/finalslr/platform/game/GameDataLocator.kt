@@ -25,8 +25,12 @@ data class GameDataLocation(
         const val APP_BACKUP_DIRECTORY =
             "/data/user/0/com.finals.lr/files/profile-backups"
         const val APP_FILES_DIRECTORY = "/data/user/0/com.finals.lr/files"
+        const val ALT_APP_FILES_DIRECTORY = "/data/data/com.finals.lr/files"
         const val STAGED_PROFILE_PATH =
             "/data/user/0/com.linecorp.LGRGS/shared_prefs/.finalslr-profile.tmp"
+
+        fun isAllowedAppFilesDirectory(canonicalPath: String): Boolean =
+            canonicalPath == APP_FILES_DIRECTORY || canonicalPath == ALT_APP_FILES_DIRECTORY
     }
 }
 

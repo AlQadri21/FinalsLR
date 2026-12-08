@@ -6,4 +6,5 @@ interface RootShell {
 
 internal interface RootProcessRunner {
     suspend fun run(shellCommand: String, timeoutMs: Long): RootResult
+    fun close() {}
 }

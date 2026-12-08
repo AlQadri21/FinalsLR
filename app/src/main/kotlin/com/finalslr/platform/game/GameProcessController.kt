@@ -16,10 +16,12 @@ class RootGameProcessController(
     private val rootShell: RootShell,
     private val stopTimeoutMs: Long = 5_000,
     private val pollIntervalMs: Long = 100,
+    private val postStopSettleMs: Long = 0L,
 ) : GameProcessController, GameStoppedState {
     init {
         require(stopTimeoutMs > 0L)
         require(pollIntervalMs > 0L)
+        require(postStopSettleMs >= 0L)
     }
 
     override suspend fun stop() {
@@ -30,6 +32,9 @@ class RootGameProcessController(
                 throw GameProcessException("GAME_STOP_TIMEOUT")
             }
             delay(pollIntervalMs)
+        }
+        if (postStopSettleMs > 0L) {
+            delay(postStopSettleMs)
         }
     }
 

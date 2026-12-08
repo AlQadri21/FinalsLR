@@ -17,6 +17,9 @@ abstract class TaskRunDao {
     )
     abstract suspend fun find(profileId: String, localDate: String, taskType: String): TaskRunEntity?
 
+    @Query("SELECT * FROM task_runs ORDER BY completedAtEpochMillis DESC LIMIT :limit")
+    abstract suspend fun recent(limit: Int = 20): List<TaskRunEntity>
+
     @Query(
         """
         SELECT COUNT(*) FROM task_runs

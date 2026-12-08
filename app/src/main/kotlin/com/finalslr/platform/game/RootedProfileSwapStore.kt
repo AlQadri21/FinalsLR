@@ -18,7 +18,7 @@ class RootedProfileSwapStore(
     private val appFilesDirectory: File,
 ) : ProfileSwapStore {
     override suspend fun backupActive(location: GameDataLocation): String {
-        require(appFilesDirectory.canonicalPath == GameDataLocation.APP_FILES_DIRECTORY) {
+        require(GameDataLocation.isAllowedAppFilesDirectory(appFilesDirectory.canonicalPath)) {
             "Backup must be stored in the app-private files directory"
         }
         val backupDirectory = File(location.backupDirectory)
@@ -35,7 +35,7 @@ class RootedProfileSwapStore(
 
     override suspend fun stage(bytes: ByteArray, location: GameDataLocation): StagedProfile {
         require(bytes.isNotEmpty() && bytes.size <= MAX_PROFILE_BYTES) { "Profile file size is invalid" }
-        require(appFilesDirectory.canonicalPath == GameDataLocation.APP_FILES_DIRECTORY) {
+        require(GameDataLocation.isAllowedAppFilesDirectory(appFilesDirectory.canonicalPath)) {
             "Profile staging must stay in app-private storage"
         }
         val expectedHash = Sha256Hasher.hash(bytes)

@@ -55,6 +55,28 @@ class TemplateRepository(
         }
     }
 
+    fun list(displayProfile: String): List<Template> {
+        require(DISPLAY_PROFILE_PATTERN.matches(displayProfile)) { "Invalid display profile" }
+        val directory = File(rootDirectory, displayProfile).canonicalFile
+        if (directory.parentFile != rootDirectory.canonicalFile || !directory.isDirectory) {
+            return emptyList()
+        }
+        return directory.listFiles()
+            ?.asSequence()
+            ?.filter { it.isFile && it.name.endsWith(".png") && !it.name.startsWith(".") }
+            ?.mapNotNull { file ->
+                val id = file.name.removeSuffix(".png")
+                if (ID_PATTERN.matches(id) && file.length() in 1L..MAX_TEMPLATE_BYTES.toLong()) {
+                    Template(id, displayProfile, file.path)
+                } else {
+                    null
+                }
+            }
+            ?.sortedBy { it.id }
+            ?.toList()
+            ?: emptyList()
+    }
+
     private companion object {
         const val MAX_TEMPLATE_BYTES = 4 * 1024 * 1024
         val ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,79}")

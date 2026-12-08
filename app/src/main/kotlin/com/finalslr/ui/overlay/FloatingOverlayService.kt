@@ -1,0 +1,761 @@
+package com.finals.lr.ui.overlay
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
+import android.text.TextUtils
+import android.util.DisplayMetrics
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import com.finals.lr.domain.model.AutomationState
+import com.finals.lr.ui.common.UiKit
+import com.finals.lr.ui.setup.SetupActivity
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlin.math.hypot
+
+class FloatingOverlayService : Service() {
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var overlayDependencies: OverlayDependencies? = null
+    private var controller: OverlayController? = null
+    private var windowManager: WindowManager? = null
+    private lateinit var haptics: OverlayHaptics
+
+    private var rootPanel: FrameLayout? = null
+    private var miniPillView: LinearLayout? = null
+    private var expandedCardView: LinearLayout? = null
+    private var pillDotView: TextView? = null
+    private var pillLabelView: TextView? = null
+    private var profileView: TextView? = null
+    private var stateBadgeView: TextView? = null
+    private var statusDetailView: TextView? = null
+    private var botToggleButtonView: Button? = null
+
+    private var stateJob: Job? = null
+    private var termsWatcherJob: Job? = null
+    private var isCollapsed = false
+    private var wasBotActive = false
+    private var layoutParams: WindowManager.LayoutParams? = null
+
+    inner class LocalBinder : android.os.Binder() {
+        val service: FloatingOverlayService
+            get() = this@FloatingOverlayService
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        haptics = OverlayHaptics(this)
+        createNotificationChannel()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        try {
+            val deps = OverlayRuntime.create(serviceScope)
+            overlayDependencies = deps
+            controller = OverlayController(deps)
+        } catch (_: IllegalStateException) {
+            stopSelf()
+            return
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (controller == null) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        startForeground(NOTIFICATION_ID, buildNotification())
+        if (Settings.canDrawOverlays(this)) attachPanel()
+        observeState()
+        startPassiveTermsWatcher()
+        serviceScope.launch { controller?.initialize() }
+        return START_NOT_STICKY
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (controller?.state?.value?.isBotActive == true && isInTopLeftSafeZone()) {
+            val root = rootPanel ?: return
+            val params = layoutParams ?: return
+            params.x = dp(SAFE_PARK_MARGIN_DP)
+            params.y = dp(SAFE_PARK_MARGIN_DP)
+            runCatching { windowManager?.updateViewLayout(root, params) }
+        } else {
+            clampPanelToScreen()
+        }
+    }
+
+    override fun onBind(intent: Intent?): IBinder = LocalBinder()
+
+    override fun onDestroy() {
+        OverlayVisibilityGate.unregister()
+        mainHandler.removeCallbacksAndMessages(null)
+        termsWatcherJob?.cancel()
+        stateJob?.cancel()
+        clearViewReferences()
+        controller?.let { activeController ->
+            serviceScope.launch {
+                try {
+                    activeController.dispatch(OverlayAction.Stop)
+                } catch (_: CancellationException) {
+                    // Service teardown is already in progress.
+                } finally {
+                    serviceScope.cancel()
+                }
+            }
+        } ?: serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun clearViewReferences() {
+        pillDotView = null
+        pillLabelView = null
+        profileView = null
+        stateBadgeView = null
+        statusDetailView = null
+        botToggleButtonView = null
+        miniPillView = null
+        expandedCardView = null
+        rootPanel?.let { root -> runCatching { windowManager?.removeView(root) } }
+        rootPanel = null
+    }
+
+    private fun attachPanel() {
+        if (rootPanel != null) return
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(12)
+            y = dp(96)
+        }
+        val root = buildRootContainer()
+        layoutParams = params
+        runCatching { windowManager?.addView(root, params) }
+            .onSuccess {
+                rootPanel = root
+                OverlayVisibilityGate.register(isObstructing = { !isInTopLeftSafeZone() }) { visible ->
+                    mainHandler.post {
+                        rootPanel?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                    }
+                }
+                controller?.state?.value?.let(::renderOverlayState)
+            }
+            .onFailure { stopSelf() }
+    }
+
+    private fun buildRootContainer(): FrameLayout {
+        val wrapper = FrameLayout(this)
+        val pill = buildMiniPill()
+        val card = buildExpandedCard()
+        miniPillView = pill
+        expandedCardView = card
+        pill.visibility = if (isCollapsed) View.VISIBLE else View.GONE
+        card.visibility = if (isCollapsed) View.GONE else View.VISIBLE
+        wrapper.addView(
+            pill,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        wrapper.addView(
+            card,
+            FrameLayout.LayoutParams(
+                dp(224),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        return wrapper
+    }
+
+    private fun buildMiniPill(): LinearLayout {
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(40)
+            setPadding(dp(12), dp(8), dp(14), dp(8))
+            background = UiKit.roundedDrawable(
+                fillColor = UiKit.OVERLAY_BG,
+                radiusDp = 999,
+                context = this@FloatingOverlayService,
+                strokeColor = UiKit.ACCENT_PRIMARY,
+            )
+            elevation = dp(8).toFloat()
+            contentDescription = "Buka panel kontrol FinalsLR"
+        }
+        val dot = TextView(this).apply {
+            text = "●"
+            textSize = 11f
+            setTextColor(UiKit.ACCENT_PRIMARY)
+            setPadding(0, 0, dp(6), 0)
+        }
+        val label = TextView(this).apply {
+            text = "#1 · Siap"
+            textSize = 12.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(UiKit.TEXT_PRIMARY)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = dp(136)
+        }
+        pillDotView = dot
+        pillLabelView = label
+        pill.addView(dot)
+        pill.addView(label)
+
+        attachDragAndTap(pill) {
+            setCollapsed(false)
+        }
+        return pill
+    }
+
+    private fun buildExpandedCard(): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+            background = UiKit.roundedDrawable(
+                fillColor = UiKit.OVERLAY_BG,
+                radiusDp = 14,
+                context = this@FloatingOverlayService,
+                strokeColor = UiKit.BORDER_SUBTLE,
+            )
+            elevation = dp(10).toFloat()
+        }
+
+        // Row 1: Compact draggable header + status pill + minimize (—) + close (✕)
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(36)
+            setPadding(dp(2), 0, 0, dp(4))
+        }
+        val dragArea = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(dp(2), dp(4), dp(4), dp(4))
+        }
+        val brand = TextView(this).apply {
+            text = "FinalsLR"
+            textSize = 12f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(UiKit.ACCENT_PRIMARY)
+            setPadding(0, 0, dp(6), 0)
+        }
+        val badge = TextView(this).apply {
+            text = "SIAP"
+            textSize = 10f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(UiKit.TEXT_SECONDARY)
+            background = UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 999, this@FloatingOverlayService)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+        }
+        stateBadgeView = badge
+        dragArea.addView(brand)
+        dragArea.addView(badge)
+        attachDragAndTap(dragArea, onTap = null)
+
+        val restartBtn = headerIconButton("↻", "Restart LINE Rangers") {
+            dispatch(OverlayAction.Restart)
+        }
+        val minimizeBtn = headerIconButton("—", "Perkecil ke kapsul mini") {
+            setCollapsed(true)
+        }
+        val closeBtn = headerIconButton("✕", "Matikan kontrol mengambang", textColor = UiKit.DANGER_TEXT) {
+            stopSelf()
+        }
+        headerRow.addView(dragArea)
+        headerRow.addView(restartBtn)
+        headerRow.addView(minimizeBtn)
+        headerRow.addView(closeBtn)
+        card.addView(headerRow)
+
+        // Row 2: Active account single-line + readable status line
+        val profileBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiKit.roundedDrawable(
+                fillColor = Color.argb(140, 30, 41, 59),
+                radiusDp = 10,
+                context = this@FloatingOverlayService,
+            )
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(6) }
+        }
+        val profileTitle = TextView(this).apply {
+            text = "Belum ada profil"
+            textSize = 12.5f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(UiKit.TEXT_PRIMARY)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val detail = TextView(this).apply {
+            text = "Siap dipilih"
+            textSize = 11f
+            setTextColor(UiKit.TEXT_SECONDARY)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(1), 0, 0)
+        }
+        profileView = profileTitle
+        statusDetailView = detail
+        profileBox.addView(profileTitle)
+        profileBox.addView(detail)
+        card.addView(profileBox)
+
+        // Row 3: Profile selector & instant account switch (‹ | Pakai | ›)
+        row(card).apply {
+            addView(
+                control(
+                    text = "‹",
+                    fillColor = UiKit.BG_SURFACE_ELEVATED,
+                    textColor = UiKit.TEXT_PRIMARY,
+                    hint = "Pilih profil sebelumnya",
+                ) { dispatch(OverlayAction.Previous) },
+                squareNavParams(),
+            )
+            addView(
+                control(
+                    text = "Pakai",
+                    fillColor = UiKit.ACCENT_PRIMARY,
+                    textColor = UiKit.ACCENT_ON_PRIMARY,
+                    bold = true,
+                    hint = "Tukar ke akun ini & buka LINE Rangers",
+                ) { dispatch(OverlayAction.SwitchProfile) },
+                weightedParams(),
+            )
+            addView(
+                control(
+                    text = "›",
+                    fillColor = UiKit.BG_SURFACE_ELEVATED,
+                    textColor = UiKit.TEXT_PRIMARY,
+                    hint = "Pilih profil berikutnya",
+                ) { dispatch(OverlayAction.Next) },
+                squareNavParams(),
+            )
+        }
+
+        // Row 4: Single wide Bot ON/OFF toggle switch
+        row(card).apply {
+            val botToggleBtn = control(
+                text = "▶  Bot: OFF",
+                fillColor = UiKit.ACCENT_MUTED,
+                textColor = UiKit.ACCENT_PRIMARY,
+                bold = true,
+                hint = "Nyalakan bot otomatis berurutan ke akun berikutnya",
+            ) { dispatch(OverlayAction.ToggleBot) }
+            botToggleButtonView = botToggleBtn
+            addView(botToggleBtn, weightedParams())
+        }
+
+        return card
+    }
+
+    private fun setCollapsed(collapsed: Boolean) {
+        isCollapsed = collapsed
+        miniPillView?.visibility = if (collapsed) View.VISIBLE else View.GONE
+        expandedCardView?.visibility = if (collapsed) View.GONE else View.VISIBLE
+        mainHandler.post(::clampPanelToScreen)
+    }
+
+    private fun dispatch(action: OverlayAction) {
+        serviceScope.launch {
+            controller?.dispatch(action)
+        }
+    }
+
+    private fun observeState() {
+        if (stateJob?.isActive == true) return
+        stateJob = serviceScope.launch {
+            controller?.state?.collect { state ->
+                renderOverlayState(state)
+                val notification = buildNotification(
+                    when {
+                        state.isBotActive -> "Bot ON · ${readableState(state)}"
+                        state.isRunning -> "Proses aktif · ${readableState(state)}"
+                        else -> "Kontrol mengambang siap"
+                    },
+                )
+                getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+            }
+        }
+    }
+
+    private fun startPassiveTermsWatcher() {
+        if (termsWatcherJob?.isActive == true) return
+        val factory = overlayDependencies?.passiveTermsWatcherFactory ?: return
+        val watcher = factory {
+            val current = controller?.state?.value
+            current?.isRunning == true || current?.isBotActive == true
+        }
+        termsWatcherJob = serviceScope.launch(Dispatchers.Default) {
+            watcher.runLoop()
+        }
+    }
+
+    private fun renderOverlayState(state: OverlayState) {
+        val rawName = state.profileId?.value ?: "Belum ada profil"
+        val numberedTitle = if (state.queuePosition > 0) {
+            "#${state.queuePosition} · $rawName"
+        } else {
+            rawName
+        }
+        profileView?.text = numberedTitle
+        pillLabelView?.text = if (state.isBotActive) {
+            if (state.queuePosition > 0) "BOT ON · #${state.queuePosition}" else "BOT ON"
+        } else {
+            numberedTitle
+        }
+
+        val (badgeText, bgColor, fgColor) = when {
+            state.lastError != null -> Triple("ERROR", UiKit.DANGER_BG, UiKit.DANGER_TEXT)
+            state.isBotActive -> Triple("BOT ON", UiKit.ACCENT_MUTED, UiKit.ACCENT_PRIMARY)
+            state.isRunning -> Triple("PROSES", UiKit.ACCENT_MUTED, UiKit.ACCENT_PRIMARY)
+            else -> Triple("SIAP", UiKit.BG_SURFACE_ELEVATED, UiKit.TEXT_SECONDARY)
+        }
+        stateBadgeView?.apply {
+            text = badgeText
+            setTextColor(fgColor)
+            background = UiKit.roundedDrawable(bgColor, 999, this@FloatingOverlayService)
+        }
+        pillDotView?.setTextColor(
+            when {
+                state.lastError != null -> UiKit.DANGER_TEXT
+                state.isBotActive -> UiKit.ACCENT_PRIMARY
+                state.isRunning -> UiKit.WARNING_TEXT
+                else -> UiKit.TEXT_SECONDARY
+            },
+        )
+        botToggleButtonView?.apply {
+            when {
+                state.isBotActive -> {
+                    text = "■  Bot: ON · Stop"
+                    contentDescription = "Matikan bot otomatis"
+                    setTextColor(UiKit.DANGER_TEXT)
+                    background = UiKit.rippleDrawable(this@FloatingOverlayService, UiKit.DANGER_BG, 10)
+                }
+                state.isRunning -> {
+                    text = "■  Batalkan Proses"
+                    contentDescription = "Batalkan proses aktif"
+                    setTextColor(UiKit.DANGER_TEXT)
+                    background = UiKit.rippleDrawable(this@FloatingOverlayService, UiKit.DANGER_BG, 10)
+                }
+                else -> {
+                    text = "▶  Bot: OFF"
+                    contentDescription = "Nyalakan bot otomatis berurutan ke akun berikutnya"
+                    setTextColor(UiKit.ACCENT_PRIMARY)
+                    background = UiKit.rippleDrawable(this@FloatingOverlayService, UiKit.ACCENT_MUTED, 10)
+                }
+            }
+        }
+        statusDetailView?.apply {
+            text = readableState(state)
+            setTextColor(if (state.lastError != null) UiKit.DANGER_TEXT else UiKit.TEXT_SECONDARY)
+        }
+        if (state.isBotActive && !wasBotActive) {
+            parkMiniPillTopLeft()
+        }
+        wasBotActive = state.isBotActive
+    }
+
+    private fun parkMiniPillTopLeft() {
+        setCollapsed(true)
+        val root = rootPanel ?: return
+        val params = layoutParams ?: return
+        params.x = dp(SAFE_PARK_MARGIN_DP)
+        params.y = dp(SAFE_PARK_MARGIN_DP)
+        runCatching { windowManager?.updateViewLayout(root, params) }
+    }
+
+    private fun isInTopLeftSafeZone(): Boolean {
+        val root = rootPanel ?: return true
+        val params = layoutParams ?: return true
+        val (screenW, screenH) = currentScreenSize()
+        if (screenH > screenW) return false
+        val panelW = root.width.takeIf { it > 0 } ?: if (isCollapsed) dp(140) else dp(224)
+        val panelH = root.height.takeIf { it > 0 } ?: if (isCollapsed) dp(42) else dp(175)
+        val right = params.x + panelW
+        val bottom = params.y + panelH
+        return right <= (screenW * 0.46f) && bottom <= (screenH * 0.48f)
+    }
+
+    private fun readableState(state: OverlayState): String {
+        state.lastError?.let { code ->
+            return when (code) {
+                "TASKS_NOT_CONFIGURED" -> "Belum ada template (pakai tombol 'Pakai')"
+                "TASK_RUNNING" -> "Tunggu proses selesai dulu"
+                "NO_PROFILE_SELECTED" -> "Belum ada profil di brankas"
+                "ROOT_DENIED" -> "Izin root Magisk ditolak"
+                "PERMISSION_DENIED" -> "Izin overlay belum aktif"
+                "RUN_CANCELLED" -> "Proses dihentikan manual"
+                "PROFILE_SWAP_FAILED" -> "Tukar gagal (akun lama dipulihkan)"
+                "PROFILE_ROLLBACK_REQUIRED" -> "Tukar gagal — perlu cek pemulihan"
+                "NETWORK_ERROR" -> "Error jaringan — skip akun"
+                "NETWORK_RATE_LIMITED" -> "Limit server (3× error) — ganti IP/tunggu"
+                "GAME_BOOT_TIMEOUT" -> "Game terlalu lama terbuka"
+                "POPUP_STUCK_TIMEOUT" -> "Popup tidak dikenal — dilewati"
+                "GIFTBOX_OPEN_TIMEOUT" -> "Gift Box gagal terbuka"
+                else -> "Gagal: $code"
+            }
+        }
+        if (!state.isRunning && state.state == AutomationState.CHECK_ROOT) {
+            return "Siap — Pakai akun atau nyalakan Bot"
+        }
+        return when (state.state) {
+            AutomationState.CHECK_ROOT -> "Memeriksa akses root…"
+            AutomationState.CHECK_PERMISSIONS -> "Memeriksa izin overlay…"
+            AutomationState.SELECT_PROFILE -> "Memilih profil…"
+            AutomationState.STOP_GAME -> "Menutup LINE Rangers…"
+            AutomationState.BACKUP_ACTIVE_PROFILE -> "Mem-backup akun aktif…"
+            AutomationState.SWAP_PROFILE -> "Menukar file profil…"
+            AutomationState.VERIFY_PROFILE -> "Verifikasi hash SHA-256…"
+            AutomationState.LAUNCH_GAME -> "Membuka LINE Rangers…"
+            AutomationState.WAIT_FOR_HOME -> "Menunggu layar game…"
+            AutomationState.LOGIN_DAILY -> "Menjalankan login harian…"
+            AutomationState.OPEN_EVENT -> "Membuka event…"
+            AutomationState.CLAIM_TASKS -> "Mengklaim hadiah/misi…"
+            AutomationState.VERIFY_RESULTS -> "Memverifikasi hasil OCR…"
+            AutomationState.SAVE_RUN -> "Menyimpan catatan…"
+            AutomationState.MARK_PROFILE_COMPLETE -> "Menandai akun selesai…"
+            AutomationState.NEXT_PROFILE -> "Jeda aman → lanjut akun berikutnya…"
+            AutomationState.FINISHED -> "Selesai — akun siap dimainkan"
+            AutomationState.FAILED -> "Berhenti dengan aman"
+        }
+    }
+
+    private fun attachDragAndTap(target: View, onTap: (() -> Unit)?) {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        var downRawX = 0f
+        var downRawY = 0f
+        var startParamX = 0
+        var startParamY = 0
+        var dragging = false
+        var holdFired = false
+
+        val holdRunnable = Runnable {
+            if (!dragging) {
+                holdFired = true
+                haptics.hold(target)
+            }
+        }
+
+        target.setOnTouchListener { v, event ->
+            val params = layoutParams ?: return@setOnTouchListener false
+            val root = rootPanel ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startParamX = params.x
+                    startParamY = params.y
+                    dragging = false
+                    holdFired = false
+                    mainHandler.removeCallbacks(holdRunnable)
+                    mainHandler.postDelayed(holdRunnable, HOLD_VIBRATION_DELAY_MS)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!dragging && hypot(dx.toDouble(), dy.toDouble()) > touchSlop) {
+                        dragging = true
+                        mainHandler.removeCallbacks(holdRunnable)
+                        if (!holdFired) {
+                            holdFired = true
+                            haptics.hold(v)
+                        }
+                    }
+                    if (dragging) {
+                        val (screenW, screenH) = currentScreenSize()
+                        val panelW = root.width.takeIf { it > 0 } ?: dp(224)
+                        val panelH = root.height.takeIf { it > 0 } ?: dp(60)
+                        val maxX = (screenW - panelW).coerceAtLeast(0)
+                        val maxY = (screenH - panelH).coerceAtLeast(0)
+                        params.x = (startParamX + dx.toInt()).coerceIn(0, maxX)
+                        params.y = (startParamY + dy.toInt()).coerceIn(0, maxY)
+                        runCatching { windowManager?.updateViewLayout(root, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    mainHandler.removeCallbacks(holdRunnable)
+                    if (!dragging) {
+                        if (!holdFired) haptics.click(v)
+                        v.performClick()
+                        onTap?.invoke()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    mainHandler.removeCallbacks(holdRunnable)
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun clampPanelToScreen() {
+        val root = rootPanel ?: return
+        val params = layoutParams ?: return
+        val (screenW, screenH) = currentScreenSize()
+        val panelW = root.width.takeIf { it > 0 } ?: dp(160)
+        val panelH = root.height.takeIf { it > 0 } ?: dp(48)
+        params.x = params.x.coerceIn(0, (screenW - panelW).coerceAtLeast(0))
+        params.y = params.y.coerceIn(0, (screenH - panelH).coerceAtLeast(0))
+        runCatching { windowManager?.updateViewLayout(root, params) }
+    }
+
+    private fun currentScreenSize(): Pair<Int, Int> {
+        val wm = windowManager ?: return resources.displayMetrics.widthPixels to resources.displayMetrics.heightPixels
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = wm.maximumWindowMetrics.bounds
+            return bounds.width() to bounds.height()
+        }
+        val dm = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        wm.defaultDisplay.getRealMetrics(dm)
+        return dm.widthPixels to dm.heightPixels
+    }
+
+    private fun headerIconButton(
+        symbol: String,
+        description: String,
+        textColor: Int = UiKit.TEXT_SECONDARY,
+        onClick: () -> Unit,
+    ) = Button(this).apply {
+        text = symbol
+        contentDescription = description
+        isAllCaps = false
+        textSize = 12f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        setTextColor(textColor)
+        background = UiKit.rippleDrawable(this@FloatingOverlayService, Color.TRANSPARENT, 8)
+        stateListAnimator = null
+        setPadding(0, 0, 0, 0)
+        layoutParams = LinearLayout.LayoutParams(dp(28), dp(32)).apply {
+            marginStart = dp(1)
+        }
+        setOnClickListener { view ->
+            haptics.click(view)
+            onClick()
+        }
+        setOnLongClickListener { view ->
+            haptics.hold(view)
+            Toast.makeText(this@FloatingOverlayService, description, Toast.LENGTH_SHORT).show()
+            true
+        }
+    }
+
+    private fun row(parent: LinearLayout) = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = dp(4) }
+    }.also { parent.addView(it) }
+
+    private fun control(
+        text: String,
+        fillColor: Int,
+        textColor: Int,
+        bold: Boolean = false,
+        hint: String,
+        click: () -> Unit,
+    ) = Button(this).apply {
+        this.text = text
+        contentDescription = hint
+        isAllCaps = false
+        textSize = 11.5f
+        if (bold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        setTextColor(textColor)
+        background = UiKit.rippleDrawable(this@FloatingOverlayService, fillColor, 10)
+        stateListAnimator = null
+        setPadding(dp(4), dp(2), dp(4), dp(2))
+        setOnClickListener { view ->
+            haptics.click(view)
+            click()
+        }
+        setOnLongClickListener { view ->
+            haptics.hold(view)
+            Toast.makeText(this@FloatingOverlayService, hint, Toast.LENGTH_SHORT).show()
+            true
+        }
+    }
+
+    private fun squareNavParams() = LinearLayout.LayoutParams(dp(42), dp(40)).apply {
+        setMargins(dp(2), dp(1), dp(2), dp(1))
+    }
+
+    private fun weightedParams() = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+        setMargins(dp(2), dp(1), dp(2), dp(1))
+    }
+
+    private fun buildNotification(content: String = "Kontrol otomatisasi FinalsLR"): Notification {
+        return Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("FinalsLR")
+            .setContentText(content)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setContentIntent(
+                PendingIntent.getActivity(
+                    this,
+                    0,
+                    Intent(this, SetupActivity::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
+            .build()
+    }
+
+    private fun createNotificationChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "FinalsLR controls", NotificationManager.IMPORTANCE_LOW),
+        )
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val CHANNEL_ID = "finalslr_controls"
+        const val NOTIFICATION_ID = 9401
+        const val HOLD_VIBRATION_DELAY_MS = 320L
+        const val SAFE_PARK_MARGIN_DP = 10
+    }
+}

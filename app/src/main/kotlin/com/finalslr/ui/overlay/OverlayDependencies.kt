@@ -1,0 +1,27 @@
+package com.finals.lr.ui.overlay
+
+import com.finals.lr.automation.bot.PassiveTermsWatcher
+import com.finals.lr.domain.runner.BotPacingConfig
+import com.finals.lr.domain.runner.TaskDefinition
+import com.finals.lr.domain.runner.TaskRunner
+import com.finals.lr.platform.game.GameProcessController
+import com.finals.lr.platform.game.ProfileSwitcher
+import kotlinx.coroutines.CoroutineScope
+
+data class OverlayDependencies(
+    val queue: ProfileQueue,
+    val runner: TaskRunner,
+    val taskDefinitions: () -> List<TaskDefinition> = { emptyList() },
+    val gameController: GameProcessController,
+    val scope: CoroutineScope,
+    val profileSwitcher: ProfileSwitcher? = null,
+    val rootCheck: (suspend () -> Boolean)? = null,
+    val pacing: BotPacingConfig = BotPacingConfig.NONE,
+    val pacingProvider: () -> BotPacingConfig = { pacing },
+    val postSwapLaunchDelayMsProvider: () -> Long = { 0L },
+    val passiveTermsWatcherFactory: ((isBusy: () -> Boolean) -> PassiveTermsWatcher)? = null,
+)
+
+fun interface OverlayDependenciesFactory {
+    fun create(scope: CoroutineScope): OverlayDependencies
+}

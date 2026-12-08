@@ -86,6 +86,11 @@ class ProfileVault(
         return File(vaultDirectory, manifest.storageFileName)
     }
 
+    fun deleteProfile(profileId: ProfileId): Boolean {
+        val target = File(vaultDirectory, "${profileId.value}.vault")
+        return !target.exists() || target.delete()
+    }
+
     private fun moveAtomically(source: File, destination: File) {
         try {
             Files.move(

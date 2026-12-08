@@ -19,3 +19,7 @@ keystore.properties
 /logs/
 /captures/
 
+# Rust update server build artifacts and local release APKs.
+/server/target/
+/server/releases/apk/*.apk
+

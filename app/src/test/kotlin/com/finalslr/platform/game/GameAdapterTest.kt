@@ -37,6 +37,23 @@ class GameAdapterTest {
     }
 
     @Test
+    fun stopWaitsPostStopSettleDelayBeforeReturning() = runBlocking {
+        val shell = FakeRootShell(
+            isPackageRunning = listOf(RootResult(exitCode = 1, output = "")),
+        )
+        val controller = RootGameProcessController(
+            rootShell = shell,
+            postStopSettleMs = 40L,
+        )
+
+        val startedNs = System.nanoTime()
+        controller.stop()
+        val elapsedMs = (System.nanoTime() - startedNs) / 1_000_000L
+
+        assertTrue("Expected >= 30ms settle wait, got ${elapsedMs}ms", elapsedMs >= 30L)
+    }
+
+    @Test
     fun inputAdapterUsesTypedTapAndSwipeCommands() = runBlocking {
         val shell = FakeRootShell()
         val input = RootInputController(shell)

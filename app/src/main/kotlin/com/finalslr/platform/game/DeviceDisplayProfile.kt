@@ -1,6 +1,9 @@
 package com.finals.lr.platform.game
 
 import android.content.Context
+import android.os.Build
+import android.util.DisplayMetrics
+import android.view.WindowManager
 
 data class DeviceDisplayProfile(
     val width: Int,
@@ -30,6 +33,25 @@ data class DeviceDisplayProfile(
 
         fun from(context: Context): DeviceDisplayProfile {
             val metrics = context.resources.displayMetrics
+            val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            if (windowManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val bounds = windowManager.maximumWindowMetrics.bounds
+                return DeviceDisplayProfile(
+                    width = bounds.width(),
+                    height = bounds.height(),
+                    density = metrics.densityDpi,
+                )
+            }
+            if (windowManager != null) {
+                val realMetrics = DisplayMetrics()
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.getRealMetrics(realMetrics)
+                return DeviceDisplayProfile(
+                    width = realMetrics.widthPixels,
+                    height = realMetrics.heightPixels,
+                    density = realMetrics.densityDpi,
+                )
+            }
             return DeviceDisplayProfile(
                 width = metrics.widthPixels,
                 height = metrics.heightPixels,

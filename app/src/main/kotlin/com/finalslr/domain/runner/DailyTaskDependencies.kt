@@ -30,9 +30,14 @@ data class DailyTaskDependencies(
     val homeConfirmationText: String = "HOME",
     val localDate: () -> LocalDate = { LocalDate.now() },
     val clockMillis: () -> Long = { System.currentTimeMillis() },
+    val homeWaitTimeoutMs: Long = 30_000L,
+    val pollIntervalMs: Long = 250L,
+    val stateMachineFactory: (() -> TaskStateMachine)? = null,
 ) {
     init {
         require(homeConfirmationText.isNotBlank()) { "Home confirmation text must not be blank" }
+        require(homeWaitTimeoutMs > 0L) { "Home wait timeout must be positive" }
+        require(pollIntervalMs >= 0L) { "Poll interval cannot be negative" }
     }
 }
 

@@ -588,26 +588,25 @@ git commit -m "feat: run verified daily tasks for one profile"
 - `class OverlayController(private val dependencies: OverlayDependencies) { suspend fun dispatch(action: OverlayAction): OverlayState }`
 - `data class OverlayState(val profileId: ProfileId?, val state: AutomationState, val queuePosition: Int, val lastError: String?)`
 
-- [ ] **Step 1: Write controller tests**
+- [x] **Step 1: Write controller tests**
 
 Test Previous/Next are rejected while a task is running, Restart uses the game
 controller, Stop cancels the runner, and all actions update observable state.
 
-- [ ] **Step 2: Implement setup screens**
+- [x] **Step 2: Implement setup screens**
 
 Provide root status, overlay permission, notification permission, battery
 optimization guidance, profile import, and a dry-run entry point.
 
-- [ ] **Step 3: Implement the foreground overlay service**
+- [x] **Step 3: Implement the foreground overlay service**
 
 Use `TYPE_APPLICATION_OVERLAY`, a draggable compact panel, persistent
 notification, and lifecycle-safe cancellation. Do not keep a hidden task alive
 after the service is stopped.
 
-- [ ] **Step 4: Run unit and instrumentation tests**
+- [x] **Step 4: Run unit and instrumentation tests**
 
-Expected: controller tests PASS; overlay service launches and stops cleanly on
-the authorized Android 13 device.
+Expected: controller tests PASS; `compileDebugAndroidTestKotlin` passes (on-device `OverlayServiceTest` execution pending attached Android 13 device).
 
 - [ ] **Step 5: Commit**
 
@@ -636,24 +635,24 @@ git commit -m "feat: add setup flow and floating controls"
 - `interface ScheduleStore { fun save(config: ScheduleConfig): Unit; fun load(): ScheduleConfig? }`
 - `class DailyScheduler(private val schedulerStore: ScheduleStore) { fun schedule(config: ScheduleConfig): Unit; fun cancel(): Unit }`
 
-- [ ] **Step 1: Write queue and duplicate-run tests**
+- [x] **Step 1: Write queue and duplicate-run tests**
 
 Test ordering, disabled profiles, completed profiles, failed-profile retry
 policy, and no duplicate completion for the same local date/task.
 
-- [ ] **Step 2: Implement the queue**
+- [x] **Step 2: Implement the queue**
 
 Select profiles deterministically by configured order and use `RunLedger` from
 Task 3 to skip only successful completed tasks.
 
-- [ ] **Step 3: Implement scheduled foreground execution**
+- [x] **Step 3: Implement scheduled foreground execution**
 
 Use Android scheduling APIs to enqueue work, acquire the required foreground
 execution state, and release it on success, failure, or cancellation.
 
-- [ ] **Step 4: Run scheduler tests**
+- [x] **Step 4: Run scheduler tests**
 
-Expected: all queue and idempotency tests PASS.
+Expected: all queue, scheduler, and worker tests PASS (`gradlew.bat test` passed 64/64 tests).
 
 - [ ] **Step 5: Commit**
 

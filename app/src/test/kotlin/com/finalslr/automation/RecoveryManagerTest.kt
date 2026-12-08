@@ -12,8 +12,11 @@ import com.finals.lr.platform.game.SwapResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.nio.file.Files
 
 class RecoveryManagerTest {
     @Test
@@ -60,6 +63,58 @@ class RecoveryManagerTest {
         assertEquals(listOf("capture", "stop", "rollback"), operations)
         assertTrue(result.rollbackAttempted)
         assertTrue(result.rollbackSucceeded)
+    }
+
+    @Test
+    fun failureAfterSwapPersistsDiagnosticScreenshotWhenCaptureSucceeds() = runBlocking {
+        val operations = mutableListOf<String>()
+        val directory = Files.createTempDirectory("finalslr-failure-shots").toFile()
+        try {
+            val manager = SafeRecoveryManager(
+                gameController = fakeGameController(operations),
+                frameSource = object : ScreenCapture {
+                    override suspend fun capture(): Bitmap {
+                        operations += "capture"
+                        return allocateStubBitmap()
+                    }
+                },
+                rollback = ProfileRollback {
+                    operations += "rollback"
+                    true
+                },
+                failureCaptureDirectory = directory,
+                bitmapWriter = { _, target ->
+                    target.writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47))
+                },
+            )
+
+            val result = manager.recover(
+                context(
+                    swapResult = SwapResult(
+                        ProfileId("dummy-001"),
+                        "a".repeat(64),
+                        "/backup/dummy.xml",
+                    ),
+                ),
+            )
+
+            assertNotNull(result.screenshotPath)
+            val savedFile = File(result.screenshotPath!!)
+            assertTrue(savedFile.isFile)
+            assertEquals(directory.canonicalFile, savedFile.parentFile?.canonicalFile)
+            assertTrue(result.rollbackAttempted)
+            assertTrue(result.rollbackSucceeded)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun allocateStubBitmap(): Bitmap {
+        val unsafeClass = Class.forName("sun.misc.Unsafe")
+        val field = unsafeClass.getDeclaredField("theUnsafe")
+        field.isAccessible = true
+        val unsafe = field.get(null)
+        return unsafeClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, Bitmap::class.java) as Bitmap
     }
 
     private fun context(swapResult: SwapResult?) = RunnerRecoveryContext(
