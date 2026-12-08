@@ -26,8 +26,10 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import com.finals.lr.R
 import com.finals.lr.domain.model.AutomationState
 import com.finals.lr.ui.common.UiKit
 import com.finals.lr.ui.setup.SetupActivity
@@ -57,6 +59,10 @@ class FloatingOverlayService : Service() {
     private var stateBadgeView: TextView? = null
     private var statusDetailView: TextView? = null
     private var botToggleButtonView: Button? = null
+    private var progressBarView: ProgressBar? = null
+    private var prevButtonView: Button? = null
+    private var nextButtonView: Button? = null
+    private var switchButtonView: Button? = null
 
     private var stateJob: Job? = null
     private var termsWatcherJob: Job? = null
@@ -139,6 +145,10 @@ class FloatingOverlayService : Service() {
         stateBadgeView = null
         statusDetailView = null
         botToggleButtonView = null
+        progressBarView = null
+        prevButtonView = null
+        nextButtonView = null
+        switchButtonView = null
         miniPillView = null
         expandedCardView = null
         rootPanel?.let { root -> runCatching { windowManager?.removeView(root) } }
@@ -305,7 +315,7 @@ class FloatingOverlayService : Service() {
         val profileBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = UiKit.roundedDrawable(
-                fillColor = Color.argb(140, 30, 41, 59),
+                fillColor = UiKit.SURFACE_2,
                 radiusDp = 10,
                 context = this@FloatingOverlayService,
             )
@@ -337,36 +347,49 @@ class FloatingOverlayService : Service() {
         profileBox.addView(detail)
         card.addView(profileBox)
 
+        // One bar per card, driven by the phase index (docs/design/04 section 3).
+        val progress = ProgressBar(
+            this,
+            null,
+            0,
+            android.R.style.Widget_Material_ProgressBar_Horizontal,
+        ).apply {
+            max = 100
+            progress = 0
+            progressDrawable = getDrawable(R.drawable.grad_progress)
+            isIndeterminate = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(3),
+            ).apply { bottomMargin = dp(6) }
+        }
+        progressBarView = progress
+        card.addView(progress)
+
         // Row 3: Profile selector & instant account switch (‹ | Pakai | ›)
         row(card).apply {
-            addView(
-                control(
-                    text = "‹",
-                    fillColor = UiKit.BG_SURFACE_ELEVATED,
-                    textColor = UiKit.TEXT_PRIMARY,
-                    hint = "Pilih profil sebelumnya",
-                ) { dispatch(OverlayAction.Previous) },
-                squareNavParams(),
-            )
-            addView(
-                control(
-                    text = "Pakai",
-                    fillColor = UiKit.ACCENT_PRIMARY,
-                    textColor = UiKit.ACCENT_ON_PRIMARY,
-                    bold = true,
-                    hint = "Tukar ke akun ini & buka LINE Rangers",
-                ) { dispatch(OverlayAction.SwitchProfile) },
-                weightedParams(),
-            )
-            addView(
-                control(
-                    text = "›",
-                    fillColor = UiKit.BG_SURFACE_ELEVATED,
-                    textColor = UiKit.TEXT_PRIMARY,
-                    hint = "Pilih profil berikutnya",
-                ) { dispatch(OverlayAction.Next) },
-                squareNavParams(),
-            )
+            prevButtonView = control(
+                text = "‹",
+                fillColor = UiKit.BG_SURFACE_ELEVATED,
+                textColor = UiKit.TEXT_PRIMARY,
+                hint = "Pilih profil sebelumnya",
+            ) { dispatch(OverlayAction.Previous) }
+            addView(prevButtonView, squareNavParams())
+            switchButtonView = control(
+                text = "Pakai",
+                fillColor = UiKit.ACCENT_PRIMARY,
+                textColor = UiKit.ACCENT_ON_PRIMARY,
+                bold = true,
+                hint = "Tukar ke akun ini & buka LINE Rangers",
+            ) { dispatch(OverlayAction.SwitchProfile) }
+            addView(switchButtonView, weightedParams())
+            nextButtonView = control(
+                text = "›",
+                fillColor = UiKit.BG_SURFACE_ELEVATED,
+                textColor = UiKit.TEXT_PRIMARY,
+                hint = "Pilih profil berikutnya",
+            ) { dispatch(OverlayAction.Next) }
+            addView(nextButtonView, squareNavParams())
         }
 
         // Row 4: Single wide Bot ON/OFF toggle switch
@@ -441,16 +464,23 @@ class FloatingOverlayService : Service() {
             numberedTitle
         }
 
-        val (badgeText, bgColor, fgColor) = when {
-            state.lastError != null -> Triple("ERROR", UiKit.DANGER_BG, UiKit.DANGER_TEXT)
-            state.isBotActive -> Triple("BOT ON", UiKit.ACCENT_MUTED, UiKit.ACCENT_PRIMARY)
-            state.isRunning -> Triple("PROSES", UiKit.ACCENT_MUTED, UiKit.ACCENT_PRIMARY)
-            else -> Triple("SIAP", UiKit.BG_SURFACE_ELEVATED, UiKit.TEXT_SECONDARY)
+        val phase = state.phase
+        val badgeLabel = if (state.isBotActive && !state.isRunning) {
+            getString(R.string.badge_bot_on)
+        } else {
+            badgeLabelFor(phase)
         }
-        stateBadgeView?.apply {
-            text = badgeText
-            setTextColor(fgColor)
-            background = UiKit.roundedDrawable(bgColor, 999, this@FloatingOverlayService)
+        val badgeText = if (phase.isRunning) {
+            getString(R.string.badge_with_step, badgeLabel, phase.step, RunPhase.PROGRESS_STEPS)
+        } else {
+            badgeLabel
+        }
+        val fgColor = phaseColor(phase)
+        val bgColor = when (phase) {
+            RunPhase.FAILED -> UiKit.DANGER_BG
+            RunPhase.SKIPPED -> UiKit.WARNING_BG
+            RunPhase.IDLE -> UiKit.BG_SURFACE_ELEVATED
+            else -> UiKit.ACCENT_MUTED
         }
         pillDotView?.setTextColor(
             when {
@@ -486,6 +516,24 @@ class FloatingOverlayService : Service() {
             text = readableState(state)
             setTextColor(if (state.lastError != null) UiKit.DANGER_TEXT else UiKit.TEXT_SECONDARY)
         }
+        progressBarView?.apply {
+            progress = state.progressPercent
+            visibility = if (phase == RunPhase.IDLE) View.INVISIBLE else View.VISIBLE
+        }
+
+        // AGENTS.md: no profile switching mid-run. The rule gets a visible form
+        // here instead of only refusing after the button is pressed.
+        val switchAllowed = state.canSwitchProfile
+        setGated(prevButtonView, switchAllowed, "Pilih profil sebelumnya")
+        setGated(nextButtonView, switchAllowed, "Pilih profil berikutnya")
+        setGated(switchButtonView, switchAllowed, "Tukar ke akun ini & buka LINE Rangers")
+
+        // AGENTS.md: a swap must not be cut in half. Say so on the Stop control
+        // rather than letting the press look ignored while the step finishes.
+        if (state.isRunning && state.stopIsDeferred) {
+            botToggleButtonView?.contentDescription = getString(R.string.gate_stop_deferred)
+        }
+
         if (state.isBotActive && !wasBotActive) {
             parkMiniPillTopLeft()
         }
@@ -555,6 +603,40 @@ class FloatingOverlayService : Service() {
             AutomationState.FINISHED -> "Selesai — akun siap dimainkan"
             AutomationState.FAILED -> "Berhenti dengan aman"
         }
+    }
+
+    private fun badgeLabelFor(phase: RunPhase): String = getString(
+        when (phase) {
+            RunPhase.IDLE -> R.string.badge_idle
+            RunPhase.PREFLIGHT -> R.string.badge_preflight
+            RunPhase.SWITCHING -> R.string.badge_switching
+            RunPhase.LAUNCHING -> R.string.badge_launching
+            RunPhase.WORKING -> R.string.badge_working
+            RunPhase.SAVING -> R.string.badge_saving
+            RunPhase.FINISHING -> R.string.badge_finishing
+            RunPhase.FAILED -> R.string.badge_failed
+            RunPhase.SKIPPED -> R.string.badge_skipped
+        },
+    )
+
+    private fun phaseColor(phase: RunPhase): Int = when (phase) {
+        RunPhase.IDLE -> UiKit.STATE_IDLE
+        RunPhase.FINISHING -> UiKit.STATE_OK
+        RunPhase.FAILED -> UiKit.STATE_FAIL
+        RunPhase.SKIPPED -> UiKit.STATE_WARN
+        else -> UiKit.STATE_RUNNING
+    }
+
+    /**
+     * A control locked by a safety rule stays in place at 30% opacity and says
+     * why when pressed. It is never hidden and never moves: the thumb already
+     * knows where it is. See docs/design/03-komponen.md, ControlButton.
+     */
+    private fun setGated(button: Button?, allowed: Boolean, hint: String) {
+        val target = button ?: return
+        target.alpha = if (allowed) 1f else GATED_ALPHA
+        target.contentDescription = if (allowed) hint else getString(R.string.gate_task_running)
+        target.tag = if (allowed) null else GATED_TAG
     }
 
     private fun attachDragAndTap(target: View, onTap: (() -> Unit)?) {
@@ -708,11 +790,24 @@ class FloatingOverlayService : Service() {
         setPadding(dp(4), dp(2), dp(4), dp(2))
         setOnClickListener { view ->
             haptics.click(view)
-            click()
+            if (view.tag == GATED_TAG) {
+                Toast.makeText(
+                    this@FloatingOverlayService,
+                    getString(R.string.gate_task_running),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                click()
+            }
         }
         setOnLongClickListener { view ->
             haptics.hold(view)
-            Toast.makeText(this@FloatingOverlayService, hint, Toast.LENGTH_SHORT).show()
+            val message = if (view.tag == GATED_TAG) {
+                getString(R.string.gate_task_running)
+            } else {
+                hint
+            }
+            Toast.makeText(this@FloatingOverlayService, message, Toast.LENGTH_SHORT).show()
             true
         }
     }
@@ -757,5 +852,7 @@ class FloatingOverlayService : Service() {
         const val NOTIFICATION_ID = 9401
         const val HOLD_VIBRATION_DELAY_MS = 320L
         const val SAFE_PARK_MARGIN_DP = 10
+        const val GATED_ALPHA = 0.3f
+        const val GATED_TAG = "gated"
     }
 }

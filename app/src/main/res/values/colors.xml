@@ -55,6 +55,8 @@
 
     <color name="danger_fill">#24FF5A5F</color>
     <color name="danger_stroke">#52FF5A5F</color>
+    <color name="warn_fill">#24FFC24B</color>
+    <color name="warn_stroke">#52FFC24B</color>
     <color name="accent_fill_soft">#1F22D47F</color>
     <color name="accent_stroke_soft">#4022D47F</color>
     <color name="speech_bg">#FFF3FFF8</color>

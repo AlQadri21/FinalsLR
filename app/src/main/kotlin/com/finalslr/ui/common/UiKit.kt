@@ -2,6 +2,7 @@ package com.finals.lr.ui.common
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Resources
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
@@ -15,23 +16,54 @@ import android.view.WindowInsets
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.finals.lr.R
 
 internal object UiKit {
-    // Design tokens aligned with OLED Dark Mode & >=4.5:1 WCAG AA contrast
-    val BG_CANVAS = Color.rgb(2, 6, 23)          // #020617
-    val BG_SURFACE = Color.rgb(15, 23, 42)       // #0F172A
-    val BG_SURFACE_ELEVATED = Color.rgb(30, 41, 59) // #1E293B
-    val OVERLAY_BG = Color.argb(244, 15, 23, 42)
-    val BORDER_SUBTLE = Color.rgb(51, 65, 85)    // #334155
-    val ACCENT_PRIMARY = Color.rgb(46, 230, 197) // #2EE6C5
-    val ACCENT_ON_PRIMARY = Color.rgb(4, 47, 46) // #042F2E
-    val ACCENT_MUTED = Color.rgb(17, 56, 54)     // #113836
-    val WARNING_BG = Color.rgb(66, 46, 16)       // #422E10
-    val WARNING_TEXT = Color.rgb(253, 211, 101)  // #FDD365
-    val DANGER_BG = Color.rgb(69, 26, 35)        // #451A23
-    val DANGER_TEXT = Color.rgb(253, 164, 175)   // #FDA4AF
-    val TEXT_PRIMARY = Color.rgb(248, 250, 252)  // #F8FAFC
-    val TEXT_SECONDARY = Color.rgb(203, 213, 225) // #CBD5E1
+    // "Verdant Overlay" tokens. The values live in res/values/colors.xml and are
+    // only read here, so the palette has exactly one source.
+    // See docs/design/02-design-tokens.md for the measured contrast ratios.
+    private var appResources: Resources? = null
+
+    /** Called once from FinalsLRApplication.onCreate, before any view is built. */
+    fun bind(context: Context) {
+        appResources = context.applicationContext.resources
+    }
+
+    private fun token(id: Int): Int {
+        val res = appResources
+            ?: throw IllegalStateException("UiKit.bind(context) was never called")
+        return res.getColor(id, null)
+    }
+
+    val BG_CANVAS: Int get() = token(R.color.ink_900)
+    val BG_SURFACE: Int get() = token(R.color.ink_850)
+    val BG_SURFACE_ELEVATED: Int get() = token(R.color.ink_700)
+    val OVERLAY_BG: Int get() = token(R.color.card_bg)
+    val SURFACE_1: Int get() = token(R.color.surface_1)
+    val SURFACE_2: Int get() = token(R.color.surface_2)
+    val SURFACE_3: Int get() = token(R.color.surface_3)
+    val BORDER_SUBTLE: Int get() = token(R.color.border_subtle)
+    val BORDER_STRONG: Int get() = token(R.color.border_strong)
+    val ACCENT_PRIMARY: Int get() = token(R.color.green_400)
+    val ACCENT_SOFT: Int get() = token(R.color.green_300)
+    val ACCENT_ON_PRIMARY: Int get() = token(R.color.text_inverse)
+    val ACCENT_MUTED: Int get() = token(R.color.accent_fill_soft)
+    val ACCENT_STROKE: Int get() = token(R.color.accent_stroke_soft)
+    val WARNING_BG: Int get() = token(R.color.warn_fill)
+    val WARNING_STROKE: Int get() = token(R.color.warn_stroke)
+    val WARNING_TEXT: Int get() = token(R.color.amber_400)
+    val DANGER_BG: Int get() = token(R.color.danger_fill)
+    val DANGER_STROKE: Int get() = token(R.color.danger_stroke)
+    val DANGER_TEXT: Int get() = token(R.color.red_300)
+    val TEXT_PRIMARY: Int get() = token(R.color.text_primary)
+    val TEXT_SECONDARY: Int get() = token(R.color.text_secondary)
+    val TEXT_TERTIARY: Int get() = token(R.color.text_tertiary)
+
+    val STATE_IDLE: Int get() = token(R.color.state_idle)
+    val STATE_RUNNING: Int get() = token(R.color.state_running)
+    val STATE_OK: Int get() = token(R.color.state_ok)
+    val STATE_WARN: Int get() = token(R.color.state_warn)
+    val STATE_FAIL: Int get() = token(R.color.state_fail)
 
     fun dp(context: Context, value: Int): Int =
         (value * context.resources.displayMetrics.density).toInt()
@@ -57,6 +89,17 @@ internal object UiKit {
             insets
         }
     }
+
+    /** The accent gradient used for one primary action per surface. */
+    fun gradientAccent(context: Context, radiusDp: Int = 12): GradientDrawable =
+        (context.getDrawable(R.drawable.grad_accent) as GradientDrawable).apply {
+            mutate()
+            cornerRadius = dp(context, radiusDp).toFloat()
+        }
+
+    /** A 1 dp hairline rule that fades out at both ends. */
+    fun hairline(context: Context): Drawable =
+        context.getDrawable(R.drawable.grad_hairline)!!
 
     fun roundedDrawable(
         fillColor: Int,
@@ -102,8 +145,9 @@ internal object UiKit {
             this.text = text
             textSize = 12f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = 0.08f
-            setTextColor(ACCENT_PRIMARY)
+            letterSpacing = 0.14f
+            isAllCaps = true
+            setTextColor(TEXT_TERTIARY)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -164,7 +208,7 @@ internal object UiKit {
             context = context,
             fillColor = if (granted) ACCENT_MUTED else WARNING_BG,
             radiusDp = 12,
-            strokeColor = if (granted) Color.argb(96, 46, 230, 197) else Color.argb(96, 253, 211, 101),
+            strokeColor = if (granted) ACCENT_STROKE else WARNING_STROKE,
         )
         gravity = Gravity.CENTER_VERTICAL
         minHeight = dp(context, 48)
@@ -172,14 +216,22 @@ internal object UiKit {
         if (onClick != null) setOnClickListener { onClick() }
     }
 
+    /** One per surface. The gradient is what marks it as the primary action. */
     fun primaryButton(context: Context, text: String, onClick: () -> Unit): Button =
-        styledButton(context, text, ACCENT_PRIMARY, ACCENT_ON_PRIMARY, null, true, onClick)
+        styledButton(context, text, ACCENT_PRIMARY, ACCENT_ON_PRIMARY, null, true, onClick).apply {
+            val fill = gradientAccent(context, 12)
+            background = RippleDrawable(
+                ColorStateList.valueOf(Color.argb(56, 4, 21, 12)),
+                fill,
+                fill,
+            )
+        }
 
     fun secondaryButton(context: Context, text: String, onClick: () -> Unit): Button =
         styledButton(context, text, BG_SURFACE_ELEVATED, TEXT_PRIMARY, BORDER_SUBTLE, false, onClick)
 
     fun dangerButton(context: Context, text: String, onClick: () -> Unit): Button =
-        styledButton(context, text, DANGER_BG, DANGER_TEXT, Color.argb(96, 253, 164, 175), false, onClick)
+        styledButton(context, text, DANGER_BG, DANGER_TEXT, DANGER_STROKE, false, onClick)
 
     private fun styledButton(
         context: Context,

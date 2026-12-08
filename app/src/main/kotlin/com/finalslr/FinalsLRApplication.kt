@@ -2,6 +2,7 @@ package com.finals.lr
 
 import android.app.Application
 import com.finals.lr.scheduler.TaskWorker
+import com.finals.lr.ui.common.UiKit
 import com.finals.lr.ui.overlay.OverlayDependenciesFactory
 import com.finals.lr.ui.overlay.OverlayRuntime
 
@@ -10,6 +11,7 @@ class FinalsLRApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        UiKit.bind(this)
         if (OverlayRuntime.factory == null) {
             OverlayRuntime.factory = OverlayDependenciesFactory { scope ->
                 container.createOverlayDependencies(scope)

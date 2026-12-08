@@ -107,4 +107,18 @@
     <string name="setup_start_overlay">Tampilkan overlay</string>
     <string name="setup_stop_overlay">Sembunyikan overlay</string>
     <string name="setup_display_warning">Tampilan bukan 1080×1920. Otomasi dinonaktifkan sampai resolusi sesuai.</string>
+    <!-- Short all-caps phase badges for the overlay header. -->
+    <string name="badge_idle">SIAP</string>
+    <string name="badge_preflight">CEK</string>
+    <string name="badge_switching">TUKAR</string>
+    <string name="badge_launching">BUKA</string>
+    <string name="badge_working">KERJA</string>
+    <string name="badge_saving">SIMPAN</string>
+    <string name="badge_finishing">SELESAI</string>
+    <string name="badge_failed">GAGAL</string>
+    <string name="badge_skipped">DILEWATI</string>
+    <string name="badge_bot_on">BOT ON</string>
+    <string name="badge_with_step">%1$s · %2$d/%3$d</string>
+    <string name="gate_task_running">Selesaikan atau hentikan run dulu</string>
+    <string name="gate_stop_deferred">Batalkan setelah langkah ini</string>
 </resources>
