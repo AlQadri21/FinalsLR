@@ -1,0 +1,33 @@
+{
+  "$comment": "Brown mascot rig. Parts were sliced from u32-brown-body.png (LINE Rangers unit u32, 256x256 part atlas). Offsets are in rig units on a 170x210 canvas, origin top-left. Scale the whole canvas; never scale parts individually.",
+  "source": {
+    "sheet": "u32-brown-body.png",
+    "avatar": "u32-brown-thum-140.png",
+    "unitId": "u32",
+    "sheetSize": [256, 256]
+  },
+  "canvas": { "width": 170, "height": 210, "groundY": 194 },
+  "parts": [
+    { "id": "shadow",       "file": "brown_shadow.png",       "src": [89, 39, 63, 20],  "pos": [53, 184], "z": 0,  "pivot": [31, 10] },
+    { "id": "cape",         "file": "brown_cape.png",         "src": [161, 1, 80, 62],  "pos": [44, 94],  "z": 10, "pivot": [40, 6] },
+    { "id": "legLeft",      "file": "brown_leg_left.png",     "src": [89, 111, 30, 41], "pos": [58, 147], "z": 20, "pivot": [15, 4] },
+    { "id": "legRight",     "file": "brown_leg_right.png",    "src": [121, 111, 29, 37],"pos": [81, 151], "z": 20, "pivot": [14, 4] },
+    { "id": "torso",        "file": "brown_torso.png",        "src": [90, 62, 60, 45],  "pos": [55, 111], "z": 30, "pivot": [30, 40] },
+    { "id": "armLeft",      "file": "brown_arm_left.png",     "src": [214, 67, 33, 37], "pos": [38, 115], "z": 40, "pivot": [24, 5] },
+    { "id": "armRight",     "file": "brown_arm_right.png",    "src": [214, 109, 29, 32],"pos": [101, 117],"z": 40, "pivot": [5, 5] },
+    { "id": "head",         "file": "brown_head_idle.png",    "src": [81, 174, 76, 73], "pos": [47, 44],  "z": 50, "pivot": [38, 70] }
+  ],
+  "swaps": {
+    "head": {
+      "idle":    "brown_head_idle.png",
+      "annoyed": "brown_head_annoyed.png"
+    }
+  },
+  "extras": [
+    { "id": "hairBack", "file": "brown_hair_back.png", "src": [90, 1, 65, 35],  "note": "behind-head layer, used for the spin/flip reaction" },
+    { "id": "foot",     "file": "brown_foot.png",      "src": [213, 144, 25, 26], "note": "spare limb, unused in the default rig" },
+    { "id": "fxSpark",  "file": "brown_fx_spark.png",  "src": [94, 158, 11, 11],  "note": "tiny star, poke confetti" },
+    { "id": "fxSwoosh", "file": "brown_fx_swoosh.png", "src": [158, 69, 50, 83],  "note": "swing arc, flick reaction" },
+    { "id": "fxRocket", "file": "brown_fx_rocket.png", "src": [1, 1, 85, 168],    "note": "rocket fist, rage easter egg only" }
+  ]
+}

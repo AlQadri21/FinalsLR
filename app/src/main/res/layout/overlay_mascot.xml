@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Fixed size on purpose. A wrap_content host would resize with the speech
+  bubble's text, and because the window is anchored top-left that would make
+  Brown jump every time he spoke.
+
+  The container never takes touches; the drag handler asks the rig whether a
+  gesture landed on a body part. See docs/design/05-maskot-brown.md rule R2.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/mascotRoot"
+    android:layout_width="184dp"
+    android:layout_height="156dp"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:contentDescription="@string/mascot_description"
+    android:importantForAccessibility="noHideDescendants">
+
+    <com.finals.lr.ui.mascot.BrownMascotView
+        android:id="@+id/mascot"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal" />
+
+    <TextView
+        android:id="@+id/mascotSpeech"
+        style="@style/Text.BodySmall"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:background="@drawable/bg_speech"
+        android:maxLines="1"
+        android:maxWidth="176dp"
+        android:ellipsize="end"
+        android:paddingStart="11dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="11dp"
+        android:paddingBottom="6dp"
+        android:textColor="@color/speech_fg"
+        android:textStyle="bold"
+        android:visibility="invisible" />
+</FrameLayout>

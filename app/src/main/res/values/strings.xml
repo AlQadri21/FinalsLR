@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FinalsLR</string>
+
+    <!-- Phases: the seven human-facing labels the 18 AutomationState values map to. -->
+    <string name="phase_idle">Siap</string>
+    <string name="phase_preflight">Memeriksa root &amp; izin</string>
+    <string name="phase_switching">Mengganti profil</string>
+    <string name="phase_launching">Membuka game</string>
+    <string name="phase_working">Mengerjakan tugas</string>
+    <string name="phase_saving">Menyimpan hasil</string>
+    <string name="phase_finishing">Selesai</string>
+    <string name="phase_failed">Gagal</string>
+    <string name="phase_skipped">Sudah hari ini</string>
+    <string name="phase_failed_code">Gagal · %1$s</string>
+    <string name="phase_failed_rollback">Gagal · dikembalikan ke profil sebelumnya</string>
+
+    <!-- Controls -->
+    <string name="action_prev">Profil sebelumnya</string>
+    <string name="action_next">Profil berikutnya</string>
+    <string name="action_restart">Restart game</string>
+    <string name="action_start">Mulai</string>
+    <string name="action_pause">Jeda</string>
+    <string name="action_stop">Hentikan</string>
+    <string name="action_density">Ubah tampilan overlay</string>
+    <string name="action_log">Catatan</string>
+    <string name="action_mascot">Tampilkan atau sembunyikan Brown</string>
+    <string name="action_capture">Tangkap layar</string>
+    <string name="action_settings">Pengaturan</string>
+    <string name="action_locked_while_running">Selesaikan atau hentikan run dulu</string>
+
+    <!-- Panel -->
+    <string name="label_profile">Profil aktif</string>
+    <string name="label_tasks">Tugas harian</string>
+    <string name="label_log">Catatan terakhir</string>
+    <string name="panel_tab">Kendali</string>
+    <string name="task_daily_login">Login harian</string>
+    <string name="task_events">Event</string>
+    <string name="task_missions">Misi</string>
+    <string name="task_meta_pending">—</string>
+    <string name="task_meta_done">ok</string>
+    <string name="task_meta_skipped">sudah</string>
+    <string name="profile_meta">sha256 %1$s · %2$d dari %3$d</string>
+    <string name="queue_position">%1$d/%2$d</string>
+    <string name="profile_none">Belum ada profil</string>
+
+    <!-- Confirmation -->
+    <string name="confirm_stop_title">Hentikan run?</string>
+    <string name="confirm_stop_body">Sedang di fase %1$s. %2$d tugas sudah tersimpan dan tidak akan hilang.</string>
+    <string name="confirm_stop_rollback">Profil sedang ditukar. Penghentian akan menunggu langkah ini selesai lalu mengembalikan profil sebelumnya.</string>
+    <string name="confirm_stop_yes">Hentikan run</string>
+    <string name="confirm_stop_no">Lanjutkan</string>
+
+    <!-- Mascot -->
+    <string name="mascot_description">Maskot Brown, ketuk untuk berinteraksi</string>
+    <string name="mascot_move_aside">Minggir dulu…</string>
+    <string name="mascot_cheer">Beres!</string>
+    <string name="mascot_sad">Aduh… gagal.</string>
+    <string name="mascot_launch">Gas!</string>
+    <string name="mascot_already">Udah kelar kok.</string>
+    <string name="mascot_drag_start">Woo—</string>
+    <string name="mascot_drag_end">Hmph.</string>
+    <string name="mascot_easter_egg">Kamu beneran gabut ya</string>
+    <string-array name="mascot_poke_tier_0">
+        <item>Hei!</item>
+        <item>Apaan sih?</item>
+        <item>Eh—</item>
+    </string-array>
+    <string-array name="mascot_poke_tier_1">
+        <item>Jangan colek terus…</item>
+        <item>Geli tau!</item>
+        <item>Aku lagi kerja…</item>
+    </string-array>
+    <string-array name="mascot_poke_tier_2">
+        <item>Ih! Berhenti!</item>
+        <item>Serius nih?</item>
+        <item>Cukup ya.</item>
+    </string-array>
+    <string-array name="mascot_poke_tier_3">
+        <item>AWAS YA!</item>
+        <item>GRRR!</item>
+        <item>Sabar… sabar…</item>
+    </string-array>
+    <string-array name="mascot_idle_chatter">
+        <item>Zzz…</item>
+        <item>Lanjut kapan?</item>
+        <item>Siap kerja.</item>
+    </string-array>
+
+    <!-- Notification -->
+    <string name="notification_channel_name">Run otomasi</string>
+    <string name="notification_channel_description">Status run FinalsLR yang sedang berjalan</string>
+    <string name="notification_title">FinalsLR · %1$s</string>
+    <string name="notification_text">Profil %1$d dari %2$d</string>
+
+    <!-- Setup screen -->
+    <string name="setup_eyebrow">Penyiapan</string>
+    <string name="setup_title">FinalsLR</string>
+    <string name="setup_subtitle">Kendali profil LINE Rangers yang sudah disiapkan.</string>
+    <string name="setup_checklist">Prasyarat</string>
+    <string name="setup_check_overlay">Izin tampil di atas aplikasi lain</string>
+    <string name="setup_check_notification">Izin notifikasi</string>
+    <string name="setup_check_display">Resolusi layar 1080×1920</string>
+    <string name="setup_grant">Berikan</string>
+    <string name="setup_granted">Aktif</string>
+    <string name="setup_blocked">Belum</string>
+    <string name="setup_start_overlay">Tampilkan overlay</string>
+    <string name="setup_stop_overlay">Sembunyikan overlay</string>
+    <string name="setup_display_warning">Tampilan bukan 1080×1920. Otomasi dinonaktifkan sampai resolusi sesuai.</string>
+</resources>

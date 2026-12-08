@@ -5,6 +5,9 @@
 **Phase:** Tasks 1–10 + `LineRangersAutoBot` + `PassiveTermsWatcher` (auto-check & auto-accept Terms of Use while overlay active, even when Bot OFF), Option-B smart non-flicker overlay, persistent root shell, Trident + Cocos session cleanup with stop/post-swap settle delays, anti-rate-limit pacing, Rust Update Server (`server/`), and Android Hybrid OTA Client (`v0.2.2`) complete & installed on `begonia` (`gyhmzldqo7huh6hu`)
 **Implementation:** Full app pipeline + Rust OTA update server implemented (`server/` with `axum`/`tokio`/`sha2`, dynamic `/manifest.json`, `/bot-config.json`, `/templates/*`, `/apk/latest.apk` synced at `0.2.2` / `packVersion 3`, optional Bearer auth; Android `TermsOfUseDetector`, `PassiveTermsWatcher`, `QueryFocusedWindow` + `OverlayVisibilityGate` re-entrant `forceHide`, `InputController` display-aware swipe, `RootGameProcessController` `postStopSettleMs`, `RootCommand` `.cocos.bak` + 6-key `Cocos2dxPrefsFile.xml` cleanup, `LineRangersAutoBot` Terms + `postSwapLaunchDelayMs`, `OverlayController` **Pakai** settle delay, `FloatingOverlayService` background watcher, `MinimalJson`, `UpdateUrlValidator`, `RemoteBotConfigStore`, `UpdateSettingsStore`, `HybridOtaUpdater`, hot-reload providers, `InstallApkUpdate` via `pm install -r`, and Setup OTA UI)
 **Device modifications:** Installed `app-debug.apk` (`com.finals.lr`) on Redmi Note 8 Pro (`begonia`, `gyhmzldqo7huh6hu`); no game or root configuration modified
+**Design:** "Verdant Overlay" design system (`docs/design/`) approved; dark-gradient-green
+tokens, three overlay densities, 18-state→7-phase mapping, and the Brown mascot are
+being integrated onto this overlay per `docs/design/07-integrasi.md`
 **Root changes:** None performed; existing Magisk root was only verified
 **Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
 35.0.0, Platform-Tools, and Gradle 8.9 are installed. Gradle Wrapper is
@@ -120,6 +123,46 @@ generated in the project.
 - Scanned account-folder metadata only: 16 profile directories, each with
   `_LINE_COCOS_PREF_KEY.xml`, `info.txt`, and `team.png`; file contents were
   not read.
+- Audited the existing presentation layer: no `res/` directory, no theme, no
+  overlay service, and a single placeholder `TextView` — the UI layer is
+  greenfield, not a consolidation problem.
+- Wrote the "Verdant Overlay" dark-gradient-green design system under
+  `docs/design/`: interface inventory and reference analysis, three-tier design
+  tokens with measured WCAG contrast, nine component specifications, overlay UX
+  with a 18-state-to-7-phase mapping, mascot specification, and a curated asset
+  manifest.
+- Curated 19 assets (±84 KB) from the 3,499-image inventory. Discovered that
+  `u32-brown-body.png` is a parts atlas, not a flat sprite; sliced it into 14
+  named parts plus `rig.json` so the mascot animates per limb.
+- Built a self-contained interactive prototype at `docs/design/preview/index.html`
+  (assets embedded as base64; opens offline) covering all three overlay
+  densities, the safety gating, the capture-blackout behaviour, and the full
+  mascot poke/drag reaction ladder.
+- Rejected `color-text-tertiary` at 40% alpha after measuring 3.53:1 contrast;
+  raised to 54% (5.34:1) to meet WCAG AA.
+- Design system approved by the owner; implementation started.
+- Added the resource foundation: `colors.xml` (three-tier tokens), `dimens.xml`,
+  `strings.xml` (all UI text, nothing hardcoded in Kotlin), `themes.xml`, 24
+  shape/gradient drawables, 14 vector control icons, and the 19 curated PNGs in
+  `drawable-nodpi`.
+- Added pure, JVM-tested overlay logic: `RunPhase` (18 states to 7 phases),
+  `OverlayUiState` (safety gating lives in the state, not in the views),
+  `OverlayStateReducer`, `OcclusionPolicy`, `CaptureGate`, `BrownRig`, and
+  `MascotReaction`.
+- Added the Android layer: `OverlayController` (four separate windows so the game
+  keeps the rest of the screen), `OverlayService` (foreground service, specialUse
+  type, secret-visibility notification), `BrownMascotView` (eight-part rig),
+  `ProgressRingView`, `DragHandler`, `OverlayBus`, and a rewritten `MainActivity`
+  setup screen with permission and display checks.
+- Stop confirmation is rendered inline in the card rather than as a dialog, so it
+  does not take focus from the game while the person decides.
+- Manifest now declares `SYSTEM_ALERT_WINDOW`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_SPECIAL_USE`, and `POST_NOTIFICATIONS`.
+- Fixed during self-review: `BrownMascotView` consumed ACTION_DOWN, which would
+  have made the mascot undraggable; the mascot host is now a fixed-size window so
+  a longer speech bubble cannot move him.
+- Verification after Task 9: `test assembleDebug` passed. 84 unit tests, 0
+  failures (35 new). No Kotlin warnings. Debug APK built.
 
 ## Current decisions
 
@@ -147,9 +190,17 @@ generated in the project.
    dry-run, and test one authorized profile (Task 11).
 4. After acceptance on device, sign release APK and mark `SPEC.md` as
    Implemented (Task 12).
+5. Finish the design integration in `docs/design/07-integrasi.md` §6: swap the `UiKit`
+   tokens, add the HUD density, wire `OcclusionPolicy` into `OverlayVisibilityGate`, and
+   attach the Brown mascot window.
+6. Decide whether to import `info.txt` and `team.png` as optional profile metadata.
 
 ## Not started
 
+- The overlay has never been rendered on a device.
+- `OverlayBus` has no producer: the overlay renders whatever state is submitted,
+  and nothing submits yet. The HUD's primary button reports "runner belum
+  terhubung" instead of pretending to start a run.
 - Authorized-device process/display/root smoke test remains pending.
 - No game file has been read, copied, or modified.
 - No game data file has been read, copied, or modified.
@@ -162,6 +213,13 @@ generated in the project.
 
 ## Open questions
 
+- **Capture blackout (blocking for the overlay task):** `RootScreenCapture` uses
+  root `screencap`, which records the whole framebuffer including our own
+  overlay windows and the mascot. Decide between the occlusion-mask contract and
+  the hide-and-settle contract described in `docs/design/04-overlay-ux.md` §6
+  before the overlay ships; without it, template matching can fail or match on
+  our own pixels.
+- Should the mascot be enabled by default, or opt-in on first run?
 - Confirm whether `info.txt` and `team.png` should be imported as profile
   metadata or left only in the source folder. No secret contents are needed.
 - The current proposal is to import/copy profiles into protected app storage;
@@ -171,6 +229,22 @@ generated in the project.
 - What local time should the daily schedule use?
 
 ## Change log
+
+### 2026-12-08
+
+- Implemented the floating overlay foundation against the approved design system
+  (resources, pure logic with tests, windows, service, mascot, setup screen).
+- `test assembleDebug` passed; 84 unit tests, 0 failures.
+- Added `local.properties` to this worktree so Gradle can find the SDK; it stays
+  gitignored.
+- Audited the presentation layer and recorded that it is greenfield.
+- Added the "Verdant Overlay" design system under `docs/design/` (6 documents),
+  19 curated assets, a mascot rig manifest, and a self-contained interactive
+  prototype.
+- Raised the capture-blackout contract as a blocking question for the overlay
+  implementation task.
+- No implementation code was written; no device, root state, or game data was
+  touched.
 
 ### 2026-12-06
 

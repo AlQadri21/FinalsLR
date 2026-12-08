@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tier 1 - reference tokens. Raw values only.
+  Components must never reference these directly; go through the semantic
+  attributes in themes.xml. See docs/design/02-design-tokens.md.
+-->
+<resources>
+    <color name="green_50">#FFE8FFF3</color>
+    <color name="green_100">#FFBFF5DA</color>
+    <color name="green_200">#FF8DEBBE</color>
+    <color name="green_300">#FF4FE09B</color>
+    <color name="green_400">#FF22D47F</color>
+    <color name="green_500">#FF12B76A</color>
+    <color name="green_600">#FF0B9455</color>
+    <color name="green_700">#FF087042</color>
+    <color name="green_800">#FF064D2E</color>
+    <color name="green_900">#FF04331F</color>
+    <color name="teal_400">#FF2BD9C2</color>
+    <color name="lime_300">#FFA8F05A</color>
+
+    <color name="ink_900">#FF04100A</color>
+    <color name="ink_850">#FF06170F</color>
+    <color name="ink_800">#FF081D13</color>
+    <color name="ink_700">#FF0C271A</color>
+    <color name="ink_600">#FF113222</color>
+    <color name="ink_500">#FF17402C</color>
+
+    <color name="amber_400">#FFFFC24B</color>
+    <color name="red_400">#FFFF5A5F</color>
+    <color name="red_300">#FFFF9195</color>
+    <color name="orange_400">#FFFF8A4B</color>
+
+    <!-- Tier 2 - semantic. Overlay cards sit on top of uncontrolled game art,
+         so card_bg keeps 92% opacity: the measured contrast ratios in
+         docs/design/02-design-tokens.md assume it. -->
+    <color name="color_canvas">@color/ink_900</color>
+    <color name="card_bg">#EB06170F</color>
+    <color name="surface_1">#09FFFFFF</color>
+    <color name="surface_2">#0FFFFFFF</color>
+    <color name="surface_3">#1AFFFFFF</color>
+    <color name="border_subtle">#14FFFFFF</color>
+    <color name="border_strong">#5922D47F</color>
+
+    <color name="text_primary">#FFEAF6EF</color>
+    <!-- .70 alpha = 7.9:1, .54 alpha = 5.34:1. Do not lower: .40 measured 3.53:1. -->
+    <color name="text_secondary">#B3EAF6EF</color>
+    <color name="text_tertiary">#8AEAF6EF</color>
+    <color name="text_inverse">#FF04150C</color>
+
+    <color name="state_idle">#59EAF6EF</color>
+    <color name="state_running">@color/green_400</color>
+    <color name="state_ok">@color/green_300</color>
+    <color name="state_warn">@color/amber_400</color>
+    <color name="state_fail">@color/red_400</color>
+
+    <color name="danger_fill">#24FF5A5F</color>
+    <color name="danger_stroke">#52FF5A5F</color>
+    <color name="accent_fill_soft">#1F22D47F</color>
+    <color name="accent_stroke_soft">#4022D47F</color>
+    <color name="speech_bg">#FFF3FFF8</color>
+    <color name="speech_fg">#FF062314</color>
+    <color name="speech_bg_mad">#FFFFE9E3</color>
+    <color name="speech_fg_mad">#FF4A1208</color>
+    <color name="scrim">#99000000</color>
+</resources>

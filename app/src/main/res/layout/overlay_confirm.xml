@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Stopping a run is confirmed inline instead of in a dialog: a dialog would take
+  focus away from the game and hide the state the person is deciding against.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/confirmRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_card"
+    android:orientation="vertical"
+    android:padding="@dimen/space_4">
+
+    <TextView
+        android:id="@+id/confirmTitle"
+        style="@style/Text.Title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/confirm_stop_title" />
+
+    <TextView
+        android:id="@+id/confirmBody"
+        style="@style/Text.BodySmall"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_4"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/confirmNo"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/touch_min"
+            android:layout_weight="1"
+            android:background="@drawable/bg_btn_default"
+            android:stateListAnimator="@null"
+            android:text="@string/confirm_stop_no"
+            android:textAllCaps="false"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/font_body" />
+
+        <Button
+            android:id="@+id/confirmYes"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/touch_min"
+            android:layout_marginStart="@dimen/touch_danger_spacing"
+            android:layout_weight="1"
+            android:background="@drawable/bg_btn_danger"
+            android:stateListAnimator="@null"
+            android:text="@string/confirm_stop_yes"
+            android:textAllCaps="false"
+            android:textColor="@color/red_300"
+            android:textSize="@dimen/font_body" />
+    </LinearLayout>
+</LinearLayout>

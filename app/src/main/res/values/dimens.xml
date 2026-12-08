@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="space_1">4dp</dimen>
+    <dimen name="space_2">8dp</dimen>
+    <dimen name="space_3">12dp</dimen>
+    <dimen name="space_4">16dp</dimen>
+    <dimen name="space_5">20dp</dimen>
+    <dimen name="space_6">24dp</dimen>
+    <dimen name="space_8">32dp</dimen>
+    <dimen name="space_10">40dp</dimen>
+
+    <dimen name="radius_sm">8dp</dimen>
+    <dimen name="radius_md">12dp</dimen>
+    <dimen name="radius_lg">16dp</dimen>
+    <dimen name="radius_xl">20dp</dimen>
+    <dimen name="radius_full">999dp</dimen>
+
+    <!-- Every overlay control honours this. No exceptions. -->
+    <dimen name="touch_min">48dp</dimen>
+    <dimen name="touch_spacing">8dp</dimen>
+    <dimen name="touch_danger_spacing">16dp</dimen>
+
+    <dimen name="bubble_size">56dp</dimen>
+    <dimen name="bubble_ring_width">3dp</dimen>
+    <dimen name="bubble_avatar">34dp</dimen>
+    <dimen name="led_size">8dp</dimen>
+    <dimen name="icon_control">20dp</dimen>
+    <dimen name="icon_dock">19dp</dimen>
+    <dimen name="dock_button">42dp</dimen>
+    <dimen name="dock_margin_bottom">14dp</dimen>
+    <dimen name="card_margin_horizontal">10dp</dimen>
+    <dimen name="card_margin_bottom">76dp</dimen>
+    <dimen name="progress_bar_height">3dp</dimen>
+    <dimen name="hairline">1dp</dimen>
+    <dimen name="nav_button">44dp</dimen>
+
+    <dimen name="font_eyebrow">11sp</dimen>
+    <dimen name="font_caption">11sp</dimen>
+    <dimen name="font_body_sm">12sp</dimen>
+    <dimen name="font_body">13sp</dimen>
+    <dimen name="font_title">15sp</dimen>
+    <dimen name="font_display">20sp</dimen>
+    <dimen name="font_mono">10sp</dimen>
+</resources>

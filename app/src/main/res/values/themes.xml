@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.FinalsLR" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorBackground">@color/color_canvas</item>
+        <item name="android:windowBackground">@drawable/bg_canvas</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:colorAccent">@color/green_400</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@color/ink_900</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- Empty base: the dotted names below inherit from it implicitly. -->
+    <style name="Text" />
+
+    <style name="Text.Eyebrow">
+        <item name="android:textSize">@dimen/font_eyebrow</item>
+        <item name="android:textColor">@color/text_tertiary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.14</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
+
+    <style name="Text.Caption">
+        <item name="android:textSize">@dimen/font_caption</item>
+        <item name="android:textColor">@color/text_tertiary</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="Text.BodySmall">
+        <item name="android:textSize">@dimen/font_body_sm</item>
+        <item name="android:textColor">@color/text_secondary</item>
+    </style>
+
+    <style name="Text.Body">
+        <item name="android:textSize">@dimen/font_body</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Text.Title">
+        <item name="android:textSize">@dimen/font_title</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Text.Display">
+        <item name="android:textSize">@dimen/font_display</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">-0.02</item>
+    </style>
+
+    <style name="Text.Mono">
+        <item name="android:textSize">@dimen/font_mono</item>
+        <item name="android:textColor">@color/text_tertiary</item>
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+</resources>

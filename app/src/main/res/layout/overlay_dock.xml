@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/dockRoot"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_dock"
+    android:orientation="horizontal"
+    android:padding="5dp">
+
+    <ImageButton
+        android:id="@+id/dockDensity"
+        android:layout_width="@dimen/dock_button"
+        android:layout_height="@dimen/dock_button"
+        android:background="@drawable/bg_btn_ghost"
+        android:contentDescription="@string/action_density"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_density" />
+
+    <ImageButton
+        android:id="@+id/dockLog"
+        android:layout_width="@dimen/dock_button"
+        android:layout_height="@dimen/dock_button"
+        android:background="@drawable/bg_btn_ghost"
+        android:contentDescription="@string/action_log"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_log" />
+
+    <ImageButton
+        android:id="@+id/dockMascot"
+        android:layout_width="@dimen/dock_button"
+        android:layout_height="@dimen/dock_button"
+        android:background="@drawable/bg_btn_ghost"
+        android:contentDescription="@string/action_mascot"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_face" />
+
+    <ImageButton
+        android:id="@+id/dockCapture"
+        android:layout_width="@dimen/dock_button"
+        android:layout_height="@dimen/dock_button"
+        android:background="@drawable/bg_btn_ghost"
+        android:contentDescription="@string/action_capture"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_camera" />
+
+    <ImageButton
+        android:id="@+id/dockSettings"
+        android:layout_width="@dimen/dock_button"
+        android:layout_height="@dimen/dock_button"
+        android:background="@drawable/bg_btn_ghost"
+        android:contentDescription="@string/action_settings"
+        android:padding="11dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_settings" />
+</LinearLayout>
