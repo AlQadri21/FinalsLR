@@ -123,6 +123,7 @@ class FloatingOverlayService : Service() {
 
     override fun onDestroy() {
         OverlayVisibilityGate.unregister()
+        OverlayOcclusion.unregister()
         mainHandler.removeCallbacksAndMessages(null)
         termsWatcherJob?.cancel()
         stateJob?.cancel()
@@ -177,7 +178,8 @@ class FloatingOverlayService : Service() {
         runCatching { windowManager?.addView(root, params) }
             .onSuccess {
                 rootPanel = root
-                OverlayVisibilityGate.register(isObstructing = { !isInTopLeftSafeZone() }) { visible ->
+                OverlayOcclusion.register(::occludedRegions)
+                OverlayVisibilityGate.register(isObstructing = ::obstructsCapture) { visible ->
                     mainHandler.post {
                         rootPanel?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
                     }
@@ -674,6 +676,47 @@ class FloatingOverlayService : Service() {
         params.x = dp(SAFE_PARK_MARGIN_DP)
         params.y = dp(SAFE_PARK_MARGIN_DP)
         runCatching { windowManager?.updateViewLayout(root, params) }
+    }
+
+    /**
+     * Our own windows in screen pixels, for the capture consumers.
+     *
+     * An INVISIBLE window occupies no pixels in the framebuffer, so it is not
+     * reported: otherwise every masked match would be rejected for a card that
+     * is not actually on screen.
+     */
+    private fun occludedRegions(): List<ScreenRegion> {
+        val root = rootPanel ?: return emptyList()
+        if (root.visibility != View.VISIBLE) return emptyList()
+        val location = IntArray(2)
+        root.getLocationOnScreen(location)
+        val width = root.width
+        val height = root.height
+        if (width <= 0 || height <= 0) return emptyList()
+        return listOf(
+            ScreenRegion(
+                left = location[0],
+                top = location[1],
+                right = location[0] + width,
+                bottom = location[1] + height,
+            ),
+        )
+    }
+
+    /**
+     * Whether the overlay has to be hidden for a capture, rather than masked.
+     *
+     * Both conditions matter and neither replaces the other. The safe zone is
+     * about *where* we sit: the top-left corner is the one area the game's own
+     * landscape UI leaves alone, so a window parked there hides nothing the
+     * matcher looks for. Coverage is about *how much* we sit on: past
+     * OcclusionPolicy.COLLAPSE_THRESHOLD there is too much of the frame missing
+     * for masking to be honest, wherever it is.
+     */
+    private fun obstructsCapture(): Boolean {
+        if (!isInTopLeftSafeZone()) return true
+        val (screenW, screenH) = currentScreenSize()
+        return OcclusionPolicy.shouldCollapseBeforeCapture(occludedRegions(), screenW, screenH)
     }
 
     private fun isInTopLeftSafeZone(): Boolean {

@@ -8,6 +8,7 @@ import com.finals.lr.automation.bot.PassiveTermsWatcher
 import com.finals.lr.automation.ocr.MlKitOcrEngine
 import com.finals.lr.automation.recovery.SafeRecoveryManager
 import com.finals.lr.automation.template.BundledTemplateInstaller
+import com.finals.lr.automation.template.OcclusionAwareTemplateMatcher
 import com.finals.lr.automation.template.OpenCvTemplateMatcher
 import com.finals.lr.automation.template.TemplateRepository
 import com.finals.lr.data.db.AppDatabase
@@ -185,7 +186,7 @@ class AppContainer(context: Context) {
             gameController = gameController,
             frameSource = screenCapture,
             inputController = inputController,
-            matcher = OpenCvTemplateMatcher(),
+            matcher = OcclusionAwareTemplateMatcher(OpenCvTemplateMatcher()),
             ocr = ocrEngine,
             templateResolver = TemplateResolver { templateId ->
                 templateRepository.find(templateId, LANDSCAPE_DISPLAY_PROFILE)
