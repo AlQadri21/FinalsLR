@@ -70,6 +70,9 @@ class FloatingOverlayService : Service() {
     private var stateJob: Job? = null
     private var termsWatcherJob: Job? = null
     private var density = OverlayDensity.PANEL
+    private var mascotWindow: MascotWindow? = null
+    private var mascotEnabled = true
+    private var lastPhase: RunPhase? = null
     private var wasBotActive = false
     private var layoutParams: WindowManager.LayoutParams? = null
 
@@ -83,6 +86,8 @@ class FloatingOverlayService : Service() {
         haptics = OverlayHaptics(this)
         createNotificationChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        mascotEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getBoolean(KEY_MASCOT_ENABLED, true)
         try {
             val deps = OverlayRuntime.create(serviceScope)
             overlayDependencies = deps
@@ -124,6 +129,8 @@ class FloatingOverlayService : Service() {
     override fun onDestroy() {
         OverlayVisibilityGate.unregister()
         OverlayOcclusion.unregister()
+        mascotWindow?.detach()
+        mascotWindow = null
         mainHandler.removeCallbacksAndMessages(null)
         termsWatcherJob?.cancel()
         stateJob?.cancel()
@@ -178,10 +185,14 @@ class FloatingOverlayService : Service() {
         runCatching { windowManager?.addView(root, params) }
             .onSuccess {
                 rootPanel = root
+                if (mascotEnabled) attachMascot()
                 OverlayOcclusion.register(::occludedRegions)
                 OverlayVisibilityGate.register(isObstructing = ::obstructsCapture) { visible ->
                     mainHandler.post {
                         rootPanel?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
+                        // R5: the mascot moves, so he cannot be left in a
+                        // capture as a masked static region.
+                        mascotWindow?.setVisible(visible)
                     }
                 }
                 controller?.state?.value?.let(::renderOverlayState)
@@ -425,6 +436,9 @@ class FloatingOverlayService : Service() {
         val restartBtn = headerIconButton("↻", "Restart LINE Rangers") {
             dispatch(OverlayAction.Restart)
         }
+        val mascotBtn = headerIconButton("◉", "Tampilkan atau sembunyikan maskot Brown") {
+            setMascotEnabled(!mascotEnabled)
+        }
         val minimizeBtn = headerIconButton("—", "Perkecil ke HUD ringkas") {
             setDensity(OverlayDensity.HUD)
         }
@@ -433,6 +447,7 @@ class FloatingOverlayService : Service() {
         }
         headerRow.addView(dragArea)
         headerRow.addView(restartBtn)
+        headerRow.addView(mascotBtn)
         headerRow.addView(minimizeBtn)
         headerRow.addView(closeBtn)
         card.addView(headerRow)
@@ -537,6 +552,7 @@ class FloatingOverlayService : Service() {
         density = target
         applyDensityVisibility()
         mainHandler.post(::clampPanelToScreen)
+        keepMascotClearOfControls()
     }
 
     private fun applyDensityVisibility() {
@@ -663,6 +679,8 @@ class FloatingOverlayService : Service() {
             botToggles.forEach { it.contentDescription = reason }
         }
 
+        reactMascotTo(phase)
+
         if (state.isBotActive && !wasBotActive) {
             parkMiniPillTopLeft()
         }
@@ -692,15 +710,57 @@ class FloatingOverlayService : Service() {
         root.getLocationOnScreen(location)
         val width = root.width
         val height = root.height
-        if (width <= 0 || height <= 0) return emptyList()
-        return listOf(
-            ScreenRegion(
-                left = location[0],
-                top = location[1],
-                right = location[0] + width,
-                bottom = location[1] + height,
-            ),
+        if (width <= 0 || height <= 0) return mascotRegions()
+        return mascotRegions() + ScreenRegion(
+            left = location[0],
+            top = location[1],
+            right = location[0] + width,
+            bottom = location[1] + height,
         )
+    }
+
+    private fun mascotRegions(): List<ScreenRegion> =
+        mascotWindow?.occupiedRegion()?.let(::listOf) ?: emptyList()
+
+    private fun attachMascot() {
+        if (mascotWindow?.isAttached == true) return
+        val wm = windowManager ?: return
+        val window = MascotWindow(this, wm)
+        if (window.attach()) mascotWindow = window
+    }
+
+    private fun setMascotEnabled(enabled: Boolean) {
+        mascotEnabled = enabled
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_MASCOT_ENABLED, enabled)
+            .apply()
+        if (enabled) {
+            attachMascot()
+        } else {
+            mascotWindow?.detach()
+            mascotWindow = null
+        }
+    }
+
+    /**
+     * R1: Brown never sits on a control. Checked after the layout settles,
+     * because the card's height is only known once it has been measured.
+     */
+    private fun keepMascotClearOfControls() {
+        val root = rootPanel ?: return
+        root.post {
+            val location = IntArray(2)
+            root.getLocationOnScreen(location)
+            if (root.width <= 0 || root.height <= 0) return@post
+            mascotWindow?.keepClearOf(
+                ScreenRegion(
+                    left = location[0],
+                    top = location[1],
+                    right = location[0] + root.width,
+                    bottom = location[1] + root.height,
+                ),
+            )
+        }
     }
 
     /**
@@ -784,6 +844,22 @@ class FloatingOverlayService : Service() {
             AutomationState.NEXT_PROFILE -> "Jeda aman → lanjut akun berikutnya…"
             AutomationState.FINISHED -> "Selesai — akun siap dimainkan"
             AutomationState.FAILED -> "Berhenti dengan aman"
+        }
+    }
+
+    /**
+     * R6: every reaction has a counterpart in the badge and the notification,
+     * so Brown is never the only thing that reports a result.
+     */
+    private fun reactMascotTo(phase: RunPhase) {
+        if (phase == lastPhase) return
+        lastPhase = phase
+        val window = mascotWindow ?: return
+        when (phase) {
+            RunPhase.FINISHING -> window.playCheer()
+            RunPhase.FAILED -> window.playSad()
+            RunPhase.LAUNCHING -> window.sayLaunching()
+            else -> Unit
         }
     }
 
@@ -1038,5 +1114,7 @@ class FloatingOverlayService : Service() {
         const val GATED_TAG = "gated"
         const val HUD_WIDTH_DP = 204
         const val PANEL_WIDTH_DP = 224
+        const val PREFS = "finalslr_overlay"
+        const val KEY_MASCOT_ENABLED = "mascot_enabled"
     }
 }
