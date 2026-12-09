@@ -1,19 +1,19 @@
 package com.finals.lr.ui.setup
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -41,13 +41,12 @@ class CalibrationActivity : Activity() {
     private val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var statusLabel: TextView
     private lateinit var previewImage: ImageView
+    private lateinit var coordLabel: TextView
     private var capturedFrame: Bitmap? = null
     private var selectedRect: Rect = Rect(340, 820, 740, 1020)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = UiKit.BG_CANVAS
-        window.navigationBarColor = UiKit.BG_CANVAS
         buildScreen()
         refreshSummary()
     }
@@ -61,7 +60,7 @@ class CalibrationActivity : Activity() {
 
     private fun buildScreen() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(UiKit.BG_CANVAS)
+            UiKit.applyCanvasBackground(this)
             isFillViewport = true
         }
         val root = LinearLayout(this).apply {
@@ -71,23 +70,36 @@ class CalibrationActivity : Activity() {
         scroll.addView(root)
         setContentView(scroll)
 
-        root.addView(UiKit.secondaryButton(this, "Kembali ke Setup") { finish() }.apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(12) }
-        })
-        root.addView(UiKit.pillBadge(this, "KALIBRASI 1080×1920"))
-        root.addView(UiKit.heading(this, "Template & Alur Tugas", 24f).apply {
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) }
-        })
+            ).apply { bottomMargin = dp(12) }
+        }
+        topBar.addView(
+            UiKit.compactButton(
+                this,
+                label = "← Kembali",
+                bold = true,
+                minHeightDp = 48,
+            ) { finish() }.apply {
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = dp(10) }
+            },
+        )
+        topBar.addView(UiKit.pillBadge(this, "KALIBRASI 1080×1920"))
+        root.addView(topBar)
+
+        root.addView(UiKit.heading(this, "Template & Alur Tugas", 24f))
         statusLabel = UiKit.subtitle(this, "Memuat ringkasan…", 4)
         root.addView(statusLabel)
 
-        val captureCard = UiKit.card(this).apply {
+        val captureCard = UiKit.card(this, bottomMarginDp = 14).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -95,14 +107,18 @@ class CalibrationActivity : Activity() {
                 topMargin = dp(14)
                 bottomMargin = dp(14)
             }
-            addView(UiKit.cardTitle(this@CalibrationActivity, "TANGKAP & PILIH AREA TOMBOL"))
-            addView(UiKit.primaryButton(this@CalibrationActivity, "Ambil screenshot (jeda 3 detik)") {
-                captureAfterDelay()
-            })
+            addView(UiKit.cardHeader(this@CalibrationActivity, "TANGKAP & PILIH AREA TOMBOL"))
+            addView(
+                UiKit.primaryButton(this@CalibrationActivity, "Ambil screenshot (jeda 3 detik)") {
+                    captureAfterDelay()
+                }.apply {
+                    (layoutParams as LinearLayout.LayoutParams).topMargin = dp(2)
+                },
+            )
 
             previewImage = ImageView(this@CalibrationActivity).apply {
                 contentDescription = "Pratinjau screenshot untuk memilih area template"
-                background = UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 12, this@CalibrationActivity, UiKit.BORDER_SUBTLE)
+                background = UiKit.roundedDrawable(UiKit.SURFACE_2, 12, this@CalibrationActivity, UiKit.BORDER_SUBTLE)
                 adjustViewBounds = true
                 layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(260)).apply {
                     topMargin = dp(12)
@@ -133,23 +149,63 @@ class CalibrationActivity : Activity() {
                 }
             }
             addView(previewImage)
-            addView(UiKit.secondaryButton(this@CalibrationActivity, "Simpan area terpilih sebagai template") {
-                promptSaveTemplate()
-            })
-            addView(UiKit.secondaryButton(this@CalibrationActivity, "Daftar template tersimpan") {
-                showTemplatesDialog()
-            })
+
+            coordLabel = TextView(this@CalibrationActivity).apply {
+                text = "Belum ada tangkapan — tekan Ambil screenshot lalu geser area tombol"
+                textSize = 11.5f
+                typeface = Typeface.MONOSPACE
+                setTextColor(UiKit.TEXT_SECONDARY)
+                background = UiKit.roundedDrawable(UiKit.SURFACE_2, 10, this@CalibrationActivity, UiKit.BORDER_SUBTLE)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = dp(8) }
+            }
+            addView(coordLabel)
+
+            addView(
+                UiKit.buttonRow(
+                    this@CalibrationActivity,
+                    UiKit.compactButton(
+                        this@CalibrationActivity,
+                        label = "Simpan Template",
+                        fillColor = UiKit.ACCENT_MUTED,
+                        textColor = UiKit.ACCENT_PRIMARY,
+                        strokeColor = UiKit.ACCENT_STROKE,
+                    ) {
+                        promptSaveTemplate()
+                    },
+                    UiKit.compactButton(this@CalibrationActivity, "Daftar Template", bold = false) {
+                        showTemplatesDialog()
+                    },
+                    topMarginDp = 10,
+                ),
+            )
         }
         root.addView(captureCard)
 
         val taskCard = UiKit.card(this, bottomMarginDp = 4).apply {
-            addView(UiKit.cardTitle(this@CalibrationActivity, "DEFINISI TUGAS OTOMASI"))
-            addView(UiKit.secondaryButton(this@CalibrationActivity, "Tambah / perbarui definisi tugas") {
-                promptAddTaskDefinition()
-            })
-            addView(UiKit.secondaryButton(this@CalibrationActivity, "Lihat & hapus definisi tugas") {
-                showTaskDefinitionsDialog()
-            })
+            addView(UiKit.cardHeader(this@CalibrationActivity, "DEFINISI TUGAS OTOMASI"))
+            addView(
+                UiKit.buttonRow(
+                    this@CalibrationActivity,
+                    UiKit.compactButton(this@CalibrationActivity, "Tambah Tugas") {
+                        promptAddTaskDefinition()
+                    },
+                    UiKit.compactButton(
+                        this@CalibrationActivity,
+                        label = "Lihat & Hapus",
+                        fillColor = UiKit.DANGER_BG,
+                        textColor = UiKit.DANGER_TEXT,
+                        strokeColor = UiKit.DANGER_STROKE,
+                        bold = false,
+                    ) {
+                        showTaskDefinitionsDialog()
+                    },
+                    topMarginDp = 2,
+                ),
+            )
         }
         root.addView(taskCard)
     }
@@ -172,7 +228,7 @@ class CalibrationActivity : Activity() {
                     (bitmap.height * 0.55f).toInt(),
                 )
                 renderPreview()
-                toast("Screenshot ${bitmap.width}x${bitmap.height} siap. Geser pada pratinjau untuk memilih tombol.")
+                toast("Screenshot ${bitmap.width}×${bitmap.height} siap. Geser pada pratinjau untuk memilih tombol.")
             }.onFailure { error ->
                 toast("Gagal menangkap layar: ${error.message ?: "periksa izin root Magisk"}")
             }
@@ -183,13 +239,22 @@ class CalibrationActivity : Activity() {
         val frame = capturedFrame ?: return
         val overlay = frame.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(overlay)
-        val paint = Paint().apply {
-            color = Color.rgb(67, 217, 195)
+        val fillPaint = Paint().apply {
+            color = Color.argb(40, Color.red(UiKit.ACCENT_PRIMARY), Color.green(UiKit.ACCENT_PRIMARY), Color.blue(UiKit.ACCENT_PRIMARY))
+            style = Paint.Style.FILL
+        }
+        val strokePaint = Paint().apply {
+            color = UiKit.ACCENT_PRIMARY
             style = Paint.Style.STROKE
             strokeWidth = 6f
         }
-        canvas.drawRect(selectedRect, paint)
+        canvas.drawRect(selectedRect, fillPaint)
+        canvas.drawRect(selectedRect, strokePaint)
         previewImage.setImageBitmap(overlay)
+
+        coordLabel.text = "Area: ${selectedRect.width()}×${selectedRect.height()} px " +
+            "(${selectedRect.left}, ${selectedRect.top} → ${selectedRect.right}, ${selectedRect.bottom})"
+        coordLabel.setTextColor(UiKit.ACCENT_PRIMARY)
     }
 
     private fun promptSaveTemplate() {
@@ -199,20 +264,24 @@ class CalibrationActivity : Activity() {
             return
         }
         val container = (application as? FinalsLRApplication)?.container ?: return
-        val stateInput = EditText(this).apply {
-            hint = "Nama template (misal: daily-login-btn)"
-        }
+        val (nameGroup, stateInput) = UiKit.labeledInput(
+            this,
+            label = "ID Template",
+            hint = "Misal: daily-login-btn",
+        )
         val rectLabel = TextView(this).apply {
-            text = "Area: [${selectedRect.left}, ${selectedRect.top}, ${selectedRect.right}, ${selectedRect.bottom}]"
-            setPadding(0, dp(8), 0, 0)
+            text = "Area terpilih: [${selectedRect.left}, ${selectedRect.top}, ${selectedRect.right}, ${selectedRect.bottom}]"
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            setTextColor(UiKit.TEXT_SECONDARY)
         }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(12), dp(20), dp(4))
-            addView(stateInput)
+            addView(nameGroup)
             addView(rectLabel)
         }
-        AlertDialog.Builder(this)
+        UiKit.dialogBuilder(this)
             .setTitle("Simpan template")
             .setView(box)
             .setNegativeButton("Batal", null)
@@ -254,7 +323,7 @@ class CalibrationActivity : Activity() {
             } else {
                 templates.joinToString("\n") { "• ${it.id} (${it.displayProfile})" }
             }
-            AlertDialog.Builder(this@CalibrationActivity)
+            UiKit.dialogBuilder(this@CalibrationActivity)
                 .setTitle("Template tersimpan (${templates.size})")
                 .setMessage(message)
                 .setPositiveButton("Tutup", null)
@@ -280,6 +349,9 @@ class CalibrationActivity : Activity() {
                     android.R.layout.simple_spinner_dropdown_item,
                     TaskType.entries.map { it.name },
                 )
+                background = UiKit.roundedDrawable(UiKit.SURFACE_2, 10, this@CalibrationActivity, UiKit.BORDER_SUBTLE)
+                minimumHeight = dp(48)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
             }
             val templateSpinner = Spinner(this@CalibrationActivity).apply {
                 adapter = ArrayAdapter(
@@ -287,23 +359,34 @@ class CalibrationActivity : Activity() {
                     android.R.layout.simple_spinner_dropdown_item,
                     templates.map { it.id },
                 )
+                background = UiKit.roundedDrawable(UiKit.SURFACE_2, 10, this@CalibrationActivity, UiKit.BORDER_SUBTLE)
+                minimumHeight = dp(48)
+                setPadding(dp(8), dp(4), dp(8), dp(4))
             }
-            val confirmInput = EditText(this@CalibrationActivity).apply {
-                hint = "Teks konfirmasi OCR (misal: CLAIMED)"
-            }
-            val timeoutInput = EditText(this@CalibrationActivity).apply {
-                hint = "Timeout ms (default 8000)"
-                setText("8000")
-            }
+            val (confirmGroup, confirmInput) = UiKit.labeledInput(
+                this@CalibrationActivity,
+                label = "Teks Konfirmasi OCR",
+                hint = "Misal: CLAIMED",
+            )
+            val (timeoutGroup, timeoutInput) = UiKit.labeledInput(
+                this@CalibrationActivity,
+                label = "Batas Waktu (ms)",
+                hint = "Default 8000",
+                initialValue = "8000",
+                inputType = InputType.TYPE_CLASS_NUMBER,
+            )
+
             val box = LinearLayout(this@CalibrationActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(20), dp(12), dp(20), dp(4))
-                addView(typeSpinner)
-                addView(templateSpinner)
-                addView(confirmInput)
-                addView(timeoutInput)
+                addView(fieldLabel("Jenis Tugas"))
+                addView(typeSpinner, spinnerParams())
+                addView(fieldLabel("Template Target"))
+                addView(templateSpinner, spinnerParams())
+                addView(confirmGroup)
+                addView(timeoutGroup)
             }
-            AlertDialog.Builder(this@CalibrationActivity)
+            UiKit.dialogBuilder(this@CalibrationActivity)
                 .setTitle("Konfigurasi tugas")
                 .setView(box)
                 .setNegativeButton("Batal", null)
@@ -357,7 +440,7 @@ class CalibrationActivity : Activity() {
             val summary = tasks.joinToString("\n\n") { task ->
                 "${task.taskType.name}\nAksi: ${task.actions.joinToString { it.templateId }}\nKonfirmasi OCR: ${task.expectedConfirmationText}"
             }
-            AlertDialog.Builder(this@CalibrationActivity)
+            UiKit.dialogBuilder(this@CalibrationActivity)
                 .setTitle("Definisi tugas (${tasks.size})")
                 .setMessage(summary)
                 .setNegativeButton("Hapus semua") { _, _ ->
@@ -385,32 +468,18 @@ class CalibrationActivity : Activity() {
         }
     }
 
-    private fun actionButton(text: String, emphasized: Boolean = false, action: () -> Unit): Button =
-        Button(this).apply {
-            this.text = text
-            isAllCaps = false
-            setTextColor(if (emphasized) Color.rgb(17, 28, 36) else Color.rgb(241, 245, 242))
-            setBackgroundColor(if (emphasized) Color.rgb(67, 217, 195) else Color.rgb(28, 43, 53))
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-            setOnClickListener { action() }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply {
-                topMargin = dp(8)
-            }
-        }
+    private fun fieldLabel(text: String): View = TextView(this).apply {
+        this.text = text
+        textSize = 12f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        setTextColor(UiKit.TEXT_SECONDARY)
+        setPadding(0, 0, 0, dp(6))
+    }
 
-    private fun label(text: String, size: Float, color: Int, top: Int = 0): TextView =
-        TextView(this).apply {
-            this.text = text
-            textSize = size
-            setTextColor(color)
-            if (top > 0) {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = dp(top) }
-            }
-        }
+    private fun spinnerParams() = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+    ).apply { bottomMargin = dp(12) }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

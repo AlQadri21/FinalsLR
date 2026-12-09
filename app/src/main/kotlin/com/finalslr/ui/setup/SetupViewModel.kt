@@ -159,13 +159,13 @@ class SetupViewModel(context: Context) {
 
     suspend fun importProfileFolders(
         folders: List<DiscoveredProfileFolder>,
+        replaceExisting: Boolean = true,
     ): FolderImportSummary = withContext(Dispatchers.IO) {
         val activeContainer = requireNotNull(container) { "Aplikasi belum diinisialisasi" }
-        var imported = 0
-        val failed = mutableListOf<String>()
-
-        folders.forEach { folder ->
-            val outcome = runCatching {
+        val dao = activeContainer.database.profileDao()
+        ProfileFolderSyncer(
+            listExistingIds = { dao.getAll().map { it.profileId } },
+            importOne = { folder ->
                 val manifest = appContext.contentResolver.openInputStream(folder.xmlUri)?.use { stream ->
                     activeContainer.importer.importDocument(
                         profileId = folder.profileId,
@@ -174,23 +174,22 @@ class SetupViewModel(context: Context) {
                         input = stream,
                     )
                 } ?: throw IllegalStateException("Gagal membuka berkas")
-
-                val entity = ProfileEntity(
+                ProfileEntity(
                     profileId = manifest.profileId.value,
                     displayName = manifest.displayName,
                     fileHash = manifest.fileHash,
                     enabled = true,
                     importedAtEpochMillis = manifest.importedAtEpochMillis,
                 )
-                activeContainer.database.profileDao().upsert(entity)
-            }
-            if (outcome.isSuccess) {
-                imported++
-            } else {
-                failed += folder.displayName
-            }
-        }
-        FolderImportSummary(importedCount = imported, failedFolders = failed)
+            },
+            upsertProfile = { entity -> dao.upsert(entity) },
+            deleteProfile = { id ->
+                dao.delete(id)
+                activeContainer.vault.deleteProfile(ProfileId(id))
+            },
+            resetQueueSelection = { activeContainer.profileQueue.resetSelection() },
+            clearLastSwitchedProfile = { activeContainer.clearLastSwitchedProfile() },
+        ).sync(folders, replaceExisting = replaceExisting)
     }
 
     suspend fun importSelectedProfile(
@@ -238,7 +237,12 @@ class SetupViewModel(context: Context) {
     suspend fun deleteImportedProfile(profileId: String): Boolean = withContext(Dispatchers.IO) {
         val activeContainer = container ?: return@withContext false
         activeContainer.database.profileDao().delete(profileId)
-        activeContainer.vault.deleteProfile(ProfileId(profileId))
+        val deleted = activeContainer.vault.deleteProfile(ProfileId(profileId))
+        if (activeContainer.profileQueue.currentProfileId?.value == profileId) {
+            activeContainer.profileQueue.resetSelection()
+            activeContainer.clearLastSwitchedProfile()
+        }
+        deleted
     }
 
     suspend fun recentRuns(limit: Int = 20): List<TaskRunEntity> = withContext(Dispatchers.IO) {

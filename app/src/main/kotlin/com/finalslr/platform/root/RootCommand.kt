@@ -125,7 +125,7 @@ internal object RootCommandEncoder {
         is LaunchPackage -> "am start -n ${command.packageName}/.LineRangersAdr"
         is CaptureScreen -> "screencap -p ${quoteValidatedPath(command.outputPath)}"
         is CaptureScreenRaw -> "screencap ${quoteValidatedPath(command.outputPath)}"
-        is InstallApkUpdate -> "pm install -r ${quoteValidatedPath(command.apkPath)}"
+        is InstallApkUpdate -> installApkCommand(command.apkPath)
         is InputTap -> "input tap ${command.point.x} ${command.point.y}"
         is InputSwipe -> "input swipe ${command.from.x} ${command.from.y} " +
             "${command.to.x} ${command.to.y} ${command.durationMs}"
@@ -137,6 +137,14 @@ internal object RootCommandEncoder {
     }
 
     private fun quoteValidatedPath(path: String): String = "'$path'"
+
+    private fun installApkCommand(apkPath: String): String = """
+        set -eu
+        apk='$apkPath'
+        test -f "${'$'}apk"
+        size="${'$'}(stat -c '%s' "${'$'}apk")"
+        pm install -r -S "${'$'}size" < "${'$'}apk"
+    """.trimIndent()
 
     private fun backupCommand(backupPath: String): String = """
         set -eu

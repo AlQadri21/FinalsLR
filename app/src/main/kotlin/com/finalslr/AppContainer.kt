@@ -77,7 +77,7 @@ class AppContainer(context: Context) {
     val runLedger: DefaultRunLedger by lazy { DefaultRunLedger(RoomTaskRunRepository(database.taskRunDao())) }
     val profileQueue: ProfileQueue by lazy { ProfileQueue(database.profileDao(), runLedger) }
     val gameController: RootGameProcessController by lazy {
-        RootGameProcessController(rootShell, postStopSettleMs = 600L)
+        RootGameProcessController(rootShell, postStopSettleMs = 1_000L)
     }
     val templateRepository: TemplateRepository by lazy { TemplateRepository(File(appContext.filesDir, "templates")) }
     val taskDefinitionStore: TaskDefinitionStore by lazy {
@@ -130,6 +130,10 @@ class AppContainer(context: Context) {
 
     @Volatile
     private var lastSwitchedProfileId: ProfileId? = null
+
+    fun clearLastSwitchedProfile() {
+        lastSwitchedProfileId = null
+    }
 
     private val rawProfileSwitcher: SafeProfileSwitcher by lazy {
         SafeProfileSwitcher(

@@ -44,7 +44,7 @@ data class AutoBotConfig(
     val giftBoxTimeoutMs: Long = 30_000L,
     val pollIntervalMs: Long = 180L,
     val postTapDelayMs: Long = 500L,
-    val networkRetryDelayMs: Long = 1_500L,
+    val networkRetryDelayMs: Long = 2_500L,
     val maxPopupTaps: Int = 24,
     val maxConsecutiveIdlePolls: Int = 36,
     val tapToStartConfidence: Float = 0.78f,
@@ -154,7 +154,7 @@ class LineRangersAutoBot(
             transitionTo(AutomationState.OPEN_EVENT)
             transitionTo(AutomationState.CLAIM_TASKS)
             if (!giftDone) {
-                claimGiftBox(giftBoxPoint, templates, activeConfig)
+                claimGiftBox(giftBoxPoint, templates, activeConfig, extraKeywords, networkErrorHits)
                 ledger.markComplete(
                     profileId = profileId,
                     localDate = today,
@@ -242,10 +242,7 @@ class LineRangersAutoBot(
                         }
 
                         if (okMatch?.isUsable() == true) {
-                            if (hasNetworkErrorDialog(frame, extraKeywords)) {
-                                networkErrorHits[0]++
-                                if (networkErrorHits[0] >= 2) fail("NETWORK_ERROR")
-                                tapMatch(okMatch, frame)
+                            if (handleNetworkErrorModal(frame, okMatch, extraKeywords, networkErrorHits)) {
                                 retriedNetworkError = true
                             } else {
                                 alreadyInside = true
@@ -332,10 +329,7 @@ class LineRangersAutoBot(
 
                     when {
                         okMatch.isUsable() -> {
-                            if (hasNetworkErrorDialog(frame, extraKeywords)) {
-                                networkErrorHits[0]++
-                                if (networkErrorHits[0] >= 2) fail("NETWORK_ERROR")
-                                tapMatch(okMatch, frame)
+                            if (handleNetworkErrorModal(frame, okMatch, extraKeywords, networkErrorHits)) {
                                 retriedNetworkError = true
                             } else {
                                 tapMatch(okMatch, frame)
@@ -402,6 +396,8 @@ class LineRangersAutoBot(
         giftBoxPoint: ScreenPoint,
         templates: BotTemplates,
         activeConfig: AutoBotConfig,
+        extraKeywords: List<String>,
+        networkErrorHits: IntArray,
     ) {
         inputController.tap(giftBoxPoint, LANDSCAPE_WIDTH, LANDSCAPE_HEIGHT)
         delay(activeConfig.postTapDelayMs)
@@ -414,6 +410,7 @@ class LineRangersAutoBot(
             val frame = frameSource.capture()
             var done = false
             var tappedSomething = false
+            var retriedNetworkError = false
             try {
                 if (!tappedAcceptAll) {
                     val acceptAll = findAcceptAll(frame, templates.acceptAll, activeConfig)
@@ -445,9 +442,13 @@ class LineRangersAutoBot(
                 } else {
                     val okBtn = findGreenOk(frame, templates.greenOk, activeConfig)
                     if (okBtn.isUsable()) {
-                        tapMatch(okBtn, frame)
-                        confirmedOk = true
-                        tappedSomething = true
+                        if (handleNetworkErrorModal(frame, okBtn, extraKeywords, networkErrorHits)) {
+                            retriedNetworkError = true
+                        } else {
+                            tapMatch(okBtn, frame)
+                            confirmedOk = true
+                            tappedSomething = true
+                        }
                     } else if (confirmedOk) {
                         val closeBtn = findCloseX(frame, templates.yellowCloseX, activeConfig)
                         if (closeBtn.isUsable()) {
@@ -471,10 +472,29 @@ class LineRangersAutoBot(
             }
 
             if (done) return
-            delay(if (tappedSomething) activeConfig.postTapDelayMs else activeConfig.pollIntervalMs)
+            delay(
+                when {
+                    retriedNetworkError -> activeConfig.networkRetryDelayMs
+                    tappedSomething -> activeConfig.postTapDelayMs
+                    else -> activeConfig.pollIntervalMs
+                },
+            )
         }
 
         if (!tappedAcceptAll) fail("GIFTBOX_OPEN_TIMEOUT")
+    }
+
+    private suspend fun handleNetworkErrorModal(
+        frame: Bitmap,
+        okMatch: MatchResult,
+        extraKeywords: List<String>,
+        networkErrorHits: IntArray,
+    ): Boolean {
+        if (!hasNetworkErrorDialog(frame, extraKeywords)) return false
+        networkErrorHits[0]++
+        if (networkErrorHits[0] >= 2) fail("NETWORK_ERROR")
+        tapMatch(okMatch, frame)
+        return true
     }
 
     private suspend fun tryHandleTermsOfUse(
@@ -768,6 +788,12 @@ private val NETWORK_ERROR_KEYWORDS = listOf(
     "session expired",
     "communication error",
     "unstable network",
+    "authentication failed",
+    "auth failed",
+    "failed to authenticate",
+    "authorization failed",
+    "login failed",
+    "verification failed",
 )
 
 internal fun isNetworkErrorText(

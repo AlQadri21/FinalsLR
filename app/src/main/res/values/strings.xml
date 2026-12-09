@@ -27,6 +27,10 @@
     <string name="action_mascot">Tampilkan atau sembunyikan Brown</string>
     <string name="action_capture">Tangkap layar</string>
     <string name="action_settings">Pengaturan</string>
+    <string name="action_close_overlay">Matikan kontrol mengambang</string>
+    <string name="action_switch_profile">Pakai Akun</string>
+    <string name="action_bot_off">Bot: OFF</string>
+    <string name="action_bot_on">Hentikan Bot</string>
     <string name="action_locked_while_running">Selesaikan atau hentikan run dulu</string>
 
     <!-- Panel -->
@@ -38,8 +42,11 @@
     <string name="task_events">Event</string>
     <string name="task_missions">Misi</string>
     <string name="task_meta_pending">—</string>
+    <string name="task_meta_active">jalan</string>
     <string name="task_meta_done">ok</string>
+    <string name="task_meta_failed">gagal</string>
     <string name="task_meta_skipped">sudah</string>
+    <string name="overlay_close_symbol">✕</string>
     <string name="profile_meta">sha256 %1$s · %2$d dari %3$d</string>
     <string name="queue_position">%1$d/%2$d</string>
     <string name="profile_none">Belum ada profil</string>

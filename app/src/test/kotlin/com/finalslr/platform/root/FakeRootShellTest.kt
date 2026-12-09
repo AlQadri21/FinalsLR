@@ -53,11 +53,14 @@ class FakeRootShellTest {
                 CaptureScreenRaw("/sdcard/Android/data/com.finals.lr/files/captures/frame.raw"),
             ),
         )
-        assertEquals(
-            "pm install -r '/storage/emulated/0/Android/data/com.finals.lr/files/ota-updates/finalslr-v2.apk'",
-            RootCommandEncoder.encode(
-                InstallApkUpdate("/storage/emulated/0/Android/data/com.finals.lr/files/ota-updates/finalslr-v2.apk"),
-            ),
+        val encodedInstall = RootCommandEncoder.encode(
+            InstallApkUpdate("/storage/emulated/0/Android/data/com.finals.lr/files/ota-updates/finalslr-v2.apk"),
+        )
+        assertTrue("encodedInstall=$encodedInstall", encodedInstall.contains("pm install -r -S"))
+        assertTrue("encodedInstall=$encodedInstall", encodedInstall.contains("stat -c '%s'"))
+        assertTrue(
+            "encodedInstall=$encodedInstall",
+            encodedInstall.contains("'/storage/emulated/0/Android/data/com.finals.lr/files/ota-updates/finalslr-v2.apk'"),
         )
         assertEquals(
             "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp' || true",

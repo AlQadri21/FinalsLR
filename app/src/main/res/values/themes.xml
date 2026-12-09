@@ -7,8 +7,36 @@
         <item name="android:textColorSecondary">@color/text_secondary</item>
         <item name="android:colorAccent">@color/green_400</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@color/ink_900</item>
+        <item name="android:navigationBarColor">@color/ink_800</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:alertDialogTheme">@style/Theme.FinalsLR.Dialog</item>
+    </style>
+
+    <style name="Theme.FinalsLR.Dialog" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_card</item>
+        <item name="android:colorBackground">@color/ink_850</item>
+        <item name="android:colorAccent">@color/green_400</item>
+        <item name="android:colorControlActivated">@color/green_400</item>
+        <item name="android:colorControlNormal">@color/text_secondary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorAlertDialogListItem">@color/text_primary</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/Widget.FinalsLR.DialogButton.Positive</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/Widget.FinalsLR.DialogButton.Negative</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/Widget.FinalsLR.DialogButton.Neutral</item>
+    </style>
+
+    <style name="Widget.FinalsLR.DialogButton.Positive" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/green_400</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="Widget.FinalsLR.DialogButton.Negative" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/red_300</item>
+    </style>
+
+    <style name="Widget.FinalsLR.DialogButton.Neutral" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/text_secondary</item>
     </style>
 
     <!-- Empty base: the dotted names below inherit from it implicitly. -->

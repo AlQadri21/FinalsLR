@@ -1,6 +1,6 @@
 {
-  "packVersion": 3,
-  "apkVersionCode": 4,
-  "apkVersionName": "0.2.2",
-  "releaseNotes": "Auto-centang & auto-accept Terms of Use otomatis aktif walau Bot OFF (saat overlay aktif)"
+  "packVersion": 4,
+  "apkVersionCode": 11,
+  "apkVersionName": "0.5.1",
+  "releaseNotes": "Perbaikan v0.5.1: deteksi dialog Authentication failed / Login failed dengan jeda retry, stabilisasi swap profil pasca force-stop (1000ms), perbaikan instalasi APK OTA Android 13 (pm install -S), dan resolusi APK server OTA."
 }

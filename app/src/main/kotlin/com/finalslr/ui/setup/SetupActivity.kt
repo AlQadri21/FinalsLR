@@ -2,19 +2,27 @@ package com.finals.lr.ui.setup
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
+import android.view.WindowInsets
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.finals.lr.R
+import com.finals.lr.data.db.ProfileEntity
 import com.finals.lr.ui.common.UiKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,25 +33,28 @@ import kotlinx.coroutines.launch
 class SetupActivity : Activity() {
     private val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var viewModel: SetupViewModel
-    private lateinit var chipsContainer: LinearLayout
-    private lateinit var profileSummaryText: TextView
-    private lateinit var scheduleSummaryText: TextView
-    private lateinit var updateSummaryText: TextView
-    private lateinit var readinessBadge: TextView
+
+    private lateinit var topBarTitle: TextView
+    private lateinit var topBarSubtitle: TextView
+    private lateinit var topReadinessPill: TextView
+    private lateinit var featureTabHost: LinearLayout
+    private lateinit var pageBody: LinearLayout
+    private lateinit var bottomNavRow: LinearLayout
+
+    private var navState = SetupNavState()
     private var lastStatus: SetupStatus? = null
+    private var cachedProfiles: List<ProfileEntity> = emptyList()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         viewModel = SetupViewModel(this)
-        window.statusBarColor = UiKit.BG_CANVAS
-        window.navigationBarColor = UiKit.BG_CANVAS
-        buildScreen()
+        buildShell()
         refreshStatus()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::chipsContainer.isInitialized) refreshStatus()
+        if (::pageBody.isInitialized) refreshStatus()
     }
 
     override fun onDestroy() {
@@ -70,242 +81,990 @@ class SetupActivity : Activity() {
         }
     }
 
-    private fun buildScreen() {
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(UiKit.BG_CANVAS)
-            isFillViewport = true
-        }
+    private fun buildShell() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            UiKit.applyCanvasBackground(this)
         }
-        UiKit.applySafeInsets(root)
-        scroll.addView(root)
-        setContentView(scroll)
 
-        val headerRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        root.addView(buildTopAppBar())
+
+        featureTabHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(4))
+        }
+        root.addView(featureTabHost)
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = UiKit.dp(this@SetupActivity, 14) }
+                0,
+                1f,
+            )
+        }
+        pageBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(20))
+        }
+        scroll.addView(pageBody)
+        root.addView(scroll)
+
+        root.addView(buildBottomBar())
+        renderFeatureTabStrip()
+        renderBottomNav()
+        setContentView(root)
+    }
+
+    private fun buildTopAppBar(): LinearLayout {
+        val barWrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(UiKit.BG_BAR)
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(16), dp(10))
+        }
+        applyTopBarInsets(row)
+
+        val avatar = ImageView(this).apply {
+            setImageResource(R.drawable.brown_avatar)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            background = UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 999, this@SetupActivity, UiKit.BORDER_SUBTLE)
+            val pad = dp(5)
+            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+                marginEnd = dp(12)
+            }
         }
         val titleCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        titleCol.addView(UiKit.heading(this, "FinalsLR", 26f))
-        titleCol.addView(UiKit.subtitle(this, "Manajemen profil & otomasi LINE Rangers", 2))
-        readinessBadge = UiKit.pillBadge(this, "MEMERIKSA…")
-        headerRow.addView(titleCol)
-        headerRow.addView(readinessBadge)
-        root.addView(headerRow)
-
-        val readinessCard = UiKit.card(this).apply {
-            addView(UiKit.cardTitle(this@SetupActivity, "KESIAPAN PERANGKAT"))
-            chipsContainer = LinearLayout(this@SetupActivity).apply {
-                orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
             }
-            addView(chipsContainer)
-            addView(UiKit.subtitle(this@SetupActivity, "Ketuk indikator izin yang belum aktif untuk membukanya langsung.", 8))
         }
-        root.addView(readinessCard)
+        topBarTitle = TextView(this).apply {
+            text = "FinalsLR"
+            textSize = 17f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(UiKit.TEXT_PRIMARY)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        topBarSubtitle = TextView(this).apply {
+            text = "LINE Rangers · 1080×1920"
+            textSize = 11.5f
+            setTextColor(UiKit.TEXT_SECONDARY)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(1), 0, 0)
+        }
+        titleCol.addView(topBarTitle)
+        titleCol.addView(topBarSubtitle)
 
-        val profileCard = UiKit.card(this).apply {
-            addView(UiKit.cardTitle(this@SetupActivity, "BRANKAS PROFIL TERENKRIPSI"))
-            profileSummaryText = UiKit.subtitle(this@SetupActivity, "Memuat ringkasan profil…", 0)
-            addView(profileSummaryText)
-            addView(UiKit.primaryButton(this@SetupActivity, "Pilih folder keseluruhan profil") {
-                startActivityForResult(
-                    Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),
-                    REQUEST_PROFILE_FOLDER,
-                )
-            })
-            addView(UiKit.secondaryButton(this@SetupActivity, "Kelola profil tersimpan") {
-                showProfilesDialog()
-            })
+        topReadinessPill = UiKit.pillBadge(this, "CEK…").apply {
+            textSize = 11f
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener {
+                switchMainTab(MainTab.LAINNYA)
+            }
         }
-        root.addView(profileCard)
 
-        val scheduleCard = UiKit.card(this).apply {
-            addView(UiKit.cardTitle(this@SetupActivity, "JADWAL & KALIBRASI"))
-            scheduleSummaryText = UiKit.subtitle(this@SetupActivity, "Jadwal: belum diatur", 0)
-            addView(scheduleSummaryText)
-            addView(UiKit.secondaryButton(this@SetupActivity, "Atur jam jadwal harian") {
-                val current = lastStatus?.scheduleConfig
-                TimePickerDialog(
-                    this@SetupActivity,
-                    { _, hourOfDay, minute ->
-                        val saved = viewModel.updateDailySchedule(hourOfDay, minute, enabled = true)
-                        if (saved != null) {
-                            toast("Jadwal aktif pukul %02d:%02d (%s)".format(saved.hour, saved.minute, saved.timezone))
-                            refreshStatus()
-                        }
-                    },
-                    current?.hour ?: 6,
-                    current?.minute ?: 0,
-                    true,
-                ).show()
-            })
-            addView(UiKit.secondaryButton(this@SetupActivity, "Nonaktifkan jadwal harian") {
-                val current = lastStatus?.scheduleConfig
-                val saved = viewModel.updateDailySchedule(current?.hour ?: 6, current?.minute ?: 0, enabled = false)
-                if (saved != null) {
-                    toast("Jadwal harian dinonaktifkan")
-                    refreshStatus()
-                }
-            })
-            addView(UiKit.secondaryButton(this@SetupActivity, "Kalibrasi template & alur tugas") {
-                startActivity(Intent(this@SetupActivity, CalibrationActivity::class.java))
-            })
-        }
-        root.addView(scheduleCard)
+        row.addView(avatar)
+        row.addView(titleCol)
+        row.addView(topReadinessPill)
+        barWrapper.addView(row)
+        barWrapper.addView(UiKit.dividerHairline(this))
+        return barWrapper
+    }
 
-        val updateCard = UiKit.card(this).apply {
-            addView(UiKit.cardTitle(this@SetupActivity, "UPDATE DARI SERVER (OTA)"))
-            updateSummaryText = UiKit.subtitle(this@SetupActivity, "Memuat info update…", 0)
-            addView(updateSummaryText)
-            addView(UiKit.secondaryButton(this@SetupActivity, "Atur URL Server Update") {
-                showUpdateSettingsDialog()
-            })
-            addView(UiKit.primaryButton(this@SetupActivity, "Cek & Sinkronkan Update") {
-                checkAndShowUpdatesDialog()
-            })
+    private fun buildBottomBar(): LinearLayout {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(UiKit.BG_BAR)
         }
-        root.addView(updateCard)
+        wrapper.addView(UiKit.dividerHairline(this))
+        bottomNavRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(10))
+        }
+        applyBottomBarInsets(bottomNavRow)
+        wrapper.addView(bottomNavRow)
+        return wrapper
+    }
 
-        val controlCard = UiKit.card(this, bottomMarginDp = 4).apply {
-            addView(UiKit.cardTitle(this@SetupActivity, "KONTROL & DIAGNOSTIK"))
-            addView(UiKit.primaryButton(this@SetupActivity, "Tampilkan kontrol mengambang") {
-                when (viewModel.startOverlayWithStatus()) {
-                    OverlayStartStatus.STARTED -> toast("Kontrol mengambang dimulai")
-                    OverlayStartStatus.OVERLAY_PERMISSION_MISSING -> toast("Aktifkan izin overlay terlebih dahulu")
-                    OverlayStartStatus.RUNTIME_NOT_CONFIGURED -> toast("Runtime kontrol belum dikonfigurasi")
-                    OverlayStartStatus.START_FAILED -> toast("Gagal memulai layanan overlay")
-                }
-            })
-            addView(UiKit.secondaryButton(this@SetupActivity, "Jalankan Bot Semua Akun (Background)") {
-                if (viewModel.startBackgroundBot()) {
-                    toast("Bot background dimulai — memproses antrean akun aktif")
-                } else {
-                    toast("Gagal memulai bot background")
-                }
-            })
-            addView(UiKit.dangerButton(this@SetupActivity, "Hentikan Bot Background") {
-                viewModel.stopBackgroundBot()
-                toast("Sinyal henti dikirim ke bot background")
-            })
-            addView(UiKit.secondaryButton(this@SetupActivity, "Uji aman (Dry-Run tanpa buka game)") {
-                runDryRunDialog()
-            })
-            addView(UiKit.secondaryButton(this@SetupActivity, "Riwayat eksekusi & log error") {
-                showHistoryDialog()
-            })
+    private fun applyTopBarInsets(target: View) {
+        val baseL = dp(16)
+        val baseT = dp(10)
+        val baseR = dp(16)
+        val baseB = dp(10)
+        target.setOnApplyWindowInsetsListener { v, insets ->
+            val top = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(WindowInsets.Type.statusBars() or WindowInsets.Type.displayCutout()).top
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetTop
+            }
+            v.setPadding(baseL, baseT + top, baseR, baseB)
+            insets
         }
-        root.addView(controlCard)
+    }
+
+    private fun applyBottomBarInsets(target: View) {
+        val baseL = dp(14)
+        val baseT = dp(8)
+        val baseR = dp(14)
+        val baseB = dp(10)
+        target.setOnApplyWindowInsetsListener { v, insets ->
+            val bottom = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(WindowInsets.Type.navigationBars()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                insets.systemWindowInsetBottom
+            }
+            v.setPadding(baseL, baseT, baseR, baseB + bottom)
+            insets
+        }
+    }
+
+    private fun switchMainTab(tab: MainTab) {
+        navState = navState.copy(mainTab = tab)
+        renderShellUi()
+    }
+
+    private fun switchFeatureTab(tab: FeatureTab) {
+        navState = navState.copy(featureTab = tab)
+        renderShellUi()
     }
 
     private fun refreshStatus() {
         screenScope.launch {
             val status = viewModel.loadStatus()
+            val profiles = viewModel.listImportedProfiles()
             lastStatus = status
+            cachedProfiles = profiles
+            renderShellUi()
+        }
+    }
 
-            val readyCount = listOf(
-                status.rootGranted == true,
-                status.overlayGranted,
-                status.notificationsGranted,
-                status.batteryOptimizationExempt,
-            ).count { it }
-            readinessBadge.text = "$readyCount/4 SIAP"
-            readinessBadge.setTextColor(if (readyCount == 4) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT)
-            readinessBadge.background = UiKit.roundedDrawable(
-                if (readyCount == 4) UiKit.ACCENT_MUTED else UiKit.WARNING_BG,
+    private fun renderShellUi() {
+        val status = lastStatus ?: return
+        val readyCount = countReadyPermissions(status)
+        val allReady = readyCount == 4
+        stylePill(topReadinessPill, DashboardFormatter.readinessBadge(readyCount, 4), positive = allReady)
+
+        when (navState.mainTab) {
+            MainTab.PROFIL -> {
+                topBarTitle.text = "Brankas Profil"
+                topBarSubtitle.text = "${status.enabledProfilesCount} aktif dari ${status.importedProfilesCount} profil"
+            }
+            MainTab.KONTROL -> {
+                topBarTitle.text = "FinalsLR"
+                topBarSubtitle.text = "v${status.appVersionName} · LINE Rangers · 1080×1920"
+            }
+            MainTab.LAINNYA -> {
+                topBarTitle.text = "Pengaturan"
+                topBarSubtitle.text = "v${status.appVersionName} (#${status.appVersionCode}) · Pack v${status.installedPackVersion}"
+            }
+        }
+
+        renderFeatureTabStrip()
+        renderMainBody(status, readyCount)
+        renderBottomNav()
+    }
+
+    private fun renderFeatureTabStrip() {
+        if (navState.mainTab != MainTab.KONTROL) {
+            featureTabHost.visibility = View.GONE
+            return
+        }
+        featureTabHost.visibility = View.VISIBLE
+        featureTabHost.removeAllViews()
+
+        val strip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = UiKit.roundedDrawable(UiKit.BG_BAR, 14, this@SetupActivity, UiKit.BORDER_SUBTLE)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        FeatureTab.entries.forEach { tab ->
+            val selected = tab == navState.featureTab
+            val iconRes = when (tab) {
+                FeatureTab.OVERLAY -> R.drawable.ic_density
+                FeatureTab.AUTO_BOT -> R.drawable.ic_play
+                FeatureTab.JADWAL -> R.drawable.ic_log
+                FeatureTab.KALIBRASI -> R.drawable.ic_camera
+            }
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                minimumHeight = dp(52)
+                setPadding(dp(4), dp(6), dp(4), dp(6))
+                background = if (selected) {
+                    UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 10, this@SetupActivity, UiKit.BORDER_SUBTLE)
+                } else {
+                    UiKit.rippleDrawable(this@SetupActivity, Color.TRANSPARENT, 10)
+                }
+                setOnClickListener { switchFeatureTab(tab) }
+            }
+            item.addView(
+                ImageView(this).apply {
+                    setImageResource(iconRes)
+                    imageTintList = ColorStateList.valueOf(if (selected) UiKit.ACCENT_PRIMARY else UiKit.TEXT_TERTIARY)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+                        bottomMargin = dp(4)
+                    }
+                },
+            )
+            item.addView(
+                TextView(this).apply {
+                    text = tab.label
+                    textSize = 11.5f
+                    typeface = Typeface.create(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                    setTextColor(if (selected) UiKit.TEXT_PRIMARY else UiKit.TEXT_SECONDARY)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                },
+            )
+            strip.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        featureTabHost.addView(strip)
+    }
+
+    private fun renderMainBody(status: SetupStatus, readyCount: Int) {
+        pageBody.removeAllViews()
+        when (navState.mainTab) {
+            MainTab.KONTROL -> renderKontrolTab(status, readyCount)
+            MainTab.PROFIL -> renderProfilTab(status)
+            MainTab.LAINNYA -> renderLainnyaTab(status, readyCount)
+        }
+    }
+
+    private fun renderKontrolTab(status: SetupStatus, readyCount: Int) {
+        val activeCard = UiKit.groupedCard(this, bottomMarginDp = 14)
+        when (navState.featureTab) {
+            FeatureTab.OVERLAY -> {
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Tampilkan Kontrol Mengambang",
+                        subtitle = "Tutup panel setup dan munculkan overlay di atas LINE Rangers",
+                        trailingText = "Buka",
+                        trailingColor = UiKit.ACCENT_PRIMARY,
+                    ) {
+                        launchFloatingOverlay()
+                    },
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Jalankan Bot Semua Akun",
+                        subtitle = "Proses berurutan seluruh profil aktif di latar belakang",
+                        trailingText = "Mulai",
+                        trailingColor = UiKit.ACCENT_PRIMARY,
+                    ) {
+                        if (viewModel.startBackgroundBot()) {
+                            toast("Bot background dimulai — memproses antrean akun aktif")
+                        } else {
+                            toast("Gagal memulai bot background")
+                        }
+                    },
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Hentikan Bot Background",
+                        subtitle = "Kirim sinyal berhenti aman ke antrean latar belakang",
+                        trailingText = "Stop",
+                        trailingColor = UiKit.DANGER_TEXT,
+                    ) {
+                        viewModel.stopBackgroundBot()
+                        toast("Sinyal henti dikirim ke bot background")
+                    },
+                )
+            }
+
+            FeatureTab.AUTO_BOT -> {
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Auto-Centang Terms of Use",
+                        subtitle = "Pantau layar Terms LINE GAME saat overlay aktif meski bot OFF",
+                        trailingText = "Aktif",
+                        trailingColor = UiKit.ACCENT_PRIMARY,
+                        showChevron = false,
+                    ),
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Jeda Pasca-Tukar Profil",
+                        subtitle = "Stabilisasi Cocos & Trident sebelum meluncurkan game",
+                        trailingText = "1.5 dtk · OTA",
+                        trailingColor = UiKit.TEXT_SECONDARY,
+                        showChevron = false,
+                    ),
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Uji Aman (Dry-Run)",
+                        subtitle = "Simulasikan urutan state machine tanpa membuka game",
+                    ) {
+                        runDryRunDialog()
+                    },
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Riwayat Eksekusi Terbaru",
+                        subtitle = "Lihat catatan sukses & error eksekusi akun",
+                    ) {
+                        showHistoryDialog()
+                    },
+                )
+            }
+
+            FeatureTab.JADWAL -> {
+                val sched = status.scheduleConfig
+                val activeSched = sched?.takeIf { it.enabled }
+                val schedLabel = if (activeSched != null) {
+                    "AKTIF · %02d:%02d".format(activeSched.hour, activeSched.minute)
+                } else {
+                    "NONAKTIF"
+                }
+                val schedSub = when {
+                    sched == null -> "Belum ada jadwal harian diatur"
+                    sched.enabled -> "Berjalan otomatis setiap hari (%s)".format(sched.timezone)
+                    else -> "Terakhir diatur pukul %02d:%02d (%s)".format(sched.hour, sched.minute, sched.timezone)
+                }
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Status Jadwal Harian",
+                        subtitle = schedSub,
+                        trailingText = schedLabel,
+                        trailingColor = if (activeSched != null) UiKit.ACCENT_PRIMARY else UiKit.TEXT_SECONDARY,
+                        showChevron = false,
+                    ),
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Atur Jam Jadwal Harian",
+                        subtitle = "Tentukan jam otomatis untuk menjalankan antrean profil",
+                    ) {
+                        openSchedulePicker(status)
+                    },
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Nonaktifkan Jadwal Harian",
+                        subtitle = "Hentikan alarm eksekusi harian otomatis",
+                        trailingText = if (activeSched != null) "Matikan" else "Nonaktif",
+                        trailingColor = if (activeSched != null) UiKit.DANGER_TEXT else UiKit.TEXT_TERTIARY,
+                        enabled = activeSched != null,
+                    ) {
+                        val current = lastStatus?.scheduleConfig
+                        val saved = viewModel.updateDailySchedule(current?.hour ?: 6, current?.minute ?: 0, enabled = false)
+                        if (saved != null) {
+                            toast("Jadwal harian dinonaktifkan")
+                            refreshStatus()
+                        }
+                    },
+                )
+            }
+
+            FeatureTab.KALIBRASI -> {
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Template Terkalibrasi",
+                        subtitle = "Kumpulan area UI untuk resolusi aktif 1080×1920",
+                        trailingText = "${status.calibratedTemplatesCount} template",
+                        trailingColor = UiKit.TEXT_PRIMARY,
+                        showChevron = false,
+                    ),
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Definisi Tugas Aktif",
+                        subtitle = "Login harian, pembukaan event & klaim misi",
+                        trailingText = "${status.configuredTasksCount} tugas",
+                        trailingColor = UiKit.TEXT_PRIMARY,
+                        showChevron = false,
+                    ),
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
+                        title = "Buka Kalibrasi Template & Tugas",
+                        subtitle = "Tangkap screenshot baru dan atur tombol target",
+                        trailingText = "Buka",
+                        trailingColor = UiKit.ACCENT_PRIMARY,
+                    ) {
+                        startActivity(Intent(this, CalibrationActivity::class.java))
+                    },
+                )
+            }
+        }
+        pageBody.addView(activeCard)
+
+        val quickGroup = UiKit.groupedCard(this, bottomMarginDp = 6).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "BRANKAS PROFIL",
+                    trailingText = "${status.enabledProfilesCount}/${status.importedProfilesCount} aktif",
+                    trailingColor = if (status.enabledProfilesCount > 0) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT,
+                ) {
+                    switchMainTab(MainTab.PROFIL)
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "UPDATE SERVER (OTA)",
+                    trailingText = "Pack v${status.installedPackVersion}",
+                ) {
+                    checkAndShowUpdatesDialog()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "IZIN & ROOT PERANGKAT",
+                    trailingText = DashboardFormatter.readinessBadge(readyCount, 4),
+                    trailingColor = if (readyCount == 4) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT,
+                ) {
+                    switchMainTab(MainTab.LAINNYA)
+                },
+            )
+        }
+        pageBody.addView(quickGroup)
+    }
+
+    private fun renderProfilTab(status: SetupStatus) {
+        val summaryCard = UiKit.groupedCard(this, bottomMarginDp = 12).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Profil aktif",
+                    trailingText = DashboardFormatter.formatProfileFraction(
+                        status.enabledProfilesCount,
+                        status.importedProfilesCount,
+                    ),
+                    trailingColor = if (status.enabledProfilesCount > 0) UiKit.ACCENT_PRIMARY else UiKit.TEXT_SECONDARY,
+                    showChevron = false,
+                ),
+            )
+        }
+        pageBody.addView(summaryCard)
+
+        pageBody.addView(
+            UiKit.solidPrimaryButton(this, "+ Pilih Folder Keseluruhan Profil") {
+                startActivityForResult(
+                    Intent(Intent.ACTION_OPEN_DOCUMENT_TREE),
+                    REQUEST_PROFILE_FOLDER,
+                )
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(8) }
+            },
+        )
+        pageBody.addView(
+            UiKit.outlinedButton(this, "Uji Aman (Dry-Run)") {
+                runDryRunDialog()
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { bottomMargin = dp(14) }
+            },
+        )
+
+        if (cachedProfiles.isEmpty()) {
+            val emptyCard = UiKit.groupedCard(this, bottomMarginDp = 8).apply {
+                setPadding(dp(16), dp(18), dp(16), dp(18))
+                addView(
+                    TextView(this@SetupActivity).apply {
+                        text = "Belum ada profil di brankas"
+                        textSize = 14f
+                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                        setTextColor(UiKit.TEXT_PRIMARY)
+                    },
+                )
+                addView(
+                    UiKit.subtitle(
+                        this@SetupActivity,
+                        "Pilih folder berisi akun LINE Rangers untuk mengimpor profil terenkripsi.",
+                        4,
+                    ),
+                )
+            }
+            pageBody.addView(emptyCard)
+            return
+        }
+
+        cachedProfiles.forEach { profile ->
+            pageBody.addView(buildProfileCard(profile))
+        }
+    }
+
+    private fun buildProfileCard(profile: ProfileEntity): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = UiKit.rippleDrawable(this@SetupActivity, UiKit.BG_SURFACE, 14, UiKit.BORDER_SUBTLE)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(12) }
+            setOnClickListener { showSingleProfileActionsDialog(profile) }
+        }
+
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(12) }
+        }
+        val badge = TextView(this).apply {
+            val initials = profile.displayName.trim().take(2).uppercase().ifBlank { "LR" }
+            text = initials
+            textSize = 12f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(if (profile.enabled) UiKit.ACCENT_PRIMARY else UiKit.TEXT_SECONDARY)
+            gravity = Gravity.CENTER
+            background = UiKit.roundedDrawable(
+                if (profile.enabled) UiKit.ACCENT_MUTED else UiKit.SURFACE_2,
                 999,
                 this@SetupActivity,
+                if (profile.enabled) UiKit.ACCENT_STROKE else UiKit.BORDER_SUBTLE,
             )
-
-            renderPermissionChips(status)
-
-            profileSummaryText.text = if (status.importedProfilesCount > 0) {
-                "${status.enabledProfilesCount}/${status.importedProfilesCount} profil aktif · " +
-                    "${status.calibratedTemplatesCount} template · ${status.configuredTasksCount} tugas · " +
-                    "${status.failureScreenshotsCount} screenshot error"
-            } else {
-                "Belum ada profil diimpor. Pilih folder akun untuk mengimpor sekaligus."
-            }
-
-            val sched = status.scheduleConfig
-            scheduleSummaryText.text = when {
-                sched == null -> "Jadwal harian: belum diatur"
-                sched.enabled -> "Jadwal aktif: %02d:%02d (%s)".format(sched.hour, sched.minute, sched.timezone)
-                else -> "Jadwal nonaktif (%02d:%02d %s)".format(sched.hour, sched.minute, sched.timezone)
-            }
-
-            val serverLabel = if (status.updateServerUrl.isBlank()) "belum diatur" else status.updateServerUrl
-            updateSummaryText.text = "App v${status.appVersionName} (#${status.appVersionCode}) · " +
-                "Bot Pack v${status.installedPackVersion} · Server: $serverLabel"
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
         }
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleCol.addView(
+            TextView(this).apply {
+                text = profile.displayName
+                textSize = 15f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(UiKit.TEXT_PRIMARY)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            },
+        )
+        titleCol.addView(
+            TextView(this).apply {
+                text = if (profile.enabled) "● Aktif" else "● Nonaktif"
+                textSize = 12f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(if (profile.enabled) UiKit.ACCENT_PRIMARY else UiKit.TEXT_TERTIARY)
+                setPadding(0, dp(2), 0, 0)
+            },
+        )
+        val moreGlyph = TextView(this).apply {
+            text = "⋮"
+            textSize = 18f
+            setTextColor(UiKit.TEXT_TERTIARY)
+            setPadding(dp(8), 0, dp(2), 0)
+        }
+        topRow.addView(badge)
+        topRow.addView(titleCol)
+        topRow.addView(moreGlyph)
+        card.addView(topRow)
+
+        card.addView(
+            View(this).apply {
+                setBackgroundColor(UiKit.BORDER_SUBTLE)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(1).coerceAtLeast(1),
+                ).apply { bottomMargin = dp(10) }
+            },
+        )
+
+        card.addView(profileMetaRow("ID Profil", profile.profileId, bottomMarginDp = 6))
+        card.addView(profileMetaRow("SHA-256", "${profile.fileHash.take(16)}…", bottomMarginDp = 0))
+        return card
     }
 
-    private fun renderPermissionChips(status: SetupStatus) {
-        chipsContainer.removeAllViews()
-        val row1 = LinearLayout(this).apply {
+    private fun profileMetaRow(label: String, value: String, bottomMarginDp: Int): LinearLayout =
+        LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = UiKit.dp(this@SetupActivity, 8) }
-        }
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(bottomMarginDp) }
+            addView(
+                TextView(this@SetupActivity).apply {
+                    text = label
+                    textSize = 12f
+                    setTextColor(UiKit.TEXT_SECONDARY)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                },
+            )
+            addView(
+                TextView(this@SetupActivity).apply {
+                    text = value
+                    textSize = 12f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(UiKit.TEXT_PRIMARY)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                },
             )
         }
 
-        row1.addView(
-            UiKit.statusChip(this, "Root Magisk", status.rootGranted == true) {
-                if (status.rootGranted != true) {
-                    toast("Izinkan akses Superuser untuk com.finals.lr di Magisk Manager")
-                } else {
-                    toast("Akses root Magisk aktif")
-                }
-            },
-            chipParams(endMargin = true),
-        )
-        row1.addView(
-            UiKit.statusChip(this, "Overlay", status.overlayGranted) {
-                runCatching { startActivity(viewModel.overlayPermissionIntent()) }
-                    .onFailure { toast("Pengaturan overlay tidak tersedia") }
-            },
-            chipParams(endMargin = false),
-        )
-        row2.addView(
-            UiKit.statusChip(this, "Notifikasi", status.notificationsGranted) {
-                if (Build.VERSION.SDK_INT >= 33) {
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-                } else {
-                    toast("Notifikasi sudah aktif")
-                }
-            },
-            chipParams(endMargin = true),
-        )
-        row2.addView(
-            UiKit.statusChip(this, "Bebas Baterai", status.batteryOptimizationExempt) {
-                runCatching { startActivity(viewModel.batteryOptimizationIntent()) }
-                    .onFailure { toast("Buka pengaturan baterai secara manual") }
-            },
-            chipParams(endMargin = false),
-        )
+    private fun renderLainnyaTab(status: SetupStatus, readyCount: Int) {
+        pageBody.addView(sectionHeader("STATUS PERANGKAT ($readyCount/4)"))
+        val permsCard = UiKit.groupedCard(this, bottomMarginDp = 16).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Root Magisk",
+                    trailingText = if (status.rootGranted == true) "Aktif" else "Perlu Izin",
+                    trailingColor = if (status.rootGranted == true) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT,
+                ) {
+                    if (status.rootGranted != true) {
+                        toast("Izinkan akses Superuser untuk com.finals.lr di Magisk Manager")
+                    } else {
+                        toast("Akses root Magisk aktif")
+                    }
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Izin Overlay (Tampil di Atas Aplikasi)",
+                    trailingText = if (status.overlayGranted) "Aktif" else "Perlu Izin",
+                    trailingColor = if (status.overlayGranted) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT,
+                ) {
+                    runCatching { startActivity(viewModel.overlayPermissionIntent()) }
+                        .onFailure { toast("Pengaturan overlay tidak tersedia") }
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Izin Notifikasi",
+                    trailingText = if (status.notificationsGranted) "Aktif" else "Perlu Izin",
+                    trailingColor = if (status.notificationsGranted) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT,
+                ) {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+                    } else {
+                        toast("Notifikasi sudah aktif")
+                    }
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Bebas Optimasi Baterai",
+                    trailingText = if (status.batteryOptimizationExempt) "Aktif" else "Perlu Izin",
+                    trailingColor = if (status.batteryOptimizationExempt) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT,
+                ) {
+                    runCatching { startActivity(viewModel.batteryOptimizationIntent()) }
+                        .onFailure { toast("Buka pengaturan baterai secara manual") }
+                },
+            )
+        }
+        pageBody.addView(permsCard)
 
-        chipsContainer.addView(row1)
-        chipsContainer.addView(row2)
+        pageBody.addView(sectionHeader("UPDATE SERVER (OTA)"))
+        val otaCard = UiKit.groupedCard(this, bottomMarginDp = 16).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Cek & Sinkronkan Update",
+                    subtitle = "Periksa Bot Pack, template & versi APK terbaru",
+                    trailingText = "Pack v${status.installedPackVersion}",
+                    trailingColor = UiKit.ACCENT_PRIMARY,
+                ) {
+                    checkAndShowUpdatesDialog()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Atur URL Server",
+                    subtitle = status.updateServerUrl.ifBlank { "Belum diatur" },
+                ) {
+                    showUpdateSettingsDialog()
+                },
+            )
+        }
+        pageBody.addView(otaCard)
+
+        pageBody.addView(sectionHeader("DIAGNOSTIK & INFO"))
+        val infoCard = UiKit.groupedCard(this, bottomMarginDp = 8).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Riwayat Eksekusi Terbaru",
+                    subtitle = "Catatan sukses & gagal eksekusi harian",
+                ) {
+                    showHistoryDialog()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Screenshot Error",
+                    trailingText = status.failureScreenshotsCount.toString(),
+                    trailingColor = if (status.failureScreenshotsCount > 0) UiKit.DANGER_TEXT else UiKit.TEXT_PRIMARY,
+                    showChevron = false,
+                ),
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Versi Aplikasi",
+                    trailingText = "v${status.appVersionName} (#${status.appVersionCode})",
+                    trailingColor = UiKit.TEXT_SECONDARY,
+                    showChevron = false,
+                ),
+            )
+        }
+        pageBody.addView(infoCard)
     }
 
-    private fun chipParams(endMargin: Boolean) =
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            if (endMargin) marginEnd = UiKit.dp(this@SetupActivity, 8)
+    private fun sectionHeader(title: String): TextView = TextView(this).apply {
+        text = title
+        textSize = 11f
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        letterSpacing = 0.12f
+        setTextColor(UiKit.TEXT_TERTIARY)
+        setPadding(dp(4), 0, dp(4), dp(8))
+    }
+
+    private fun renderBottomNav() {
+        bottomNavRow.removeAllViews()
+        bottomNavRow.addView(
+            bottomNavItem(
+                label = "Profil",
+                iconRes = R.drawable.ic_log,
+                selected = navState.mainTab == MainTab.PROFIL,
+            ) {
+                switchMainTab(MainTab.PROFIL)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+
+        val centerWrapper = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f).apply {
+                marginStart = dp(10)
+                marginEnd = dp(10)
+            }
         }
+        if (SetupNavigation.centerActionShowsStart(navState.mainTab)) {
+            val startBtn = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                minimumHeight = dp(44)
+                background = UiKit.rippleDrawable(
+                    this@SetupActivity,
+                    UiKit.ACCENT_PRIMARY,
+                    999,
+                    rippleColor = Color.argb(56, 4, 21, 12),
+                )
+                setPadding(dp(22), dp(10), dp(24), dp(10))
+                setOnClickListener { launchFloatingOverlay() }
+            }
+            startBtn.addView(
+                ImageView(this).apply {
+                    setImageResource(R.drawable.ic_play)
+                    imageTintList = ColorStateList.valueOf(UiKit.ACCENT_ON_PRIMARY)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                        marginEnd = dp(8)
+                    }
+                },
+            )
+            startBtn.addView(
+                TextView(this).apply {
+                    text = "Start"
+                    textSize = 14f
+                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                    setTextColor(UiKit.ACCENT_ON_PRIMARY)
+                },
+            )
+            centerWrapper.addView(startBtn)
+        } else {
+            centerWrapper.addView(
+                bottomNavItem(
+                    label = "Kontrol",
+                    iconRes = R.drawable.ic_density,
+                    selected = false,
+                ) {
+                    switchMainTab(MainTab.KONTROL)
+                }.apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                },
+            )
+        }
+        bottomNavRow.addView(centerWrapper)
+
+        bottomNavRow.addView(
+            bottomNavItem(
+                label = "Lainnya",
+                iconRes = R.drawable.ic_settings,
+                selected = navState.mainTab == MainTab.LAINNYA,
+            ) {
+                switchMainTab(MainTab.LAINNYA)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
+        )
+    }
+
+    private fun bottomNavItem(
+        label: String,
+        iconRes: Int,
+        selected: Boolean,
+        onClick: () -> Unit,
+    ): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        minimumHeight = dp(48)
+        setPadding(dp(8), dp(6), dp(8), dp(6))
+        background = if (selected) {
+            UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 12, this@SetupActivity, UiKit.BORDER_SUBTLE)
+        } else {
+            UiKit.rippleDrawable(this@SetupActivity, Color.TRANSPARENT, 12)
+        }
+        setOnClickListener { onClick() }
+
+        addView(
+            ImageView(this@SetupActivity).apply {
+                setImageResource(iconRes)
+                imageTintList = ColorStateList.valueOf(if (selected) UiKit.ACCENT_PRIMARY else UiKit.TEXT_SECONDARY)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
+                    bottomMargin = dp(3)
+                }
+            },
+        )
+        addView(
+            TextView(this@SetupActivity).apply {
+                text = label
+                textSize = 11.5f
+                typeface = Typeface.create(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (selected) UiKit.TEXT_PRIMARY else UiKit.TEXT_SECONDARY)
+            },
+        )
+    }
+
+    private fun launchFloatingOverlay() {
+        when (viewModel.startOverlayWithStatus()) {
+            OverlayStartStatus.STARTED -> toast("Kontrol mengambang dimulai")
+            OverlayStartStatus.OVERLAY_PERMISSION_MISSING -> {
+                toast("Aktifkan izin overlay terlebih dahulu")
+                switchMainTab(MainTab.LAINNYA)
+            }
+            OverlayStartStatus.RUNTIME_NOT_CONFIGURED -> toast("Runtime kontrol belum dikonfigurasi")
+            OverlayStartStatus.START_FAILED -> toast("Gagal memulai layanan overlay")
+        }
+    }
+
+    private fun openSchedulePicker(status: SetupStatus) {
+        val current = status.scheduleConfig
+        TimePickerDialog(
+            this,
+            R.style.Theme_FinalsLR_Dialog,
+            { _, hourOfDay, minute ->
+                val saved = viewModel.updateDailySchedule(hourOfDay, minute, enabled = true)
+                if (saved != null) {
+                    toast("Jadwal aktif pukul %02d:%02d (%s)".format(saved.hour, saved.minute, saved.timezone))
+                    refreshStatus()
+                }
+            },
+            current?.hour ?: 6,
+            current?.minute ?: 0,
+            true,
+        ).show()
+    }
+
+    private fun showSingleProfileActionsDialog(selected: ProfileEntity) {
+        UiKit.dialogBuilder(this)
+            .setTitle(selected.displayName)
+            .setMessage("ID: ${selected.profileId}\nSHA-256: ${selected.fileHash.take(16)}…\nStatus: ${if (selected.enabled) "AKTIF" else "NONAKTIF"}")
+            .setPositiveButton(if (selected.enabled) "Nonaktifkan" else "Aktifkan") { _, _ ->
+                screenScope.launch {
+                    viewModel.toggleProfileEnabled(selected.profileId)
+                    refreshStatus()
+                }
+            }
+            .setNegativeButton("Hapus dari brankas") { _, _ ->
+                screenScope.launch {
+                    viewModel.deleteImportedProfile(selected.profileId)
+                    toast("Profil ${selected.displayName} dihapus dari brankas aplikasi")
+                    refreshStatus()
+                }
+            }
+            .setNeutralButton("Tutup", null)
+            .show()
+    }
+
+    private fun countReadyPermissions(status: SetupStatus): Int = listOf(
+        status.rootGranted == true,
+        status.overlayGranted,
+        status.notificationsGranted,
+        status.batteryOptimizationExempt,
+    ).count { it }
+
+    private fun stylePill(
+        view: TextView,
+        text: String,
+        positive: Boolean,
+    ) {
+        view.text = text
+        view.setTextColor(if (positive) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT)
+        view.background = UiKit.roundedDrawable(
+            if (positive) UiKit.ACCENT_MUTED else UiKit.WARNING_BG,
+            999,
+            this,
+        )
+    }
 
     private fun runDryRunDialog() {
         screenScope.launch {
@@ -317,7 +1076,7 @@ class SetupActivity : Activity() {
                 append("Urutan state (${report.states.size}):\n")
                 append(report.states.joinToString(" → ") { it.name })
             }
-            AlertDialog.Builder(this@SetupActivity)
+            UiKit.dialogBuilder(this@SetupActivity)
                 .setTitle("Hasil uji aman (Dry-Run)")
                 .setMessage(summary)
                 .setPositiveButton("Tutup", null)
@@ -331,71 +1090,49 @@ class SetupActivity : Activity() {
         screenScope.launch {
             val discovered = viewModel.scanProfileTree(treeUri)
             if (discovered.isEmpty()) {
-                AlertDialog.Builder(this@SetupActivity)
+                UiKit.dialogBuilder(this@SetupActivity)
                     .setTitle("Profil tidak ditemukan")
-                    .setMessage("Tidak ditemukan berkas ${SetupViewModel.EXPECTED_PROFILE_FILENAME} di dalam folder tersebut atau subfolder langsungnya.")
+                    .setMessage("Tidak ditemukan berkas ${SetupViewModel.EXPECTED_PROFILE_FILENAME} di dalam folder tersebut atau subfoldernya.")
                     .setPositiveButton("Tutup", null)
                     .show()
                 return@launch
             }
+            val existingCount = viewModel.listImportedProfiles().size
             val previewNames = discovered.take(12).joinToString("\n") { "• ${it.displayName}" } +
                 if (discovered.size > 12) "\n…dan ${discovered.size - 12} folder lainnya" else ""
-            AlertDialog.Builder(this@SetupActivity)
-                .setTitle("Impor ${discovered.size} profil?")
-                .setMessage("Isi berkas rahasia tidak ditampilkan. Salinan terenkripsi akan disimpan ke brankas aplikasi:\n\n$previewNames")
-                .setNegativeButton("Batal", null)
-                .setPositiveButton("Impor semua") { _, _ ->
-                    screenScope.launch {
-                        val summary = viewModel.importProfileFolders(discovered)
-                        val msg = if (summary.failedFolders.isEmpty()) {
-                            "${summary.importedCount} profil berhasil diimpor terenkripsi."
-                        } else {
-                            "${summary.importedCount} berhasil, ${summary.failedFolders.size} gagal: ${summary.failedFolders.joinToString()}"
-                        }
-                        toast(msg)
-                        refreshStatus()
+            val runSync: (Boolean) -> Unit = { replaceExisting ->
+                screenScope.launch {
+                    val summary = viewModel.importProfileFolders(discovered, replaceExisting = replaceExisting)
+                    val baseMsg = if (summary.removedCount > 0) {
+                        "${summary.importedCount} profil disinkronkan (${summary.removedCount} profil lama dihapus)."
+                    } else {
+                        "${summary.importedCount} profil berhasil diimpor terenkripsi."
                     }
+                    val msg = if (summary.failedFolders.isEmpty()) {
+                        baseMsg
+                    } else {
+                        "$baseMsg ${summary.failedFolders.size} gagal: ${summary.failedFolders.joinToString()}"
+                    }
+                    toast(msg)
+                    refreshStatus()
                 }
-                .show()
-        }
-    }
-
-    private fun showProfilesDialog() {
-        screenScope.launch {
-            val profiles = viewModel.listImportedProfiles()
-            if (profiles.isEmpty()) {
-                toast("Belum ada profil tersimpan")
-                return@launch
             }
-            val items = profiles.map { p ->
-                val stateLabel = if (p.enabled) "AKTIF" else "NONAKTIF"
-                "${p.displayName} (${p.profileId}) · $stateLabel · ${p.fileHash.take(8)}…"
-            }.toTypedArray()
-            AlertDialog.Builder(this@SetupActivity)
-                .setTitle("Profil tersimpan (${profiles.size})")
-                .setItems(items) { _, index ->
-                    val selected = profiles[index]
-                    AlertDialog.Builder(this@SetupActivity)
-                        .setTitle(selected.displayName)
-                        .setMessage("ID: ${selected.profileId}\nSHA-256: ${selected.fileHash.take(16)}…\nStatus: ${if (selected.enabled) "AKTIF" else "NONAKTIF"}")
-                        .setPositiveButton(if (selected.enabled) "Nonaktifkan" else "Aktifkan") { _, _ ->
-                            screenScope.launch {
-                                viewModel.toggleProfileEnabled(selected.profileId)
-                                refreshStatus()
-                            }
-                        }
-                        .setNegativeButton("Hapus dari brankas") { _, _ ->
-                            screenScope.launch {
-                                viewModel.deleteImportedProfile(selected.profileId)
-                                toast("Profil ${selected.displayName} dihapus dari brankas aplikasi")
-                                refreshStatus()
-                            }
-                        }
-                        .setNeutralButton("Tutup", null)
-                        .show()
-                }
-                .setPositiveButton("Tutup", null)
-                .show()
+            val builder = UiKit.dialogBuilder(this@SetupActivity)
+                .setTitle("Impor ${discovered.size} profil?")
+                .setNegativeButton("Batal", null)
+            if (existingCount > 0) {
+                builder.setMessage(
+                    "Isi berkas rahasia tidak ditampilkan. Pilih 'Ganti & sinkronkan' agar isi brankas dan antrean persis mengikuti folder ini ($existingCount profil lama diganti):\n\n$previewNames",
+                )
+                    .setPositiveButton("Ganti & sinkronkan") { _, _ -> runSync(true) }
+                    .setNeutralButton("Tambahkan saja") { _, _ -> runSync(false) }
+            } else {
+                builder.setMessage(
+                    "Isi berkas rahasia tidak ditampilkan. Salinan terenkripsi akan disimpan ke brankas aplikasi:\n\n$previewNames",
+                )
+                    .setPositiveButton("Impor semua") { _, _ -> runSync(true) }
+            }
+            builder.show()
         }
     }
 
@@ -410,7 +1147,7 @@ class SetupActivity : Activity() {
                     "${run.localDate} · ${run.profileId} · ${run.taskType}\n$outcome"
                 }
             }
-            AlertDialog.Builder(this@SetupActivity)
+            UiKit.dialogBuilder(this@SetupActivity)
                 .setTitle("Riwayat eksekusi terbaru")
                 .setMessage(message)
                 .setPositiveButton("Tutup", null)
@@ -420,25 +1157,30 @@ class SetupActivity : Activity() {
 
     private fun showUpdateSettingsDialog() {
         val current = viewModel.updateSettings()
-        val pad = UiKit.dp(this, 16)
+        val padH = dp(20)
+        val padV = dp(12)
+        val (urlGroup, urlInput) = UiKit.labeledInput(
+            this,
+            label = "URL Server Update",
+            hint = "http://192.168.1.8:8787 atau https://…",
+            initialValue = current.serverUrl,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI,
+        )
+        val (tokenGroup, tokenInput) = UiKit.labeledInput(
+            this,
+            label = "Token Server (Opsional)",
+            hint = "Kosongkan untuk server LAN lokal",
+            initialValue = current.bearerToken,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+        )
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, 0)
+            setPadding(padH, padV, padH, 0)
+            addView(urlGroup)
+            addView(tokenGroup)
         }
-        val urlInput = EditText(this).apply {
-            hint = "http://192.168.1.4:8787 atau https://…"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setText(current.serverUrl)
-        }
-        val tokenInput = EditText(this).apply {
-            hint = "Token server (opsional untuk LAN)"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setText(current.bearerToken)
-        }
-        container.addView(urlInput)
-        container.addView(tokenInput)
 
-        AlertDialog.Builder(this)
+        UiKit.dialogBuilder(this)
             .setTitle("Pengaturan Server Update")
             .setView(container)
             .setNegativeButton("Batal", null)
@@ -487,7 +1229,7 @@ class SetupActivity : Activity() {
                         }
                     }
 
-                    val dialog = AlertDialog.Builder(this@SetupActivity)
+                    val dialog = UiKit.dialogBuilder(this@SetupActivity)
                         .setTitle(
                             when {
                                 check.apkUpdateAvailable || check.packUpdateAvailable -> "Update Tersedia dari Server"
@@ -533,7 +1275,7 @@ class SetupActivity : Activity() {
                     dialog.show()
                 }
                 .onFailure { err ->
-                    AlertDialog.Builder(this@SetupActivity)
+                    UiKit.dialogBuilder(this@SetupActivity)
                         .setTitle("Gagal cek update")
                         .setMessage(err.message ?: "Tidak dapat terhubung ke server update")
                         .setPositiveButton("Tutup", null)
@@ -541,6 +1283,8 @@ class SetupActivity : Activity() {
                 }
         }
     }
+
+    private fun dp(value: Int): Int = UiKit.dp(this, value)
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 

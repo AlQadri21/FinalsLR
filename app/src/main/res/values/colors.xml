@@ -18,36 +18,33 @@
     <color name="teal_400">#FF2BD9C2</color>
     <color name="lime_300">#FFA8F05A</color>
 
-    <color name="ink_900">#FF04100A</color>
-    <color name="ink_850">#FF06170F</color>
-    <color name="ink_800">#FF081D13</color>
-    <color name="ink_700">#FF0C271A</color>
-    <color name="ink_600">#FF113222</color>
-    <color name="ink_500">#FF17402C</color>
+    <color name="ink_900">#FF121417</color>
+    <color name="ink_850">#FF1B1F24</color>
+    <color name="ink_800">#FF181C21</color>
+    <color name="ink_700">#FF232830</color>
+    <color name="ink_600">#FF282E36</color>
+    <color name="ink_500">#FF313842</color>
 
     <color name="amber_400">#FFFFC24B</color>
     <color name="red_400">#FFFF5A5F</color>
     <color name="red_300">#FFFF9195</color>
     <color name="orange_400">#FFFF8A4B</color>
 
-    <!-- Tier 2 - semantic. Overlay cards sit on top of uncontrolled game art,
-         so card_bg keeps 92% opacity: the measured contrast ratios in
-         docs/design/02-design-tokens.md assume it. -->
+    <!-- Tier 2 - semantic. Dark-slate surfaces with crisp borders and high-contrast slate text. -->
     <color name="color_canvas">@color/ink_900</color>
-    <color name="card_bg">#EB06170F</color>
-    <color name="surface_1">#09FFFFFF</color>
-    <color name="surface_2">#0FFFFFFF</color>
-    <color name="surface_3">#1AFFFFFF</color>
-    <color name="border_subtle">#14FFFFFF</color>
+    <color name="card_bg">#F01B1F24</color>
+    <color name="surface_1">#0AFFFFFF</color>
+    <color name="surface_2">#12FFFFFF</color>
+    <color name="surface_3">#1CFFFFFF</color>
+    <color name="border_subtle">#FF282E36</color>
     <color name="border_strong">#5922D47F</color>
 
-    <color name="text_primary">#FFEAF6EF</color>
-    <!-- .70 alpha = 7.9:1, .54 alpha = 5.34:1. Do not lower: .40 measured 3.53:1. -->
-    <color name="text_secondary">#B3EAF6EF</color>
-    <color name="text_tertiary">#8AEAF6EF</color>
+    <color name="text_primary">#FFF1F5F9</color>
+    <color name="text_secondary">#FF94A3B8</color>
+    <color name="text_tertiary">#FF64748B</color>
     <color name="text_inverse">#FF04150C</color>
 
-    <color name="state_idle">#59EAF6EF</color>
+    <color name="state_idle">#8A94A3B8</color>
     <color name="state_running">@color/green_400</color>
     <color name="state_ok">@color/green_300</color>
     <color name="state_warn">@color/amber_400</color>

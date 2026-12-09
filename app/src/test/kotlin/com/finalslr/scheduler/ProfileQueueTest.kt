@@ -55,6 +55,27 @@ class ProfileQueueTest {
         assertEquals(ProfileId("p-a"), queue.previous())
     }
 
+    @Test
+    fun resetSelectionClearsStalePointerAndStartsFromUpdatedProfiles() = runBlocking {
+        val dao = FakeProfileDao(listOf(profile("old-1"), profile("old-2")))
+        val queue = ProfileQueue(dao, FakeLedger())
+
+        assertEquals(ProfileId("old-1"), queue.next())
+        assertEquals(1, queue.currentPosition)
+
+        dao.delete("old-1")
+        dao.delete("old-2")
+        dao.upsert(profile("new-a"))
+        dao.upsert(profile("new-b"))
+        queue.resetSelection()
+
+        assertNull(queue.currentProfileId)
+        assertEquals(0, queue.currentPosition)
+        assertEquals(ProfileId("new-a"), queue.next())
+        assertEquals(1, queue.currentPosition)
+        assertEquals(ProfileId("new-a"), queue.nextIncomplete(LocalDate.of(2026, 12, 8)))
+    }
+
     private fun profile(id: String, enabled: Boolean = true) = ProfileEntity(
         profileId = id,
         displayName = id,

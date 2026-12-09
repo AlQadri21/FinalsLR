@@ -6,16 +6,22 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ImageSpan
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
@@ -25,6 +31,7 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -50,31 +57,37 @@ class FloatingOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private lateinit var haptics: OverlayHaptics
 
-    private var rootPanel: FrameLayout? = null
+    private var rootContainer: FrameLayout? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
     private var miniPillView: LinearLayout? = null
-    private var hudView: LinearLayout? = null
-    private var expandedCardView: LinearLayout? = null
+    private var controlCardView: LinearLayout? = null
+
     private var pillDotView: TextView? = null
     private var pillLabelView: TextView? = null
-    private var profileView: TextView? = null
-    private var statusDetailView: TextView? = null
+    private var statusBadgeView: TextView? = null
+    private var profileTitleView: TextView? = null
+    private var statusLineView: TextView? = null
+    private var progressBar: ProgressBar? = null
+    private var botToggleBtn: Button? = null
 
-    // HUD and Panel each carry their own copy of these, so renders fan out to
-    // every level that is currently built rather than to one hard-coded card.
-    private val badgeViews = mutableListOf<TextView>()
-    private val titleViews = mutableListOf<TextView>()
-    private val progressBars = mutableListOf<ProgressBar>()
-    private val botToggles = mutableListOf<Button>()
-    private val gatedControls = mutableListOf<Pair<Button, String>>()
+    private val gatedControls = mutableListOf<Pair<View, String>>()
 
     private var stateJob: Job? = null
     private var termsWatcherJob: Job? = null
-    private var density = OverlayDensity.PANEL
-    private var mascotWindow: MascotWindow? = null
-    private var mascotEnabled = true
-    private var lastPhase: RunPhase? = null
+    private var isExpanded = true
+    private var gateBlackoutHidden = false
     private var wasBotActive = false
-    private var layoutParams: WindowManager.LayoutParams? = null
+    private var wasRunActive = false
+    private var runStartedAtMs = 0L
+
+    private val timerTick = object : Runnable {
+        override fun run() {
+            controller?.state?.value?.let(::renderTimingViews)
+            if (wasRunActive) {
+                mainHandler.postDelayed(this, TIMER_TICK_MS)
+            }
+        }
+    }
 
     inner class LocalBinder : android.os.Binder() {
         val service: FloatingOverlayService
@@ -86,8 +99,6 @@ class FloatingOverlayService : Service() {
         haptics = OverlayHaptics(this)
         createNotificationChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
-        mascotEnabled = getSharedPreferences(PREFS, MODE_PRIVATE)
-            .getBoolean(KEY_MASCOT_ENABLED, true)
         try {
             val deps = OverlayRuntime.create(serviceScope)
             overlayDependencies = deps
@@ -104,7 +115,7 @@ class FloatingOverlayService : Service() {
             return START_NOT_STICKY
         }
         startForeground(NOTIFICATION_ID, buildNotification())
-        if (Settings.canDrawOverlays(this)) attachPanel()
+        if (Settings.canDrawOverlays(this)) attachOverlay()
         observeState()
         startPassiveTermsWatcher()
         serviceScope.launch { controller?.initialize() }
@@ -113,12 +124,8 @@ class FloatingOverlayService : Service() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (controller?.state?.value?.isBotActive == true && isInTopLeftSafeZone()) {
-            val root = rootPanel ?: return
-            val params = layoutParams ?: return
-            params.x = dp(SAFE_PARK_MARGIN_DP)
-            params.y = dp(SAFE_PARK_MARGIN_DP)
-            runCatching { windowManager?.updateViewLayout(root, params) }
+        if (controller?.state?.value?.isBotActive == true && !isExpanded) {
+            parkMiniPillTopLeft()
         } else {
             clampPanelToScreen()
         }
@@ -129,8 +136,6 @@ class FloatingOverlayService : Service() {
     override fun onDestroy() {
         OverlayVisibilityGate.unregister()
         OverlayOcclusion.unregister()
-        mascotWindow?.detach()
-        mascotWindow = null
         mainHandler.removeCallbacksAndMessages(null)
         termsWatcherJob?.cancel()
         stateJob?.cancel()
@@ -150,24 +155,23 @@ class FloatingOverlayService : Service() {
     }
 
     private fun clearViewReferences() {
-        badgeViews.clear()
-        titleViews.clear()
-        progressBars.clear()
-        botToggles.clear()
         gatedControls.clear()
         pillDotView = null
         pillLabelView = null
-        profileView = null
-        statusDetailView = null
+        statusBadgeView = null
+        profileTitleView = null
+        statusLineView = null
+        progressBar = null
+        botToggleBtn = null
         miniPillView = null
-        hudView = null
-        expandedCardView = null
-        rootPanel?.let { root -> runCatching { windowManager?.removeView(root) } }
-        rootPanel = null
+        controlCardView = null
+        rootContainer?.let { root -> runCatching { windowManager?.removeView(root) } }
+        rootContainer = null
+        layoutParams = null
     }
 
-    private fun attachPanel() {
-        if (rootPanel != null) return
+    private fun attachOverlay() {
+        if (rootContainer != null) return
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -180,178 +184,42 @@ class FloatingOverlayService : Service() {
             x = dp(12)
             y = dp(96)
         }
-        val root = buildRootContainer()
-        layoutParams = params
-        runCatching { windowManager?.addView(root, params) }
-            .onSuccess {
-                rootPanel = root
-                if (mascotEnabled) attachMascot()
-                OverlayOcclusion.register(::occludedRegions)
-                OverlayVisibilityGate.register(isObstructing = ::obstructsCapture) { visible ->
-                    mainHandler.post {
-                        rootPanel?.visibility = if (visible) View.VISIBLE else View.INVISIBLE
-                        // R5: the mascot moves, so he cannot be left in a
-                        // capture as a masked static region.
-                        mascotWindow?.setVisible(visible)
-                    }
-                }
-                controller?.state?.value?.let(::renderOverlayState)
-            }
-            .onFailure { stopSelf() }
-    }
-
-    private fun buildRootContainer(): FrameLayout {
-        val wrapper = FrameLayout(this)
+        val root = FrameLayout(this)
         val pill = buildMiniPill()
-        val hud = buildHud()
-        val card = buildExpandedCard()
+        val card = buildControlCard()
         miniPillView = pill
-        hudView = hud
-        expandedCardView = card
-        wrapper.addView(
+        controlCardView = card
+        root.addView(
             pill,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
-        wrapper.addView(
-            hud,
-            FrameLayout.LayoutParams(dp(HUD_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT),
-        )
-        wrapper.addView(
+        root.addView(
             card,
-            FrameLayout.LayoutParams(dp(PANEL_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT),
+            FrameLayout.LayoutParams(
+                dp(CARD_WIDTH_DP),
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
         )
-        applyDensityVisibility()
-        return wrapper
-    }
 
-    /**
-     * The middle density: "how far along is it?" and nothing else. It carries a
-     * status line, the phase bar, and Stop, because Stop must stay reachable at
-     * every level (docs/design/05-maskot-brown.md rule R3).
-     */
-    private fun buildHud(): LinearLayout {
-        val hud = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(10))
-            background = UiKit.roundedDrawable(
-                fillColor = UiKit.OVERLAY_BG,
-                radiusDp = 14,
-                context = this@FloatingOverlayService,
-                strokeColor = UiKit.BORDER_SUBTLE,
-            )
-            elevation = dp(10).toFloat()
-        }
+        layoutParams = params
+        applyModeVisibility()
 
-        val statusRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(32)
-        }
-        val dragArea = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            setPadding(dp(2), dp(4), dp(4), dp(4))
-            contentDescription = "Seret untuk memindahkan, ketuk untuk panel lengkap"
-        }
-        val title = TextView(this).apply {
-            text = "Belum ada profil"
-            textSize = 12f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(UiKit.TEXT_PRIMARY)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.MIDDLE
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val badge = phaseBadge()
-        titleViews += title
-        dragArea.addView(title)
-        attachDragAndTap(dragArea) { setDensity(OverlayDensity.PANEL) }
-
-        val shrinkBtn = headerIconButton("—", "Perkecil ke kapsul mini") {
-            setDensity(OverlayDensity.BUBBLE)
-        }
-        statusRow.addView(dragArea)
-        statusRow.addView(badge)
-        statusRow.addView(shrinkBtn)
-        hud.addView(statusRow)
-        hud.addView(phaseProgressBar())
-
-        row(hud).apply {
-            addView(
-                gated(
-                    control(
-                        text = "‹",
-                        fillColor = UiKit.BG_SURFACE_ELEVATED,
-                        textColor = UiKit.TEXT_PRIMARY,
-                        hint = "Pilih profil sebelumnya",
-                    ) { dispatch(OverlayAction.Previous) },
-                    "Pilih profil sebelumnya",
-                ),
-                squareNavParams(),
-            )
-            val stop = control(
-                text = "▶  Bot: OFF",
-                fillColor = UiKit.ACCENT_MUTED,
-                textColor = UiKit.ACCENT_PRIMARY,
-                bold = true,
-                hint = "Nyalakan bot otomatis berurutan ke akun berikutnya",
-            ) { dispatch(OverlayAction.ToggleBot) }
-            botToggles += stop
-            addView(stop, weightedParams())
-            addView(
-                gated(
-                    control(
-                        text = "›",
-                        fillColor = UiKit.BG_SURFACE_ELEVATED,
-                        textColor = UiKit.TEXT_PRIMARY,
-                        hint = "Pilih profil berikutnya",
-                    ) { dispatch(OverlayAction.Next) },
-                    "Pilih profil berikutnya",
-                ),
-                squareNavParams(),
-            )
-        }
-        return hud
-    }
-
-    private fun phaseBadge(): TextView = TextView(this).apply {
-        text = getString(R.string.badge_idle)
-        textSize = 10f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        setTextColor(UiKit.TEXT_SECONDARY)
-        background = UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 999, this@FloatingOverlayService)
-        setPadding(dp(8), dp(2), dp(8), dp(2))
-        badgeViews += this
-    }
-
-    private fun phaseProgressBar(): ProgressBar = ProgressBar(
-        this,
-        null,
-        0,
-        android.R.style.Widget_Material_ProgressBar_Horizontal,
-    ).apply {
-        max = 100
-        progress = 0
-        progressDrawable = getDrawable(R.drawable.grad_progress)
-        isIndeterminate = false
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(3),
-        ).apply {
-            topMargin = dp(4)
-            bottomMargin = dp(2)
-        }
-        progressBars += this
-    }
-
-    /** Registers a control that a safety rule can lock. */
-    private fun gated(button: Button, hint: String): Button {
-        gatedControls += button to hint
-        return button
+        runCatching { windowManager?.addView(root, params) }
+            .onSuccess {
+                rootContainer = root
+                OverlayOcclusion.register(::occludedRegions)
+                OverlayVisibilityGate.register(isObstructing = ::obstructsCapture) { visible ->
+                    mainHandler.post {
+                        gateBlackoutHidden = !visible
+                        rootContainer?.visibility = if (gateBlackoutHidden) View.INVISIBLE else View.VISIBLE
+                    }
+                }
+                controller?.state?.value?.let(::renderOverlayState)
+            }
+            .onFailure { stopSelf() }
     }
 
     private fun buildMiniPill(): LinearLayout {
@@ -364,10 +232,10 @@ class FloatingOverlayService : Service() {
                 fillColor = UiKit.OVERLAY_BG,
                 radiusDp = 999,
                 context = this@FloatingOverlayService,
-                strokeColor = UiKit.ACCENT_PRIMARY,
+                strokeColor = UiKit.ACCENT_STROKE,
             )
             elevation = dp(8).toFloat()
-            contentDescription = "Buka panel kontrol FinalsLR"
+            contentDescription = "Ketuk untuk buka panel FinalsLR, seret untuk geser"
         }
         val dot = TextView(this).apply {
             text = "●"
@@ -379,10 +247,11 @@ class FloatingOverlayService : Service() {
             text = "#1 · Siap"
             textSize = 12.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            fontFeatureSettings = "tnum"
             setTextColor(UiKit.TEXT_PRIMARY)
             maxLines = 1
+            maxWidth = dp(172)
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = dp(136)
         }
         pillDotView = dot
         pillLabelView = label
@@ -390,179 +259,288 @@ class FloatingOverlayService : Service() {
         pill.addView(label)
 
         attachDragAndTap(pill) {
-            setDensity(OverlayDensity.HUD)
+            setExpanded(true)
         }
         return pill
     }
 
-    private fun buildExpandedCard(): LinearLayout {
+    private fun buildControlCard(): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(10))
+            setPadding(dp(12), dp(10), dp(12), dp(12))
             background = UiKit.roundedDrawable(
                 fillColor = UiKit.OVERLAY_BG,
-                radiusDp = 14,
+                radiusDp = 16,
                 context = this@FloatingOverlayService,
                 strokeColor = UiKit.BORDER_SUBTLE,
             )
             elevation = dp(10).toFloat()
         }
 
-        // Row 1: Compact draggable header + status pill + minimize (—) + close (✕)
+        // Row 1: Draggable Header (FinalsLR + status pill + minimize "—" + close "✕")
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(36)
-            setPadding(dp(2), 0, 0, dp(4))
         }
         val dragArea = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             setPadding(dp(2), dp(4), dp(4), dp(4))
+            contentDescription = "Seret bagian atas untuk memindahkan panel"
         }
         val brand = TextView(this).apply {
             text = "FinalsLR"
-            textSize = 12f
+            textSize = 12.5f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(UiKit.ACCENT_PRIMARY)
-            setPadding(0, 0, dp(6), 0)
+            setPadding(0, 0, dp(8), 0)
         }
-        val badge = phaseBadge()
+        val badge = TextView(this).apply {
+            text = getString(R.string.badge_idle)
+            textSize = 10f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(UiKit.TEXT_SECONDARY)
+            background = UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 999, this@FloatingOverlayService)
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+        }
+        statusBadgeView = badge
         dragArea.addView(brand)
         dragArea.addView(badge)
         attachDragAndTap(dragArea, onTap = null)
 
-        val restartBtn = headerIconButton("↻", "Restart LINE Rangers") {
-            dispatch(OverlayAction.Restart)
+        val minimizeBtn = headerActionButton("—", "Perkecil menjadi kapsul mini") {
+            setExpanded(false)
         }
-        val mascotBtn = headerIconButton("◉", "Tampilkan atau sembunyikan maskot Brown") {
-            setMascotEnabled(!mascotEnabled)
-        }
-        val minimizeBtn = headerIconButton("—", "Perkecil ke HUD ringkas") {
-            setDensity(OverlayDensity.HUD)
-        }
-        val closeBtn = headerIconButton("✕", "Matikan kontrol mengambang", textColor = UiKit.DANGER_TEXT) {
+        val closeBtn = headerActionButton("✕", getString(R.string.action_close_overlay), UiKit.DANGER_TEXT) {
             stopSelf()
         }
         headerRow.addView(dragArea)
-        headerRow.addView(restartBtn)
-        headerRow.addView(mascotBtn)
         headerRow.addView(minimizeBtn)
         headerRow.addView(closeBtn)
         card.addView(headerRow)
+        card.addView(UiKit.hairlineView(this, topMarginDp = 4, bottomMarginDp = 8))
 
-        // Row 2: Active account single-line + readable status line
+        // Row 2: Profile Switcher Box ([ ‹ ]  |  #1 · profile  /  status  |  [ › ])
         val profileBox = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             background = UiKit.roundedDrawable(
                 fillColor = UiKit.SURFACE_2,
-                radiusDp = 10,
+                radiusDp = 12,
                 context = this@FloatingOverlayService,
+                strokeColor = UiKit.BORDER_SUBTLE,
             )
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(6) }
+            setPadding(dp(6), dp(8), dp(6), dp(8))
+        }
+        val prevBtn = gated(
+            navIconButton(R.drawable.ic_prev, getString(R.string.action_prev)) {
+                dispatch(OverlayAction.Previous)
+            },
+            getString(R.string.action_prev),
+        )
+        val profileCenter = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(dp(8), 0, dp(8), 0)
         }
         val profileTitle = TextView(this).apply {
-            text = "Belum ada profil"
-            textSize = 12.5f
+            text = getString(R.string.profile_none)
+            textSize = 13f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(UiKit.TEXT_PRIMARY)
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            ellipsize = TextUtils.TruncateAt.MIDDLE
         }
-        val detail = TextView(this).apply {
-            text = "Siap dipilih"
+        val statusLine = TextView(this).apply {
+            text = "Siap · pilih Pakai atau Bot"
             textSize = 11f
+            fontFeatureSettings = "tnum"
             setTextColor(UiKit.TEXT_SECONDARY)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(1), 0, 0)
+            setPadding(0, dp(2), 0, 0)
         }
-        profileView = profileTitle
-        statusDetailView = detail
-        profileBox.addView(profileTitle)
-        profileBox.addView(detail)
+        profileTitleView = profileTitle
+        statusLineView = statusLine
+        profileCenter.addView(profileTitle)
+        profileCenter.addView(statusLine)
+
+        val nextBtn = gated(
+            navIconButton(R.drawable.ic_next, getString(R.string.action_next)) {
+                dispatch(OverlayAction.Next)
+            },
+            getString(R.string.action_next),
+        )
+        profileBox.addView(prevBtn)
+        profileBox.addView(profileCenter)
+        profileBox.addView(nextBtn)
         card.addView(profileBox)
 
-        // One bar per card, driven by the phase index (docs/design/04 section 3).
-        card.addView(phaseProgressBar())
-
-        // Row 3: Profile selector & instant account switch (‹ | Pakai | ›)
-        row(card).apply {
-            addView(
-                gated(
-                    control(
-                        text = "‹",
-                        fillColor = UiKit.BG_SURFACE_ELEVATED,
-                        textColor = UiKit.TEXT_PRIMARY,
-                        hint = "Pilih profil sebelumnya",
-                    ) { dispatch(OverlayAction.Previous) },
-                    "Pilih profil sebelumnya",
-                ),
-                squareNavParams(),
-            )
-            addView(
-                gated(
-                    control(
-                        text = "Pakai",
-                        fillColor = UiKit.ACCENT_PRIMARY,
-                        textColor = UiKit.ACCENT_ON_PRIMARY,
-                        bold = true,
-                        hint = "Tukar ke akun ini & buka LINE Rangers",
-                    ) { dispatch(OverlayAction.SwitchProfile) },
-                    "Tukar ke akun ini & buka LINE Rangers",
-                ),
-                weightedParams(),
-            )
-            addView(
-                gated(
-                    control(
-                        text = "›",
-                        fillColor = UiKit.BG_SURFACE_ELEVATED,
-                        textColor = UiKit.TEXT_PRIMARY,
-                        hint = "Pilih profil berikutnya",
-                    ) { dispatch(OverlayAction.Next) },
-                    "Pilih profil berikutnya",
-                ),
-                squareNavParams(),
-            )
+        // Thin 3dp progress bar (only visible while running / active)
+        val bar = ProgressBar(
+            this,
+            null,
+            0,
+            android.R.style.Widget_Material_ProgressBar_Horizontal,
+        ).apply {
+            max = 100
+            progress = 0
+            progressDrawable = getDrawable(R.drawable.grad_progress)
+            isIndeterminate = false
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(3),
+            ).apply {
+                topMargin = dp(8)
+            }
         }
+        progressBar = bar
+        card.addView(bar)
 
-        // Row 4: Single wide Bot ON/OFF toggle switch
-        row(card).apply {
-            val botToggleBtn = control(
-                text = "▶  Bot: OFF",
-                fillColor = UiKit.ACCENT_MUTED,
-                textColor = UiKit.ACCENT_PRIMARY,
-                bold = true,
-                hint = "Nyalakan bot otomatis berurutan ke akun berikutnya",
-            ) { dispatch(OverlayAction.ToggleBot) }
-            botToggles += botToggleBtn
-            addView(botToggleBtn, weightedParams())
+        // Row 3: Primary Action Row (Pakai | Bot: OFF / Stop Bot)
+        val primaryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) }
         }
+        val switchBtn = gated(
+            Button(this).apply {
+                text = "Pakai"
+                contentDescription = "Tukar ke akun ini & buka LINE Rangers"
+                isAllCaps = false
+                textSize = 13f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(UiKit.ACCENT_ON_PRIMARY)
+                val grad = UiKit.gradientAccent(this@FloatingOverlayService, 10)
+                background = RippleDrawable(
+                    ColorStateList.valueOf(Color.argb(56, 4, 21, 12)),
+                    grad,
+                    grad,
+                )
+                stateListAnimator = null
+                setPadding(dp(8), 0, dp(8), 0)
+                attachGatedClick(this, "Tukar ke akun ini & buka LINE Rangers") {
+                    dispatch(OverlayAction.SwitchProfile)
+                }
+            },
+            "Tukar ke akun ini & buka LINE Rangers",
+        )
+        val botBtn = Button(this).apply {
+            isAllCaps = false
+            textSize = 13f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            stateListAnimator = null
+            setPadding(dp(8), 0, dp(8), 0)
+            attachGatedClick(this, "Nyalakan bot otomatis berurutan ke akun berikutnya", checkGate = false) {
+                dispatch(OverlayAction.ToggleBot)
+            }
+        }
+        applyInlineIconButtonVisual(
+            button = botBtn,
+            iconResId = R.drawable.ic_play,
+            iconSizeDp = 13,
+            tintColor = UiKit.ACCENT_PRIMARY,
+            fillColor = UiKit.ACCENT_MUTED,
+            strokeColor = UiKit.ACCENT_STROKE,
+            radiusDp = 10,
+            label = "Bot: OFF",
+            description = "Nyalakan bot otomatis berurutan ke akun berikutnya",
+        )
+        botToggleBtn = botBtn
+        primaryRow.addView(
+            switchBtn,
+            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) },
+        )
+        primaryRow.addView(
+            botBtn,
+            LinearLayout.LayoutParams(0, dp(44), 1.15f),
+        )
+        card.addView(primaryRow)
+
+        // Row 4: Compact Utility Row (Restart | Setup)
+        val utilityRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(6) }
+        }
+        val restartBtn = Button(this).apply {
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(UiKit.TEXT_SECONDARY)
+            stateListAnimator = null
+            setPadding(dp(8), 0, dp(8), 0)
+            attachGatedClick(this, "Restart LINE Rangers", checkGate = false) {
+                dispatch(OverlayAction.Restart)
+            }
+        }
+        applyInlineIconButtonVisual(
+            button = restartBtn,
+            iconResId = R.drawable.ic_restart,
+            iconSizeDp = 13,
+            tintColor = UiKit.TEXT_SECONDARY,
+            fillColor = UiKit.SURFACE_2,
+            strokeColor = UiKit.BORDER_SUBTLE,
+            radiusDp = 10,
+            label = "Restart",
+            description = "Restart LINE Rangers",
+        )
+        val setupBtn = Button(this).apply {
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(UiKit.TEXT_SECONDARY)
+            stateListAnimator = null
+            setPadding(dp(8), 0, dp(8), 0)
+            attachGatedClick(this, "Buka layar Setup FinalsLR", checkGate = false) {
+                startActivity(
+                    Intent(this@FloatingOverlayService, SetupActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+        applyInlineIconButtonVisual(
+            button = setupBtn,
+            iconResId = R.drawable.ic_settings,
+            iconSizeDp = 13,
+            tintColor = UiKit.TEXT_SECONDARY,
+            fillColor = UiKit.SURFACE_2,
+            strokeColor = UiKit.BORDER_SUBTLE,
+            radiusDp = 10,
+            label = "Setup",
+            description = "Buka layar Setup FinalsLR",
+        )
+        utilityRow.addView(
+            restartBtn,
+            LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(8) },
+        )
+        utilityRow.addView(
+            setupBtn,
+            LinearLayout.LayoutParams(0, dp(36), 1f),
+        )
+        card.addView(utilityRow)
 
         return card
     }
 
-    private fun setDensity(target: OverlayDensity) {
-        density = target
-        applyDensityVisibility()
-        mainHandler.post(::clampPanelToScreen)
-        keepMascotClearOfControls()
+    private fun setExpanded(expanded: Boolean) {
+        isExpanded = expanded
+        applyModeVisibility()
+        rootContainer?.post(::clampPanelToScreen)
     }
 
-    private fun applyDensityVisibility() {
-        miniPillView?.visibility = visibilityFor(OverlayDensity.BUBBLE)
-        hudView?.visibility = visibilityFor(OverlayDensity.HUD)
-        expandedCardView?.visibility = visibilityFor(OverlayDensity.PANEL)
+    private fun applyModeVisibility() {
+        miniPillView?.visibility = if (isExpanded) View.GONE else View.VISIBLE
+        controlCardView?.visibility = if (isExpanded) View.VISIBLE else View.GONE
+        if (rootContainer != null) {
+            rootContainer?.visibility = if (gateBlackoutHidden) View.INVISIBLE else View.VISIBLE
+        }
     }
-
-    private fun visibilityFor(level: OverlayDensity): Int =
-        if (density == level) View.VISIBLE else View.GONE
 
     private fun dispatch(action: OverlayAction) {
         serviceScope.launch {
@@ -600,14 +578,13 @@ class FloatingOverlayService : Service() {
     }
 
     private fun renderOverlayState(state: OverlayState) {
-        val rawName = state.profileId?.value ?: "Belum ada profil"
+        val rawName = state.profileId?.value ?: getString(R.string.profile_none)
         val numberedTitle = if (state.queuePosition > 0) {
             "#${state.queuePosition} · $rawName"
         } else {
             rawName
         }
-        profileView?.text = numberedTitle
-        titleViews.forEach { it.text = numberedTitle }
+        profileTitleView?.text = numberedTitle
 
         val phase = state.phase
         val badgeLabel = if (state.isBotActive && !state.isRunning) {
@@ -627,59 +604,79 @@ class FloatingOverlayService : Service() {
             RunPhase.IDLE -> UiKit.BG_SURFACE_ELEVATED
             else -> UiKit.ACCENT_MUTED
         }
-        badgeViews.forEach { view ->
-            view.text = badgeText
-            view.setTextColor(fgColor)
-            view.background = UiKit.roundedDrawable(bgColor, 999, this)
+        statusBadgeView?.apply {
+            text = badgeText
+            setTextColor(fgColor)
+            background = UiKit.roundedDrawable(bgColor, 999, this@FloatingOverlayService)
         }
-        // The capsule is the only thing on screen during a run, so it carries
-        // the phase as well as the profile.
-        pillLabelView?.text = if (phase == RunPhase.IDLE) numberedTitle else "$badgeText · $numberedTitle"
         pillDotView?.setTextColor(fgColor)
-        botToggles.forEach { button -> button.apply {
+        miniPillView?.background = UiKit.roundedDrawable(
+            fillColor = UiKit.OVERLAY_BG,
+            radiusDp = 999,
+            context = this,
+            strokeColor = if (phase == RunPhase.IDLE && !state.isBotActive) UiKit.ACCENT_STROKE else fgColor,
+        )
+
+        val activeNow = state.isRunning || state.isBotActive
+        if (activeNow && !wasRunActive) {
+            runStartedAtMs = SystemClock.elapsedRealtime()
+            mainHandler.removeCallbacks(timerTick)
+            mainHandler.post(timerTick)
+        } else if (!activeNow && wasRunActive) {
+            mainHandler.removeCallbacks(timerTick)
+        }
+        wasRunActive = activeNow
+        if (!activeNow && state.state == AutomationState.CHECK_ROOT && state.lastError == null) {
+            runStartedAtMs = 0L
+        }
+
+        renderTimingViews(state)
+
+        botToggleBtn?.let { button ->
             when {
-                state.isBotActive -> {
-                    text = "■  Bot: ON · Stop"
-                    contentDescription = "Matikan bot otomatis"
-                    setTextColor(UiKit.DANGER_TEXT)
-                    background = UiKit.rippleDrawable(this@FloatingOverlayService, UiKit.DANGER_BG, 10)
-                }
-                state.isRunning -> {
-                    text = "■  Batalkan Proses"
-                    contentDescription = "Batalkan proses aktif"
-                    setTextColor(UiKit.DANGER_TEXT)
-                    background = UiKit.rippleDrawable(this@FloatingOverlayService, UiKit.DANGER_BG, 10)
-                }
-                else -> {
-                    text = "▶  Bot: OFF"
-                    contentDescription = "Nyalakan bot otomatis berurutan ke akun berikutnya"
-                    setTextColor(UiKit.ACCENT_PRIMARY)
-                    background = UiKit.rippleDrawable(this@FloatingOverlayService, UiKit.ACCENT_MUTED, 10)
-                }
+                state.isBotActive -> applyInlineIconButtonVisual(
+                    button = button,
+                    iconResId = R.drawable.ic_stop,
+                    iconSizeDp = 13,
+                    tintColor = UiKit.DANGER_TEXT,
+                    fillColor = UiKit.DANGER_BG,
+                    strokeColor = UiKit.DANGER_STROKE,
+                    radiusDp = 10,
+                    label = "Stop Bot",
+                    description = "Matikan bot otomatis",
+                )
+                state.isRunning -> applyInlineIconButtonVisual(
+                    button = button,
+                    iconResId = R.drawable.ic_stop,
+                    iconSizeDp = 13,
+                    tintColor = UiKit.DANGER_TEXT,
+                    fillColor = UiKit.DANGER_BG,
+                    strokeColor = UiKit.DANGER_STROKE,
+                    radiusDp = 10,
+                    label = "Batalkan",
+                    description = if (state.stopIsDeferred) getString(R.string.gate_stop_deferred) else "Batalkan proses aktif",
+                )
+                else -> applyInlineIconButtonVisual(
+                    button = button,
+                    iconResId = R.drawable.ic_play,
+                    iconSizeDp = 13,
+                    tintColor = UiKit.ACCENT_PRIMARY,
+                    fillColor = UiKit.ACCENT_MUTED,
+                    strokeColor = UiKit.ACCENT_STROKE,
+                    radiusDp = 10,
+                    label = "Bot: OFF",
+                    description = "Nyalakan bot otomatis berurutan ke akun berikutnya",
+                )
             }
-        } }
-        statusDetailView?.apply {
-            text = readableState(state)
-            setTextColor(if (state.lastError != null) UiKit.DANGER_TEXT else UiKit.TEXT_SECONDARY)
-        }
-        progressBars.forEach { bar ->
-            bar.progress = state.progressPercent
-            bar.visibility = if (phase == RunPhase.IDLE) View.INVISIBLE else View.VISIBLE
         }
 
-        // AGENTS.md: no profile switching mid-run. The rule gets a visible form
-        // here instead of only refusing after the button is pressed.
+        progressBar?.apply {
+            progress = state.progressPercent
+            visibility = if (activeNow) View.VISIBLE else View.GONE
+        }
+
         val switchAllowed = state.canSwitchProfile
-        gatedControls.forEach { (button, hint) -> setGated(button, switchAllowed, hint) }
-
-        // AGENTS.md: a swap must not be cut in half. Say so on the Stop control
-        // rather than letting the press look ignored while the step finishes.
-        if (state.isRunning && state.stopIsDeferred) {
-            val reason = getString(R.string.gate_stop_deferred)
-            botToggles.forEach { it.contentDescription = reason }
-        }
-
-        reactMascotTo(phase)
+        gatedControls.forEach { (view, hint) -> setGated(view, switchAllowed, hint) }
 
         if (state.isBotActive && !wasBotActive) {
             parkMiniPillTopLeft()
@@ -687,92 +684,71 @@ class FloatingOverlayService : Service() {
         wasBotActive = state.isBotActive
     }
 
+    private fun renderTimingViews(state: OverlayState) {
+        val rawName = state.profileId?.value ?: getString(R.string.profile_none)
+        val numberedTitle = if (state.queuePosition > 0) {
+            "#${state.queuePosition} · $rawName"
+        } else {
+            rawName
+        }
+        val activeNow = state.isRunning || state.isBotActive
+        val elapsedSec = if (runStartedAtMs > 0L && activeNow) {
+            (SystemClock.elapsedRealtime() - runStartedAtMs) / 1000L
+        } else {
+            0L
+        }
+        val elapsedText = OverlayTaskProgress.formatElapsed(elapsedSec)
+        val phase = state.phase
+
+        statusLineView?.apply {
+            text = when {
+                state.lastError != null -> readableError(state.lastError)
+                activeNow -> "${readableState(state)} · $elapsedText"
+                else -> readableState(state)
+            }
+            setTextColor(if (state.lastError != null) UiKit.DANGER_TEXT else UiKit.TEXT_SECONDARY)
+        }
+
+        val phaseWord = when {
+            state.lastError != null -> "Gagal"
+            phase == RunPhase.IDLE && state.isBotActive -> "Bot ON"
+            else -> phaseShortLabelFor(phase)
+        }
+        pillLabelView?.text = when {
+            state.lastError != null -> "Gagal · $numberedTitle"
+            activeNow -> "$phaseWord · $elapsedText · $numberedTitle"
+            else -> numberedTitle
+        }
+    }
+
     private fun parkMiniPillTopLeft() {
-        setDensity(OverlayDensity.RUN_DEFAULT)
-        val root = rootPanel ?: return
+        isExpanded = false
+        applyModeVisibility()
+        val root = rootContainer ?: return
         val params = layoutParams ?: return
         params.x = dp(SAFE_PARK_MARGIN_DP)
         params.y = dp(SAFE_PARK_MARGIN_DP)
         runCatching { windowManager?.updateViewLayout(root, params) }
     }
 
-    /**
-     * Our own windows in screen pixels, for the capture consumers.
-     *
-     * An INVISIBLE window occupies no pixels in the framebuffer, so it is not
-     * reported: otherwise every masked match would be rejected for a card that
-     * is not actually on screen.
-     */
     private fun occludedRegions(): List<ScreenRegion> {
-        val root = rootPanel ?: return emptyList()
+        val root = rootContainer ?: return emptyList()
         if (root.visibility != View.VISIBLE) return emptyList()
         val location = IntArray(2)
         root.getLocationOnScreen(location)
         val width = root.width
         val height = root.height
-        if (width <= 0 || height <= 0) return mascotRegions()
-        return mascotRegions() + ScreenRegion(
-            left = location[0],
-            top = location[1],
-            right = location[0] + width,
-            bottom = location[1] + height,
+        if (width <= 0 || height <= 0) return emptyList()
+        return listOf(
+            ScreenRegion(
+                left = location[0],
+                top = location[1],
+                right = location[0] + width,
+                bottom = location[1] + height,
+            ),
         )
     }
 
-    private fun mascotRegions(): List<ScreenRegion> =
-        mascotWindow?.occupiedRegion()?.let(::listOf) ?: emptyList()
-
-    private fun attachMascot() {
-        if (mascotWindow?.isAttached == true) return
-        val wm = windowManager ?: return
-        val window = MascotWindow(this, wm)
-        if (window.attach()) mascotWindow = window
-    }
-
-    private fun setMascotEnabled(enabled: Boolean) {
-        mascotEnabled = enabled
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-            .putBoolean(KEY_MASCOT_ENABLED, enabled)
-            .apply()
-        if (enabled) {
-            attachMascot()
-        } else {
-            mascotWindow?.detach()
-            mascotWindow = null
-        }
-    }
-
-    /**
-     * R1: Brown never sits on a control. Checked after the layout settles,
-     * because the card's height is only known once it has been measured.
-     */
-    private fun keepMascotClearOfControls() {
-        val root = rootPanel ?: return
-        root.post {
-            val location = IntArray(2)
-            root.getLocationOnScreen(location)
-            if (root.width <= 0 || root.height <= 0) return@post
-            mascotWindow?.keepClearOf(
-                ScreenRegion(
-                    left = location[0],
-                    top = location[1],
-                    right = location[0] + root.width,
-                    bottom = location[1] + root.height,
-                ),
-            )
-        }
-    }
-
-    /**
-     * Whether the overlay has to be hidden for a capture, rather than masked.
-     *
-     * Both conditions matter and neither replaces the other. The safe zone is
-     * about *where* we sit: the top-left corner is the one area the game's own
-     * landscape UI leaves alone, so a window parked there hides nothing the
-     * matcher looks for. Coverage is about *how much* we sit on: past
-     * OcclusionPolicy.COLLAPSE_THRESHOLD there is too much of the frame missing
-     * for masking to be honest, wherever it is.
-     */
     private fun obstructsCapture(): Boolean {
         if (!isInTopLeftSafeZone()) return true
         val (screenW, screenH) = currentScreenSize()
@@ -780,50 +756,39 @@ class FloatingOverlayService : Service() {
     }
 
     private fun isInTopLeftSafeZone(): Boolean {
-        val root = rootPanel ?: return true
+        if (isExpanded) return false
+        val root = rootContainer ?: return true
         val params = layoutParams ?: return true
         val (screenW, screenH) = currentScreenSize()
         if (screenH > screenW) return false
-        val panelW = root.width.takeIf { it > 0 } ?: dp(
-            when (density) {
-                OverlayDensity.BUBBLE -> 140
-                OverlayDensity.HUD -> HUD_WIDTH_DP
-                OverlayDensity.PANEL -> PANEL_WIDTH_DP
-            },
-        )
-        val panelH = root.height.takeIf { it > 0 } ?: dp(
-            when (density) {
-                OverlayDensity.BUBBLE -> 42
-                OverlayDensity.HUD -> 104
-                OverlayDensity.PANEL -> 175
-            },
-        )
-        val right = params.x + panelW
-        val bottom = params.y + panelH
+        val pillW = root.width.takeIf { it > 0 } ?: dp(164)
+        val pillH = root.height.takeIf { it > 0 } ?: dp(42)
+        val right = params.x + pillW
+        val bottom = params.y + pillH
         return right <= (screenW * 0.46f) && bottom <= (screenH * 0.48f)
     }
 
+    private fun readableError(code: String): String = when (code) {
+        "TASKS_NOT_CONFIGURED" -> "Belum ada template (coba klik Pakai)"
+        "TASK_RUNNING" -> "Tunggu proses selesai dulu"
+        "NO_PROFILE_SELECTED" -> "Belum ada profil di brankas"
+        "ROOT_DENIED" -> "Izin root Magisk ditolak"
+        "PERMISSION_DENIED" -> "Izin overlay belum aktif"
+        "RUN_CANCELLED" -> "Proses dihentikan manual"
+        "PROFILE_SWAP_FAILED" -> "Tukar gagal (akun lama dipulihkan)"
+        "PROFILE_ROLLBACK_REQUIRED" -> "Tukar gagal — perlu cek pemulihan"
+        "NETWORK_ERROR" -> "Error jaringan — skip akun"
+        "NETWORK_RATE_LIMITED" -> "Limit server (3× error) — ganti IP/tunggu"
+        "GAME_BOOT_TIMEOUT" -> "Game terlalu lama terbuka"
+        "POPUP_STUCK_TIMEOUT" -> "Popup tidak dikenal — dilewati"
+        "GIFTBOX_OPEN_TIMEOUT" -> "Gift Box gagal terbuka"
+        else -> "Gagal: $code"
+    }
+
     private fun readableState(state: OverlayState): String {
-        state.lastError?.let { code ->
-            return when (code) {
-                "TASKS_NOT_CONFIGURED" -> "Belum ada template (pakai tombol 'Pakai')"
-                "TASK_RUNNING" -> "Tunggu proses selesai dulu"
-                "NO_PROFILE_SELECTED" -> "Belum ada profil di brankas"
-                "ROOT_DENIED" -> "Izin root Magisk ditolak"
-                "PERMISSION_DENIED" -> "Izin overlay belum aktif"
-                "RUN_CANCELLED" -> "Proses dihentikan manual"
-                "PROFILE_SWAP_FAILED" -> "Tukar gagal (akun lama dipulihkan)"
-                "PROFILE_ROLLBACK_REQUIRED" -> "Tukar gagal — perlu cek pemulihan"
-                "NETWORK_ERROR" -> "Error jaringan — skip akun"
-                "NETWORK_RATE_LIMITED" -> "Limit server (3× error) — ganti IP/tunggu"
-                "GAME_BOOT_TIMEOUT" -> "Game terlalu lama terbuka"
-                "POPUP_STUCK_TIMEOUT" -> "Popup tidak dikenal — dilewati"
-                "GIFTBOX_OPEN_TIMEOUT" -> "Gift Box gagal terbuka"
-                else -> "Gagal: $code"
-            }
-        }
+        state.lastError?.let { return readableError(it) }
         if (!state.isRunning && state.state == AutomationState.CHECK_ROOT) {
-            return "Siap — Pakai akun atau nyalakan Bot"
+            return "Siap · pilih Pakai atau Bot"
         }
         return when (state.state) {
             AutomationState.CHECK_ROOT -> "Memeriksa akses root…"
@@ -835,31 +800,15 @@ class FloatingOverlayService : Service() {
             AutomationState.VERIFY_PROFILE -> "Verifikasi hash SHA-256…"
             AutomationState.LAUNCH_GAME -> "Membuka LINE Rangers…"
             AutomationState.WAIT_FOR_HOME -> "Menunggu layar game…"
-            AutomationState.LOGIN_DAILY -> "Menjalankan login harian…"
+            AutomationState.LOGIN_DAILY -> "Login harian…"
             AutomationState.OPEN_EVENT -> "Membuka event…"
             AutomationState.CLAIM_TASKS -> "Mengklaim hadiah/misi…"
-            AutomationState.VERIFY_RESULTS -> "Memverifikasi hasil OCR…"
+            AutomationState.VERIFY_RESULTS -> "Verifikasi hasil OCR…"
             AutomationState.SAVE_RUN -> "Menyimpan catatan…"
             AutomationState.MARK_PROFILE_COMPLETE -> "Menandai akun selesai…"
-            AutomationState.NEXT_PROFILE -> "Jeda aman → lanjut akun berikutnya…"
+            AutomationState.NEXT_PROFILE -> "Jeda → akun berikutnya…"
             AutomationState.FINISHED -> "Selesai — akun siap dimainkan"
             AutomationState.FAILED -> "Berhenti dengan aman"
-        }
-    }
-
-    /**
-     * R6: every reaction has a counterpart in the badge and the notification,
-     * so Brown is never the only thing that reports a result.
-     */
-    private fun reactMascotTo(phase: RunPhase) {
-        if (phase == lastPhase) return
-        lastPhase = phase
-        val window = mascotWindow ?: return
-        when (phase) {
-            RunPhase.FINISHING -> window.playCheer()
-            RunPhase.FAILED -> window.playSad()
-            RunPhase.LAUNCHING -> window.sayLaunching()
-            else -> Unit
         }
     }
 
@@ -877,6 +826,18 @@ class FloatingOverlayService : Service() {
         },
     )
 
+    private fun phaseShortLabelFor(phase: RunPhase): String = when (phase) {
+        RunPhase.IDLE -> "Siap"
+        RunPhase.PREFLIGHT -> "Cek"
+        RunPhase.SWITCHING -> "Tukar"
+        RunPhase.LAUNCHING -> "Buka"
+        RunPhase.WORKING -> "Kerja"
+        RunPhase.SAVING -> "Simpan"
+        RunPhase.FINISHING -> "Selesai"
+        RunPhase.FAILED -> "Gagal"
+        RunPhase.SKIPPED -> "Lewat"
+    }
+
     private fun phaseColor(phase: RunPhase): Int = when (phase) {
         RunPhase.IDLE -> UiKit.STATE_IDLE
         RunPhase.FINISHING -> UiKit.STATE_OK
@@ -885,16 +846,15 @@ class FloatingOverlayService : Service() {
         else -> UiKit.STATE_RUNNING
     }
 
-    /**
-     * A control locked by a safety rule stays in place at 30% opacity and says
-     * why when pressed. It is never hidden and never moves: the thumb already
-     * knows where it is. See docs/design/03-komponen.md, ControlButton.
-     */
-    private fun setGated(button: Button, allowed: Boolean, hint: String) {
-        val target = button
-        target.alpha = if (allowed) 1f else GATED_ALPHA
-        target.contentDescription = if (allowed) hint else getString(R.string.gate_task_running)
-        target.tag = if (allowed) null else GATED_TAG
+    private fun <T : View> gated(view: T, hint: String): T {
+        gatedControls += view to hint
+        return view
+    }
+
+    private fun setGated(view: View, allowed: Boolean, hint: String) {
+        view.alpha = if (allowed) 1f else GATED_ALPHA
+        view.contentDescription = if (allowed) hint else getString(R.string.gate_task_running)
+        view.tag = if (allowed) null else GATED_TAG
     }
 
     private fun attachDragAndTap(target: View, onTap: (() -> Unit)?) {
@@ -915,7 +875,7 @@ class FloatingOverlayService : Service() {
 
         target.setOnTouchListener { v, event ->
             val params = layoutParams ?: return@setOnTouchListener false
-            val root = rootPanel ?: return@setOnTouchListener false
+            val root = rootContainer ?: return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
@@ -941,8 +901,8 @@ class FloatingOverlayService : Service() {
                     }
                     if (dragging) {
                         val (screenW, screenH) = currentScreenSize()
-                        val panelW = root.width.takeIf { it > 0 } ?: dp(224)
-                        val panelH = root.height.takeIf { it > 0 } ?: dp(60)
+                        val panelW = root.width.takeIf { it > 0 } ?: dp(CARD_WIDTH_DP)
+                        val panelH = root.height.takeIf { it > 0 } ?: dp(48)
                         val maxX = (screenW - panelW).coerceAtLeast(0)
                         val maxY = (screenH - panelH).coerceAtLeast(0)
                         params.x = (startParamX + dx.toInt()).coerceIn(0, maxX)
@@ -970,10 +930,10 @@ class FloatingOverlayService : Service() {
     }
 
     private fun clampPanelToScreen() {
-        val root = rootPanel ?: return
+        val root = rootContainer ?: return
         val params = layoutParams ?: return
         val (screenW, screenH) = currentScreenSize()
-        val panelW = root.width.takeIf { it > 0 } ?: dp(160)
+        val panelW = root.width.takeIf { it > 0 } ?: dp(if (isExpanded) CARD_WIDTH_DP else 164)
         val panelH = root.height.takeIf { it > 0 } ?: dp(48)
         params.x = params.x.coerceIn(0, (screenW - panelW).coerceAtLeast(0))
         params.y = params.y.coerceIn(0, (screenH - panelH).coerceAtLeast(0))
@@ -992,7 +952,7 @@ class FloatingOverlayService : Service() {
         return dm.widthPixels to dm.heightPixels
     }
 
-    private fun headerIconButton(
+    private fun headerActionButton(
         symbol: String,
         description: String,
         textColor: Int = UiKit.TEXT_SECONDARY,
@@ -1001,81 +961,89 @@ class FloatingOverlayService : Service() {
         text = symbol
         contentDescription = description
         isAllCaps = false
-        textSize = 12f
+        textSize = 13.5f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         setTextColor(textColor)
         background = UiKit.rippleDrawable(this@FloatingOverlayService, Color.TRANSPARENT, 8)
         stateListAnimator = null
         setPadding(0, 0, 0, 0)
-        layoutParams = LinearLayout.LayoutParams(dp(28), dp(32)).apply {
-            marginStart = dp(1)
+        layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+            marginStart = dp(2)
         }
-        setOnClickListener { view ->
-            haptics.click(view)
-            onClick()
-        }
-        setOnLongClickListener { view ->
-            haptics.hold(view)
-            Toast.makeText(this@FloatingOverlayService, description, Toast.LENGTH_SHORT).show()
-            true
-        }
+        attachGatedClick(this, description, checkGate = false, click = onClick)
     }
 
-    private fun row(parent: LinearLayout) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(4) }
-    }.also { parent.addView(it) }
-
-    private fun control(
-        text: String,
-        fillColor: Int,
-        textColor: Int,
-        bold: Boolean = false,
+    private fun navIconButton(
+        iconResId: Int,
         hint: String,
         click: () -> Unit,
-    ) = Button(this).apply {
-        this.text = text
-        contentDescription = hint
-        isAllCaps = false
-        textSize = 11.5f
-        if (bold) typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        setTextColor(textColor)
-        background = UiKit.rippleDrawable(this@FloatingOverlayService, fillColor, 10)
-        stateListAnimator = null
-        setPadding(dp(4), dp(2), dp(4), dp(2))
-        setOnClickListener { view ->
-            haptics.click(view)
-            if (view.tag == GATED_TAG) {
-                Toast.makeText(
-                    this@FloatingOverlayService,
-                    getString(R.string.gate_task_running),
-                    Toast.LENGTH_SHORT,
-                ).show()
+    ): ImageButton = UiKit.vectorIconButton(
+        context = this,
+        iconResId = iconResId,
+        tintColor = UiKit.TEXT_PRIMARY,
+        description = hint,
+        sizeDp = 40,
+        iconPaddingDp = 10,
+        fillColor = UiKit.BG_SURFACE_ELEVATED,
+        strokeColor = UiKit.BORDER_SUBTLE,
+        radiusDp = 10,
+        onClick = {},
+    ).apply {
+        attachGatedClick(this, hint, checkGate = true, click = click)
+    }
+
+    private fun attachGatedClick(
+        view: View,
+        hint: String,
+        checkGate: Boolean = true,
+        click: () -> Unit,
+    ) {
+        view.setOnClickListener { target ->
+            haptics.click(target)
+            if (checkGate && target.tag == GATED_TAG) {
+                Toast.makeText(this, getString(R.string.gate_task_running), Toast.LENGTH_SHORT).show()
             } else {
                 click()
             }
         }
-        setOnLongClickListener { view ->
-            haptics.hold(view)
-            val message = if (view.tag == GATED_TAG) {
+        view.setOnLongClickListener { target ->
+            haptics.hold(target)
+            val message = if (checkGate && target.tag == GATED_TAG) {
                 getString(R.string.gate_task_running)
             } else {
                 hint
             }
-            Toast.makeText(this@FloatingOverlayService, message, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
             true
         }
     }
 
-    private fun squareNavParams() = LinearLayout.LayoutParams(dp(42), dp(40)).apply {
-        setMargins(dp(2), dp(1), dp(2), dp(1))
-    }
-
-    private fun weightedParams() = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
-        setMargins(dp(2), dp(1), dp(2), dp(1))
+    private fun applyInlineIconButtonVisual(
+        button: Button,
+        iconResId: Int,
+        iconSizeDp: Int,
+        tintColor: Int,
+        fillColor: Int,
+        strokeColor: Int?,
+        radiusDp: Int,
+        label: String,
+        description: String,
+    ) {
+        button.contentDescription = description
+        button.setTextColor(tintColor)
+        button.background = UiKit.rippleDrawable(this, fillColor, radiusDp, strokeColor)
+        val icon = getDrawable(iconResId)?.mutate()
+        if (icon != null) {
+            icon.setTint(tintColor)
+            val iconPx = dp(iconSizeDp)
+            icon.setBounds(0, 0, iconPx, iconPx)
+            val span = ImageSpan(icon, ImageSpan.ALIGN_CENTER)
+            val spanned = SpannableStringBuilder("  $label")
+            spanned.setSpan(span, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            button.text = spanned
+        } else {
+            button.text = label
+        }
     }
 
     private fun buildNotification(content: String = "Kontrol otomatisasi FinalsLR"): Notification {
@@ -1109,12 +1077,10 @@ class FloatingOverlayService : Service() {
         const val CHANNEL_ID = "finalslr_controls"
         const val NOTIFICATION_ID = 9401
         const val HOLD_VIBRATION_DELAY_MS = 320L
+        const val TIMER_TICK_MS = 1000L
         const val SAFE_PARK_MARGIN_DP = 10
         const val GATED_ALPHA = 0.3f
         const val GATED_TAG = "gated"
-        const val HUD_WIDTH_DP = 204
-        const val PANEL_WIDTH_DP = 224
-        const val PREFS = "finalslr_overlay"
-        const val KEY_MASCOT_ENABLED = "mascot_enabled"
+        const val CARD_WIDTH_DP = 264
     }
 }

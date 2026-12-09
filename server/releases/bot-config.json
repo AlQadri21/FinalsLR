@@ -4,7 +4,7 @@
   "giftBoxTimeoutMs": 30000,
   "pollIntervalMs": 180,
   "postTapDelayMs": 500,
-  "networkRetryDelayMs": 1500,
+  "networkRetryDelayMs": 2500,
   "maxPopupTaps": 24,
   "maxConsecutiveIdlePolls": 36,
   "tapToStartConfidence": 0.78,
@@ -20,5 +20,5 @@
   "batchCooldownMs": 20000,
   "networkErrorCooldownMs": 12000,
   "maxConsecutiveNetworkErrors": 3,
-  "extraNetworkErrorKeywords": []
+  "extraNetworkErrorKeywords": ["authentication failed", "login failed", "auth failed"]
 }

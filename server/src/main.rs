@@ -309,8 +309,7 @@ fn build_manifest(releases_dir: &Path) -> io::Result<UpdateManifest> {
             .then_with(|| a.id.cmp(&b.id))
     });
 
-    let apk_path = releases_dir.join("apk").join("FinalsLR.apk");
-    let apk = if apk_path.is_file() {
+    let apk = if let Some(apk_path) = resolve_apk_path(releases_dir) {
         let (sha256, size_bytes) = sha256_file(&apk_path)?;
         if size_bytes > 0 {
             Some(RemoteApkArtifact {
@@ -378,8 +377,23 @@ async fn get_template(
     }
 }
 
+fn resolve_apk_path(releases_dir: &Path) -> Option<PathBuf> {
+    let apk_dir = releases_dir.join("apk");
+    let canonical = apk_dir.join("FinalsLR.apk");
+    if canonical.is_file() {
+        return Some(canonical);
+    }
+    let legacy = apk_dir.join("latest.apk");
+    if legacy.is_file() {
+        return Some(legacy);
+    }
+    None
+}
+
 async fn get_latest_apk(State(state): State<Arc<AppState>>) -> Response {
-    let path = state.releases_dir.join("apk").join("FinalsLR.apk");
+    let Some(path) = resolve_apk_path(&state.releases_dir) else {
+        return (StatusCode::NOT_FOUND, "No APK published").into_response();
+    };
     let file = match tokio::fs::File::open(&path).await {
         Ok(f) => f,
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
@@ -650,6 +664,50 @@ mod tests {
         );
         let bytes = present.into_body().collect().await.unwrap().to_bytes();
         assert_eq!(bytes.as_ref(), payload);
+
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn apk_endpoint_and_manifest_fall_back_to_latest_apk_when_canonical_absent() {
+        let dir = make_temp_releases("apk-fallback");
+        let app = build_router(Arc::new(AppState {
+            releases_dir: dir.clone(),
+            bearer_token: None,
+        }));
+
+        let legacy_payload = b"LEGACY_LATEST_APK_BYTES";
+        fs::write(dir.join("apk").join("latest.apk"), legacy_payload).unwrap();
+
+        let manifest_resp = app
+            .clone()
+            .oneshot(Request::get("/manifest.json").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(manifest_resp.status(), StatusCode::OK);
+        let manifest_body = manifest_resp.into_body().collect().await.unwrap().to_bytes();
+        let manifest: UpdateManifest = serde_json::from_slice(&manifest_body).unwrap();
+        let apk = manifest.apk.expect("legacy latest.apk should appear in manifest");
+        assert_eq!(apk.size_bytes, legacy_payload.len() as u64);
+
+        let apk_resp = app
+            .clone()
+            .oneshot(Request::get("/apk/latest.apk").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(apk_resp.status(), StatusCode::OK);
+        let apk_bytes = apk_resp.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(apk_bytes.as_ref(), legacy_payload);
+
+        // Canonical FinalsLR.apk takes precedence when present.
+        let canonical_payload = b"CANONICAL_FINALSLR_APK";
+        fs::write(dir.join("apk").join("FinalsLR.apk"), canonical_payload).unwrap();
+        let canonical_resp = app
+            .oneshot(Request::get("/apk/latest.apk").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let canonical_bytes = canonical_resp.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(canonical_bytes.as_ref(), canonical_payload);
 
         let _ = fs::remove_dir_all(dir);
     }

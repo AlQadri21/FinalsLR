@@ -14,6 +14,7 @@ data class DiscoveredProfileFolder(
 data class FolderImportSummary(
     val importedCount: Int,
     val failedFolders: List<String>,
+    val removedCount: Int = 0,
 )
 
 object ProfileIdSanitizer {
@@ -41,40 +42,59 @@ internal class DocumentTreeProfileScanner(
 ) {
     fun scan(treeUri: Uri): List<DiscoveredProfileFolder> {
         val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
-        val rootChildren = listChildren(treeUri, rootDocId)
         val usedIds = mutableSetOf<String>()
+        val visitedDocIds = mutableSetOf<String>()
         val discovered = mutableListOf<DiscoveredProfileFolder>()
+        val rootName = rootDocId.substringAfterLast('/').substringAfterLast(':').ifBlank { "profile-001" }
+        scanDirectory(
+            treeUri = treeUri,
+            docId = rootDocId,
+            folderDisplayName = rootName,
+            depth = 0,
+            usedIds = usedIds,
+            visitedDocIds = visitedDocIds,
+            discovered = discovered,
+        )
+        return discovered
+    }
 
-        val directXml = rootChildren.firstOrNull {
+    private fun scanDirectory(
+        treeUri: Uri,
+        docId: String,
+        folderDisplayName: String,
+        depth: Int,
+        usedIds: MutableSet<String>,
+        visitedDocIds: MutableSet<String>,
+        discovered: MutableList<DiscoveredProfileFolder>,
+    ) {
+        if (!visitedDocIds.add(docId)) return
+        val children = listChildren(treeUri, docId)
+        val xmlChild = children.firstOrNull {
             !it.isDirectory && it.displayName == SetupViewModel.EXPECTED_PROFILE_FILENAME
         }
-        if (directXml != null) {
-            val folderName = rootDocId.substringAfterLast('/').substringAfterLast(':').ifBlank { "profile-001" }
+        if (xmlChild != null) {
             discovered += DiscoveredProfileFolder(
-                profileId = ProfileIdSanitizer.fromFolderName(folderName, usedIds),
-                displayName = folderName,
-                xmlUri = directXml.uri,
+                profileId = ProfileIdSanitizer.fromFolderName(folderDisplayName, usedIds),
+                displayName = folderDisplayName,
+                xmlUri = xmlChild.uri,
             )
-            return discovered
+            return
         }
-
-        rootChildren
+        if (depth >= MAX_SCAN_DEPTH) return
+        children
             .filter { it.isDirectory }
             .sortedBy { it.displayName.lowercase() }
             .forEach { subfolder ->
-                val subChildren = listChildren(treeUri, subfolder.documentId)
-                val xmlChild = subChildren.firstOrNull {
-                    !it.isDirectory && it.displayName == SetupViewModel.EXPECTED_PROFILE_FILENAME
-                }
-                if (xmlChild != null) {
-                    discovered += DiscoveredProfileFolder(
-                        profileId = ProfileIdSanitizer.fromFolderName(subfolder.displayName, usedIds),
-                        displayName = subfolder.displayName,
-                        xmlUri = xmlChild.uri,
-                    )
-                }
+                scanDirectory(
+                    treeUri = treeUri,
+                    docId = subfolder.documentId,
+                    folderDisplayName = subfolder.displayName,
+                    depth = depth + 1,
+                    usedIds = usedIds,
+                    visitedDocIds = visitedDocIds,
+                    discovered = discovered,
+                )
             }
-        return discovered
     }
 
     private fun listChildren(treeUri: Uri, parentDocumentId: String): List<ChildEntry> {
@@ -110,4 +130,8 @@ internal class DocumentTreeProfileScanner(
         val isDirectory: Boolean,
         val uri: Uri,
     )
+
+    private companion object {
+        const val MAX_SCAN_DEPTH = 3
+    }
 }

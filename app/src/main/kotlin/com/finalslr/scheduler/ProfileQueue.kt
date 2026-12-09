@@ -53,6 +53,15 @@ class ProfileQueue(
         }
     }
 
+    suspend fun resetSelection() {
+        mutex.withLock {
+            currentProfileId = null
+            currentPosition = 0
+            activeDate = null
+            dispatchedIds.clear()
+        }
+    }
+
     override suspend fun previous(): ProfileId? = mutex.withLock {
         navigate(step = -1)
     }

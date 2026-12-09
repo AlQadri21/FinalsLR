@@ -195,6 +195,56 @@ class LineRangersAutoBotTest {
     }
 
     @Test
+    fun authenticationFailedPhrasesMatchNetworkErrorAndRetryThenFailCleanly() = runBlocking {
+        assertTrue(isNetworkErrorText("Authentication failed. Please try again."))
+        assertTrue(isNetworkErrorText("Auth failed."))
+        assertTrue(isNetworkErrorText("Failed to authenticate account."))
+        assertTrue(isNetworkErrorText("Authorization failed. Please log in again."))
+        assertTrue(isNetworkErrorText("Login failed. Please try again."))
+        assertTrue(isNetworkErrorText("Verification failed."))
+        assertFalse(isNetworkErrorText("Gift Box 0/200"))
+
+        val bootAuthFrames = ArrayDeque(
+            listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+                setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+                setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            ),
+        )
+        val bootHarness = BotHarness(
+            frames = bootAuthFrames,
+            ocrText = "Authentication failed. Please try again.",
+            networkRetryDelayMs = 25L,
+        )
+        val startedAt = System.nanoTime()
+        val bootEvents = bootHarness.bot.run(ProfileId("Auth-Boot-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+
+        assertTrue("events=$bootEvents", bootEvents.any { (it as? RunEvent.Failed)?.errorCode == "NETWORK_ERROR" })
+        assertEquals(2, bootHarness.input.taps.size)
+        assertTrue("Expected retry backoff >= 15ms, got ${elapsedMs}ms", elapsedMs >= 15L)
+
+        val giftBoxAuthFrames = ArrayDeque(
+            listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+                setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+                setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            ),
+        )
+        val giftBoxHarness = BotHarness(
+            frames = giftBoxAuthFrames,
+            ocrText = "Authentication failed. Please try again.",
+        )
+        val giftBoxEvents = giftBoxHarness.bot.run(ProfileId("Auth-Gift-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+
+        assertTrue("events=$giftBoxEvents", giftBoxEvents.any { (it as? RunEvent.Failed)?.errorCode == "NETWORK_ERROR" })
+        assertFalse(TaskType.EVENTS in giftBoxHarness.ledger.completed)
+        // Taps: giftbox -> accept-all -> first auth-failed OK retry (2nd hit fails before tapping OK).
+        assertEquals(3, giftBoxHarness.input.taps.size)
+    }
+
+    @Test
     fun autoChecksAndAcceptsTermsOfUseInPhaseOneBeforeEnteringGame() = runBlocking {
         val termsFrames = ArrayDeque<TermsOfUseLayout?>(
             listOf(
@@ -433,6 +483,7 @@ class LineRangersAutoBotTest {
         private val autoAcceptTerms: Boolean = true,
         bootTimeoutMs: Long = 2_000L,
         postSwapLaunchDelayMs: Long = 0L,
+        networkRetryDelayMs: Long = 1L,
     ) {
         val input = RecordingInput()
         val ledger = MemoryLedger()
@@ -499,6 +550,7 @@ class LineRangersAutoBotTest {
                 giftBoxTimeoutMs = 2_000L,
                 pollIntervalMs = 1L,
                 postTapDelayMs = 1L,
+                networkRetryDelayMs = networkRetryDelayMs,
                 autoAcceptTerms = autoAcceptTerms,
                 termsCheckboxDelayMs = 1L,
                 postSwapLaunchDelayMs = postSwapLaunchDelayMs,
