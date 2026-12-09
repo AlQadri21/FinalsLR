@@ -32,7 +32,14 @@ interface TemplateMatcher {
     ): MatchResult = find(frame, template, minConfidence)
 }
 
-class OpenCvTemplateMatcher : TemplateMatcher {
+class OpenCvTemplateMatcher(
+    private val scaleFactors: List<Double> = DEFAULT_SCALE_FACTORS,
+) : TemplateMatcher {
+    init {
+        require(scaleFactors.isNotEmpty() && scaleFactors.all { it.isFinite() && it > 0.0 }) {
+            "Scale factors must be non-empty positive numbers"
+        }
+    }
     private data class CachedTemplate(
         val lastModified: Long,
         val fullWidth: Int,
@@ -119,12 +126,12 @@ class OpenCvTemplateMatcher : TemplateMatcher {
                 matchSource = searchFrame
             }
 
-            val resizedTemplate = Mat()
+            var resizedTemplate: Mat? = null
             val result = Mat()
             try {
                 var bestConfidence = 0f
                 var bestBounds: Rect? = null
-                for (scale in SCALE_FACTORS) {
+                for (scale in scaleFactors) {
                     val templateToMatch = if (scale == 1.0) {
                         baseTemplate
                     } else {
@@ -135,15 +142,16 @@ class OpenCvTemplateMatcher : TemplateMatcher {
                         ) {
                             continue
                         }
+                        val target = resizedTemplate ?: Mat().also { resizedTemplate = it }
                         Imgproc.resize(
                             baseTemplate,
-                            resizedTemplate,
+                            target,
                             Size(scaledWidth.toDouble(), scaledHeight.toDouble()),
                             0.0,
                             0.0,
                             if (scale < 1.0) Imgproc.INTER_AREA else Imgproc.INTER_CUBIC,
                         )
-                        resizedTemplate
+                        target
                     }
                     if (templateToMatch.cols() > matchSource.cols() ||
                         templateToMatch.rows() > matchSource.rows()
@@ -177,7 +185,7 @@ class OpenCvTemplateMatcher : TemplateMatcher {
                 )
             } finally {
                 roiMat?.release()
-                resizedTemplate.release()
+                resizedTemplate?.release()
                 result.release()
             }
         }
@@ -290,12 +298,13 @@ class OpenCvTemplateMatcher : TemplateMatcher {
 
     private fun noMatch() = MatchResult(found = false, confidence = 0f, bounds = null)
 
-    private companion object {
-        const val HALF_SCALE = 0.5
-        const val MIN_HALF_FRAME_DIM = 800
-        const val MIN_HALF_TEMPLATE_DIM = 24
+    companion object {
+        private const val HALF_SCALE = 0.5
+        private const val MIN_HALF_FRAME_DIM = 800
+        private const val MIN_HALF_TEMPLATE_DIM = 24
         // Native 1.0 scale checked first for immediate early-exit on calibrated templates;
         // 0.75 and 1.25 retained at the end for scaled instrumentation coverage.
-        val SCALE_FACTORS = listOf(1.0, 0.95, 1.05, 0.85, 1.15, 0.75, 1.25)
+        val DEFAULT_SCALE_FACTORS: List<Double> = listOf(1.0, 0.95, 1.05, 0.85, 1.15, 0.75, 1.25)
+        val SINGLE_SCALE_FACTORS: List<Double> = listOf(1.0)
     }
 }

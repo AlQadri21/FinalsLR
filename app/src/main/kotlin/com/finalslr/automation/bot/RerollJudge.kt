@@ -19,6 +19,7 @@ object RerollJudge {
     private val WORD_PIECE_REGEX = Regex("""[a-z]{4,}""")
     private const val FUZZ_THRESHOLD = 0.78
     private const val MIN_NAME_LENGTH = 4
+    private const val FORWARD_HEADER_STRIP_MAX_Y = 160
 
     /** Tombol maju berurutan prioritas; CANCEL/Disagree sengaja tidak termasuk. */
     val FORWARD_BUTTON_TOKENS: List<String> = listOf(
@@ -157,14 +158,25 @@ object RerollJudge {
 
     fun findForwardButton(ocr: OcrResult): Pair<String, ScreenPoint>? {
         if (ocr.status != OcrStatus.SUCCESS && ocr.status != OcrStatus.AMBIGUOUS) return null
+        var bestIsHeaderStrip = true
         var bestPriority = Int.MAX_VALUE
+        var bestY = Int.MIN_VALUE
         var bestLabel = ""
         var bestPoint: ScreenPoint? = null
         for (line in ocr.lines) {
-            val cleaned = simplifyText(line.text)
+            val rawCleaned = simplifyText(line.text)
+            val cleaned = if (rawCleaned == "0k") "ok" else rawCleaned
             val idx = FORWARD_BUTTON_TOKENS.indexOf(cleaned)
-            if (idx in 0 until bestPriority) {
+            if (idx < 0) continue
+            val isHeaderStrip = line.centerY < FORWARD_HEADER_STRIP_MAX_Y
+            val better = bestPoint == null ||
+                (!isHeaderStrip && bestIsHeaderStrip) ||
+                (isHeaderStrip == bestIsHeaderStrip && idx < bestPriority) ||
+                (isHeaderStrip == bestIsHeaderStrip && idx == bestPriority && line.centerY > bestY)
+            if (better) {
+                bestIsHeaderStrip = isHeaderStrip
                 bestPriority = idx
+                bestY = line.centerY
                 bestLabel = line.text.trim()
                 bestPoint = ScreenPoint((line.left + line.right) / 2, line.centerY)
             }

@@ -5,7 +5,10 @@ import android.graphics.Rect
 import com.finals.lr.automation.ocr.OcrEngine
 import com.finals.lr.automation.ocr.OcrResult
 import com.finals.lr.automation.template.MatchResult
+import com.finals.lr.automation.template.Template
 import com.finals.lr.automation.template.TemplateMatcher
+import com.finals.lr.ui.overlay.OverlayOcclusion
+import com.finals.lr.ui.overlay.ScreenRegion
 import com.finals.lr.domain.model.AutomationState
 import com.finals.lr.domain.model.DisplayProfiles
 import com.finals.lr.domain.model.ProfileId
@@ -118,15 +121,16 @@ data class RerollConfig(
     val attemptTimeoutMs: Long = 30 * 60_000L,
     val noRuleTimeoutMs: Long = 300_000L,
     val loadingBudgetMs: Long = 300_000L,
-    val pollIntervalMs: Long = 350L,
-    val postTapDelayMs: Long = 450L,
+    val pollIntervalMs: Long = 60L,
+    val postTapDelayMs: Long = 120L,
+    val fastPostTapDelayMs: Long = 40L,
     val requireVpn: Boolean = true,
     val vpnWaitTimeoutMs: Long = 10_000L,
     val vpnPollIntervalMs: Long = 1_000L,
     val continueAfterTargetFound: Boolean = true,
     val backupNonTargetAccounts: Boolean = true,
     val noRuleRepairMs: Long = 12_000L,
-    val gachaRevealTapIntervalMs: Long = 300L,
+    val gachaRevealTapIntervalMs: Long = 200L,
     val gachaRevealMaxTaps: Int = 45,
     val dontShowTodayEnabled: Boolean = true,
     val dontShowTodayCheckboxOffsetX: Int = 48,
@@ -188,7 +192,10 @@ class RerollRuleState(carried: CarriedAttemptState = CarriedAttemptState()) {
 
     val skippedMissingTemplates = mutableSetOf<String>()
     var pendingFixedTapRuleIndex: Int? = null
+    var pendingFixedTapReadyAtMs: Long = 0L
     var dontShowCheckedForPopup: Boolean = false
+    var termsAgreeTappedAtMs: Long = 0L
+    var portraitNullStreak: Int = 0
     var cycleAborted: Boolean = false
     var abortReason: String? = null
 
@@ -196,7 +203,6 @@ class RerollRuleState(carried: CarriedAttemptState = CarriedAttemptState()) {
         if (rule.once && (firedCount[rule.index] ?: 0) > 0) return false
         val last = lastFiredAtMs[rule.index]
         if (last != null && nowMs - last < rule.cooldownMs) return false
-        if (!rule.repeatable && lastFiredIndex == rule.index) return false
         return true
     }
 
@@ -235,7 +241,75 @@ fun selectRerollRule(
         state.canFire(rule, nowMs)
 }
 
-val DONT_SHOW_POPUP_TEMPLATES: Set<String> = setOf("tutup_popup", "tutup_popup_sorot", "popup_ok")
+val DONT_SHOW_POPUP_TEMPLATES: Set<String> = setOf("tutup_popup", "tutup_popup_sorot")
+
+internal fun pointTouchesOccluded(
+    point: ScreenPoint,
+    regions: List<ScreenRegion>,
+    marginPx: Int = 16,
+): Boolean = regions.any { region ->
+    point.x >= region.left - marginPx &&
+        point.x < region.right + marginPx &&
+        point.y >= region.top - marginPx &&
+        point.y < region.bottom + marginPx
+}
+
+internal fun segmentTouchesOccluded(
+    from: ScreenPoint,
+    to: ScreenPoint,
+    regions: List<ScreenRegion>,
+    marginPx: Int = 16,
+): Boolean = regions.any { region ->
+    segmentIntersectsAabb(
+        x0 = from.x,
+        y0 = from.y,
+        x1 = to.x,
+        y1 = to.y,
+        minX = region.left - marginPx,
+        minY = region.top - marginPx,
+        maxX = region.right + marginPx - 1,
+        maxY = region.bottom + marginPx - 1,
+    )
+}
+
+private fun segmentIntersectsAabb(
+    x0: Int,
+    y0: Int,
+    x1: Int,
+    y1: Int,
+    minX: Int,
+    minY: Int,
+    maxX: Int,
+    maxY: Int,
+): Boolean {
+    if (minX > maxX || minY > maxY) return false
+    val dx = (x1 - x0).toDouble()
+    val dy = (y1 - y0).toDouble()
+    var t0 = 0.0
+    var t1 = 1.0
+    val p = doubleArrayOf(-dx, dx, -dy, dy)
+    val q = doubleArrayOf(
+        (x0 - minX).toDouble(),
+        (maxX - x0).toDouble(),
+        (y0 - minY).toDouble(),
+        (maxY - y0).toDouble(),
+    )
+    for (i in 0 until 4) {
+        if (p[i] == 0.0) {
+            if (q[i] < 0.0) return false
+        } else {
+            val r = q[i] / p[i]
+            if (p[i] < 0.0) {
+                if (r > t1) return false
+                if (r > t0) t0 = r
+            } else {
+                if (r < t0) return false
+                if (r < t1) t1 = r
+            }
+        }
+    }
+    return t0 <= t1
+}
 
 val PENDING_FIXED_TAP_TRIGGERS: Map<String, String> = mapOf(
     "select_language" to "download_data",
@@ -450,6 +524,24 @@ class RerollEngine(
         var lastProgressAt = startedAt
         var steps = 0
 
+        val templateCache = HashMap<String, Template?>()
+        fun resolveTemplateCached(id: String): Template? {
+            if (templateCache.containsKey(id)) return templateCache[id]
+            val resolved = templateResolver.resolve(id)
+            templateCache[id] = resolved
+            return resolved
+        }
+
+        val aboveOverlayRules = pack.rules.filter { it.hasTemplate && it.aboveOverlay }
+        val normalRules = pack.rules.filter { it.hasTemplate && !it.aboveOverlay }
+        val teamRule = pack.rules.firstOrNull { it.templateId == "team_header" }
+        val battleHudRule = pack.rules.firstOrNull { it.templateId == "battle_hud" }
+        val home7dRule = pack.rules.firstOrNull { it.templateId == "home_7d" }
+        val arrowUpRule = pack.rules.firstOrNull { it.templateId == "arrow_up" }
+        val arrowRule = pack.rules.firstOrNull { it.templateId == "tutorial_arrow" }
+        val loginGuestRule = pack.rules.firstOrNull { it.templateId == "login_guest" }
+        val ruleByIndex = pack.rules.associateBy { it.index }
+
         while (steps < config.maxStepsPerAttempt) {
             steps++
             val stepNow = clockMillis()
@@ -461,7 +553,7 @@ class RerollEngine(
                 return AttemptOutcome.Aborted(reason, isResumableAbort(reason), ruleState.toCarried())
             }
 
-            val frame = frameSource.capture()
+            val frame = captureCleanFrame()
             try {
                 val now = clockMillis()
                 val (fw, fh) = frameSizeProvider(frame)
@@ -470,7 +562,7 @@ class RerollEngine(
                 if (fw == DisplayProfiles.PORTRAIT_WIDTH &&
                     fh == DisplayProfiles.PORTRAIT_HEIGHT
                 ) {
-                    if (handleTerms(frame, pack, allowPortraitFallback = true)) {
+                    if (handleTerms(frame, pack, ruleState, allowPortraitFallback = true, now = now)) {
                         lastActionAt = clockMillis()
                         lastProgressAt = lastActionAt
                         sleeper(config.postTapDelayMs)
@@ -479,6 +571,7 @@ class RerollEngine(
                     }
                     continue
                 }
+                ruleState.portraitNullStreak = 0
                 if (fw > 0 &&
                     (fw != DisplayProfiles.LANDSCAPE_WIDTH ||
                         fh != DisplayProfiles.LANDSCAPE_HEIGHT)
@@ -487,11 +580,24 @@ class RerollEngine(
                     continue
                 }
 
-                val matches = matchRules(frame, pack)
+                val matchCache = HashMap<Int, MatchResult>()
+                fun matchRuleLazy(rule: RerollRule): MatchResult? {
+                    if (!rule.hasTemplate) return null
+                    matchCache[rule.index]?.let { cached ->
+                        return cached.takeIf { it.found && it.bounds != null }
+                    }
+                    val template = resolveTemplateCached(rule.templateId)
+                    val result = if (template != null) {
+                        matcher.findInRegion(frame, template, rule.threshold, rule.roi)
+                    } else {
+                        NO_MATCH
+                    }
+                    matchCache[rule.index] = result
+                    return result.takeIf { it.found && it.bounds != null }
+                }
 
                 // Evaluasi layar TEAM hanya setelah gacha TIKET ditarik.
-                val teamRule = pack.rules.firstOrNull { it.templateId == "team_header" }
-                if (ruleState.gachaDone && teamRule != null && matches[teamRule.index]?.found == true) {
+                if (ruleState.gachaDone && teamRule != null && matchRuleLazy(teamRule) != null) {
                     if (!ruleState.tiketDitarik) {
                         abortAttempt(ruleState, "tanpa_tiket", "gacha_done menyala tanpa tarikan tiket")
                         return AttemptOutcome.Aborted("tanpa_tiket", resumable = false, carried = ruleState.toCarried())
@@ -499,18 +605,46 @@ class RerollEngine(
                     return evaluateTeamScreen(frame, pack)
                 }
 
-                // 1. Rule prioritas di atas sorot tutorial (`aboveOverlay = true`)
-                val aboveRule = selectGatedRule(
-                    pack.rules, matches, ruleState, now, frame, pack, aboveOverlayFilter = true,
+                // 1. Rule prioritas di atas sorot tutorial (`aboveOverlay = true`), lazy stop-on-first-match
+                val aboveHit = selectFirstMatchingRule(
+                    rules = aboveOverlayRules,
+                    state = ruleState,
+                    nowMs = now,
+                    frame = frame,
+                    pack = pack,
+                    matchLookup = ::matchRuleLazy,
+                    templateLookup = ::resolveTemplateCached,
                 )
-                if (aboveRule != null) {
+                if (aboveHit != null) {
+                    val (aboveRule, aboveMatch) = aboveHit
                     ruleState.sorotAnchor = null
-                    val firedNow = dispatchMatchedRule(aboveRule, matches, frame, pack, ruleState, now)
+                    val firedNow = dispatchMatchedRule(
+                        rule = aboveRule,
+                        match = aboveMatch,
+                        matchLookup = ::matchRuleLazy,
+                        frame = frame,
+                        pack = pack,
+                        state = ruleState,
+                        templateLookup = ::resolveTemplateCached,
+                    )
                     if (ruleState.cycleAborted) continue
                     if (firedNow) {
+                        val updatedProgress = shouldAdvanceProgressAfterRule(
+                            rule = aboveRule,
+                            frame = frame,
+                            pack = pack,
+                            state = ruleState,
+                            matchLookup = ::matchRuleLazy,
+                            templateLookup = ::resolveTemplateCached,
+                            arrowUpRule = arrowUpRule,
+                            arrowRule = arrowRule,
+                            battleHudRule = battleHudRule,
+                            loginGuestRule = loginGuestRule,
+                        )
                         lastActionAt = clockMillis()
-                        lastProgressAt = lastActionAt
-                        sleeper(if (aboveRule.actionName == "_waiting") config.pollIntervalMs else config.postTapDelayMs)
+                        if (updatedProgress) {
+                            lastProgressAt = lastActionAt
+                        }
                     } else {
                         sleeper(config.pollIntervalMs)
                     }
@@ -533,14 +667,15 @@ class RerollEngine(
 
                 // 3. Sorot tutorial cincin kuning stabil 2 frame berturut-turut
                 if (frame.width > 0 && frame.height > 0) {
-                    val battleHudRule = pack.rules.firstOrNull { it.templateId == "battle_hud" }
-                    val battleHudVisible = battleHudRule?.let { matches[it.index]?.found == true } ?: false
                     val sorot = RerollVision.detectTutorialHighlight(
                         frame = frame,
                         minArea = pack.value("SOROT_MIN_LUAS") ?: 1350,
                         maxArea = pack.value("SOROT_MAX_LUAS") ?: 27_000,
                         maxSide = pack.value("SOROT_MAX_SISI") ?: 240,
-                        battleHudVisible = battleHudVisible,
+                        skipSpinnerCheck = true,
+                        isBattleHudVisible = {
+                            battleHudRule?.let { matchRuleLazy(it) != null } ?: false
+                        },
                     )
                     if (sorot != null) {
                         ruleState.loadingStartedAtMs = null
@@ -565,11 +700,18 @@ class RerollEngine(
                     ruleState.sorotAnchor = null
                 }
 
-                // 4. Rule biasa (`aboveOverlay = false`)
-                val normalRule = selectGatedRule(
-                    pack.rules, matches, ruleState, now, frame, pack, aboveOverlayFilter = false,
+                // 4. Rule biasa (`aboveOverlay = false`), lazy stop-on-first-match
+                val normalHit = selectFirstMatchingRule(
+                    rules = normalRules,
+                    state = ruleState,
+                    nowMs = now,
+                    frame = frame,
+                    pack = pack,
+                    matchLookup = ::matchRuleLazy,
+                    templateLookup = ::resolveTemplateCached,
                 )
-                if (normalRule != null) {
+                if (normalHit != null) {
+                    val (normalRule, normalMatch) = normalHit
                     val isLoadingRule = normalRule.actionName == "_waiting"
                     if (isLoadingRule) {
                         val loadingStart = ruleState.loadingStartedAtMs ?: now.also { ruleState.loadingStartedAtMs = it }
@@ -582,24 +724,32 @@ class RerollEngine(
                         ruleState.loadingStartedAtMs = null
                     }
 
-                    dispatchMatchedRule(normalRule, matches, frame, pack, ruleState, now)
+                    dispatchMatchedRule(
+                        rule = normalRule,
+                        match = normalMatch,
+                        matchLookup = ::matchRuleLazy,
+                        frame = frame,
+                        pack = pack,
+                        state = ruleState,
+                        templateLookup = ::resolveTemplateCached,
+                    )
                     if (ruleState.cycleAborted) continue
 
-                    if (!normalRule.repeatable && ruleState.sameRuleRepeats >= MAX_RULE_REPEAT) {
-                        BotLog.log("REROLL", "Rule ${normalRule.templateId} berulang ${ruleState.sameRuleRepeats}x -> repair")
-                        repairStuckScreen(frame, pack, ruleState, matches, now)
-                        ruleState.sameRuleRepeats = 0
-                        lastActionAt = clockMillis()
+                    val updatedProgress = shouldAdvanceProgressAfterRule(
+                        rule = normalRule,
+                        frame = frame,
+                        pack = pack,
+                        state = ruleState,
+                        matchLookup = ::matchRuleLazy,
+                        templateLookup = ::resolveTemplateCached,
+                        arrowUpRule = arrowUpRule,
+                        arrowRule = arrowRule,
+                        battleHudRule = battleHudRule,
+                        loginGuestRule = loginGuestRule,
+                    )
+                    lastActionAt = clockMillis()
+                    if (updatedProgress) {
                         lastProgressAt = lastActionAt
-                        sleeper(config.postTapDelayMs)
-                    } else {
-                        if (!isLoadingRule && ruleState.sameRuleRepeats == 0) {
-                            lastProgressAt = clockMillis()
-                        } else if (isLoadingRule || normalRule.repeatable) {
-                            lastProgressAt = clockMillis()
-                        }
-                        lastActionAt = clockMillis()
-                        sleeper(if (isLoadingRule) config.pollIntervalMs else config.postTapDelayMs)
                     }
                     continue
                 }
@@ -607,11 +757,14 @@ class RerollEngine(
                 ruleState.loadingStartedAtMs = null
 
                 // 5. Pending fixedTap dari rule pendahulu
-                val pending = ruleState.pendingFixedTapRuleIndex
-                    ?.let { idx -> pack.rules.firstOrNull { it.index == idx } }
-                if (pending != null && pending.fixedTap != null && ruleState.canFire(pending, now)) {
+                val pending = ruleState.pendingFixedTapRuleIndex?.let { idx -> ruleByIndex[idx] }
+                if (pending != null &&
+                    pending.fixedTap != null &&
+                    now >= ruleState.pendingFixedTapReadyAtMs &&
+                    ruleState.canFire(pending, now)
+                ) {
                     ruleState.pendingFixedTapRuleIndex = null
-                    executeRule(pending, null, frame, pack, ruleState, matches)
+                    executeRule(pending, null, frame, pack, ruleState, ::matchRuleLazy, ::resolveTemplateCached)
                     ruleState.recordFired(pending, clockMillis())
                     queuePendingFixedTap(pending, pack, ruleState)
                     lastActionAt = clockMillis()
@@ -623,6 +776,7 @@ class RerollEngine(
                 // 6. Fast reveal spam-tap saat animasi gacha (sebelum/tanpa gacha_skip)
                 if (ruleState.inGachaReveal) {
                     if (ruleState.revealTapCount < config.gachaRevealMaxTaps) {
+                        var tappedReveal = false
                         if (now - ruleState.lastRevealTapAtMs >= config.gachaRevealTapIntervalMs) {
                             val revealPt = pack.point("GACHA_REVEAL") ?: ScreenPoint(1210, 1035)
                             ruleState.lastRevealTapAtMs = now
@@ -631,8 +785,11 @@ class RerollEngine(
                             tap(revealPt, frame)
                             lastActionAt = clockMillis()
                             lastProgressAt = lastActionAt
+                            tappedReveal = true
                         }
-                        sleeper(config.pollIntervalMs)
+                        sleeper(
+                            if (tappedReveal) minOf(config.pollIntervalMs, config.fastPostTapDelayMs) else config.pollIntervalMs,
+                        )
                         continue
                     }
                     ruleState.inGachaReveal = false
@@ -646,7 +803,17 @@ class RerollEngine(
                 }
                 if (now - lastActionAt >= config.noRuleRepairMs) {
                     BotLog.log("REROLL", "${config.noRuleRepairMs / 1000}s tanpa rule cocok -> repair")
-                    repairStuckScreen(frame, pack, ruleState, matches, now)
+                    repairStuckScreen(
+                        frame = frame,
+                        pack = pack,
+                        state = ruleState,
+                        matchLookup = ::matchRuleLazy,
+                        templateLookup = ::resolveTemplateCached,
+                        arrowUpRule = arrowUpRule,
+                        arrowRule = arrowRule,
+                        battleHudRule = battleHudRule,
+                        loginGuestRule = loginGuestRule,
+                    )
                     lastActionAt = clockMillis()
                     if (!ruleState.cycleAborted) {
                         lastProgressAt = lastActionAt
@@ -662,20 +829,69 @@ class RerollEngine(
         return AttemptOutcome.TimedOut
     }
 
-    private suspend fun dispatchMatchedRule(
+    private suspend fun shouldAdvanceProgressAfterRule(
         rule: RerollRule,
-        matches: Map<Int, MatchResult>,
         frame: Bitmap,
         pack: RerollPack,
         state: RerollRuleState,
-        now: Long,
+        matchLookup: (RerollRule) -> MatchResult?,
+        templateLookup: (String) -> Template?,
+        arrowUpRule: RerollRule?,
+        arrowRule: RerollRule?,
+        battleHudRule: RerollRule?,
+        loginGuestRule: RerollRule?,
+    ): Boolean {
+        if (!rule.repeatable && state.sameRuleRepeats >= MAX_RULE_REPEAT) {
+            BotLog.log("REROLL", "Rule ${rule.templateId} berulang ${state.sameRuleRepeats}x -> repair")
+            repairStuckScreen(
+                frame = frame,
+                pack = pack,
+                state = state,
+                matchLookup = matchLookup,
+                templateLookup = templateLookup,
+                arrowUpRule = arrowUpRule,
+                arrowRule = arrowRule,
+                battleHudRule = battleHudRule,
+                loginGuestRule = loginGuestRule,
+            )
+            state.sameRuleRepeats = 0
+            sleeper(config.postTapDelayMs)
+            return true
+        }
+        sleeper(postRuleDelayMs(rule))
+        return rule.actionName == "_waiting" || rule.repeatable || state.sameRuleRepeats == 0
+    }
+
+    private fun postRuleDelayMs(rule: RerollRule): Long = when {
+        rule.actionName == "_waiting" -> config.pollIntervalMs
+        rule.actionName == "_deploy" ||
+            rule.actionName == "_gacha_skip" ||
+            rule.templateId == "touch_screen" ||
+            rule.templateId == "touch_screen_bawah" ->
+            minOf(config.postTapDelayMs, config.fastPostTapDelayMs)
+        else -> config.postTapDelayMs
+    }
+
+    private suspend fun dispatchMatchedRule(
+        rule: RerollRule,
+        match: MatchResult,
+        matchLookup: (RerollRule) -> MatchResult?,
+        frame: Bitmap,
+        pack: RerollPack,
+        state: RerollRuleState,
+        templateLookup: (String) -> Template?,
     ): Boolean {
         if (config.dontShowTodayEnabled && !state.dontShowCheckedForPopup &&
             rule.templateId in DONT_SHOW_POPUP_TEMPLATES
         ) {
             val (fw, fh) = resolvedSize(frame)
+            val ocrRegion = if (frame.width > 0 && frame.height > 0) {
+                Rect(0, (fh * 0.55f).toInt(), fw, fh)
+            } else {
+                null
+            }
             val points = DontShowToday.findCheckboxPoints(
-                ocr.read(frame),
+                ocr.read(frame, ocrRegion),
                 config.dontShowTodayCheckboxOffsetX,
                 fw,
                 fh,
@@ -691,7 +907,7 @@ class RerollEngine(
             }
         }
 
-        executeRule(rule, matches[rule.index], frame, pack, state, matches)
+        executeRule(rule, match, frame, pack, state, matchLookup, templateLookup)
         if (rule.templateId in DONT_SHOW_POPUP_TEMPLATES) {
             state.dontShowCheckedForPopup = false
         }
@@ -700,34 +916,51 @@ class RerollEngine(
         return true
     }
 
-    private fun selectGatedRule(
+    private fun selectFirstMatchingRule(
         rules: List<RerollRule>,
-        matches: Map<Int, MatchResult>,
         state: RerollRuleState,
         nowMs: Long,
         frame: Bitmap,
         pack: RerollPack,
-        aboveOverlayFilter: Boolean,
-    ): RerollRule? = rules.firstOrNull { rule ->
-        rule.hasTemplate &&
-            rule.aboveOverlay == aboveOverlayFilter &&
-            matches[rule.index]?.let { it.found && it.bounds != null } == true &&
-            state.canFire(rule, nowMs) &&
-            isRuleConditionMet(rule, matches[rule.index]!!, matches, state, nowMs, frame, pack)
+        matchLookup: (RerollRule) -> MatchResult?,
+        templateLookup: (String) -> Template?,
+    ): Pair<RerollRule, MatchResult>? {
+        for (rule in rules) {
+            if (!rule.hasTemplate) continue
+            if (!state.canFire(rule, nowMs)) continue
+            if (!isRulePhaseEligibleBeforeMatch(rule, state)) continue
+            val match = matchLookup(rule) ?: continue
+            if (isRuleConditionMet(rule, match, matchLookup, state, nowMs, frame, pack, templateLookup)) {
+                return rule to match
+            }
+        }
+        return null
+    }
+
+    private fun isRulePhaseEligibleBeforeMatch(
+        rule: RerollRule,
+        state: RerollRuleState,
+    ): Boolean = when (rule.templateId) {
+        "home_7d" -> !state.gachaDone && !state.ticketsClaimed && !state.sevenDayOpened
+        "home_giftbox" -> !state.ticketsClaimed && !state.gachaDone
+        "home_gacha" -> state.gachaDone || state.ticketsClaimed || !state.rubiGachaSelesai
+        "team_header" -> !state.gachaDone
+        else -> true
     }
 
     private fun isRuleConditionMet(
         rule: RerollRule,
         match: MatchResult,
-        matches: Map<Int, MatchResult>,
+        matchLookup: (RerollRule) -> MatchResult?,
         state: RerollRuleState,
         nowMs: Long,
         frame: Bitmap,
         pack: RerollPack,
+        templateLookup: (String) -> Template?,
     ): Boolean {
         return when (rule.templateId) {
             "home_7d" -> {
-                if (!hasPostTutorialHome(frame, pack, state) ||
+                if (!hasPostTutorialHome(frame, pack, state, templateLookup) ||
                     state.gachaDone || state.ticketsClaimed || state.sevenDayOpened
                 ) {
                     return false
@@ -736,18 +969,20 @@ class RerollEngine(
                 state.sevenDayAttempts < 3 || sevenDayBadgeDetector(frame, center)
             }
             "home_giftbox" -> {
-                if (!hasPostTutorialHome(frame, pack, state) ||
+                if (!hasPostTutorialHome(frame, pack, state, templateLookup) ||
                     state.ticketsClaimed || state.gachaDone
                 ) {
                     return false
                 }
-                val home7dRule = pack.rules.firstOrNull { it.templateId == "home_7d" }
-                val home7dCenter = home7dRule?.let { r ->
-                    matches[r.index]?.bounds?.centerPointSafe()
+                if (state.sevenDayOpened) return true
+                if (state.sevenDayAttempts >= 3) {
+                    val home7dRule = pack.rules.firstOrNull { it.templateId == "home_7d" }
+                    val home7dCenter = home7dRule?.let { r ->
+                        matchLookup(r)?.bounds?.centerPointSafe()
+                    }
+                    if (!sevenDayBadgeDetector(frame, home7dCenter)) return true
                 }
-                state.sevenDayOpened ||
-                    (state.sevenDayAttempts >= 3 && !sevenDayBadgeDetector(frame, home7dCenter)) ||
-                    hasSevenDayTimedOut(matches, pack, state, nowMs)
+                hasSevenDayTimedOut(homeGiftboxMatched = true, state = state, nowMs = nowMs)
             }
             "home_gacha" -> {
                 state.gachaDone || state.ticketsClaimed || !state.rubiGachaSelesai
@@ -761,9 +996,12 @@ class RerollEngine(
         frame: Bitmap,
         pack: RerollPack,
         state: RerollRuleState,
+        templateLookup: (String) -> Template?,
     ): Boolean {
         if (state.postStageCleared) return true
-        if (seesTemplate(frame, pack, "home_quest_2_3") || seesTemplate(frame, pack, "home_level_3")) {
+        if (seesTemplate(frame, pack, "home_quest_2_3", templateLookup) ||
+            seesTemplate(frame, pack, "home_level_3", templateLookup)
+        ) {
             state.postRestartDone = true
             state.postStageCleared = true
             return true
@@ -772,14 +1010,11 @@ class RerollEngine(
     }
 
     private fun hasSevenDayTimedOut(
-        matches: Map<Int, MatchResult>,
-        pack: RerollPack,
+        homeGiftboxMatched: Boolean,
         state: RerollRuleState,
         nowMs: Long,
     ): Boolean {
-        if (state.sevenDayOpened) return false
-        val giftboxRule = pack.rules.firstOrNull { it.templateId == "home_giftbox" } ?: return false
-        if (matches[giftboxRule.index]?.found != true) return false
+        if (state.sevenDayOpened || !homeGiftboxMatched) return false
         val firstSeen = state.sevenDayHomeFirstSeenAtMs ?: nowMs.also { state.sevenDayHomeFirstSeenAtMs = it }
         if (nowMs - firstSeen < SEVEN_DAY_WAIT_MS) return false
         if (!state.sevenDayGaveUpLogged) {
@@ -789,27 +1024,19 @@ class RerollEngine(
         return true
     }
 
-    private fun seesTemplate(frame: Bitmap, pack: RerollPack, templateId: String): Boolean {
-        val template = templateResolver.resolve(templateId) ?: return false
+    private fun seesTemplate(
+        frame: Bitmap,
+        pack: RerollPack,
+        templateId: String,
+        templateLookup: (String) -> Template? = { templateResolver.resolve(it) },
+    ): Boolean {
+        val template = templateLookup(templateId) ?: return false
         val spec = pack.templateSpec(templateId)
         val ruleSpec = pack.rules.firstOrNull { it.templateId == templateId }
         val threshold = spec?.threshold ?: ruleSpec?.threshold ?: 0.85f
         val roi = spec?.roi ?: ruleSpec?.roi
         val result = matcher.findInRegion(frame, template, threshold, roi)
         return result.found && result.bounds != null
-    }
-
-    private fun matchRules(frame: Bitmap, pack: RerollPack): Map<Int, MatchResult> {
-        val matches = mutableMapOf<Int, MatchResult>()
-        for (rule in pack.rules) {
-            if (!rule.hasTemplate) continue
-            val template = templateResolver.resolve(rule.templateId) ?: continue
-            val result = matcher.findInRegion(frame, template, rule.threshold, rule.roi)
-            if (result.found && result.bounds != null) {
-                matches[rule.index] = result
-            }
-        }
-        return matches
     }
 
     private fun recordSkippedMissing(pack: RerollPack, state: RerollRuleState) {
@@ -825,13 +1052,16 @@ class RerollEngine(
         val pending = pack.rules.firstOrNull { it.templateId == pendingId } ?: return
         if (pending.fixedTap != null) {
             state.pendingFixedTapRuleIndex = pending.index
+            state.pendingFixedTapReadyAtMs = clockMillis() + PENDING_FIXED_TAP_DELAY_MS
         }
     }
 
     private suspend fun handleTerms(
         initialFrame: Bitmap,
         pack: RerollPack,
+        state: RerollRuleState,
         allowPortraitFallback: Boolean,
+        now: Long,
     ): Boolean {
         var frame = initialFrame
         var ownsFrame = false
@@ -843,12 +1073,20 @@ class RerollEngine(
                     if (round == 0) {
                         val isLandscape = fw > fh
                         if (allowPortraitFallback && !isLandscape && pack.termsFallbackTaps.isNotEmpty()) {
-                            BotLog.log("REROLL", "Terms portrait fallback (${pack.termsFallbackTaps.size} tap)")
-                            for (point in pack.termsFallbackTaps) {
-                                tap(point, frame)
-                                sleeper(350L)
+                            state.portraitNullStreak++
+                            val cooldownElapsed = state.termsAgreeTappedAtMs == 0L ||
+                                now - state.termsAgreeTappedAtMs >= PORTRAIT_FALLBACK_COOLDOWN_AFTER_AGREE_MS
+                            if (state.portraitNullStreak >= PORTRAIT_FALLBACK_NULL_STREAK && cooldownElapsed) {
+                                state.portraitNullStreak = 0
+                                BotLog.log("REROLL", "Terms portrait fallback (${pack.termsFallbackTaps.size} tap)")
+                                for (point in pack.termsFallbackTaps) {
+                                    tap(point, frame)
+                                    sleeper(300L)
+                                }
+                                state.termsAgreeTappedAtMs = clockMillis()
+                                return true
                             }
-                            return true
+                            return false
                         }
                         if (isLandscape) {
                             BotLog.log("REROLL", "Terms landscape belum terbaca — tidak memakai fallback portrait")
@@ -857,6 +1095,7 @@ class RerollEngine(
                     return false
                 }
 
+                state.portraitNullStreak = 0
                 val unchecked = layout.uncheckedCheckboxes
                 BotLog.log(
                     "REROLL",
@@ -864,15 +1103,16 @@ class RerollEngine(
                 )
                 for (box in unchecked) {
                     tap(box.center, frame)
-                    sleeper(550L)
+                    sleeper(300L)
                 }
                 val agree = layout.agreeCenter
                 if (agree != null) {
                     if (unchecked.isNotEmpty()) {
-                        sleeper(600L)
+                        sleeper(350L)
                     }
                     BotLog.log("REROLL", "Tekan Agree di (${agree.x},${agree.y})")
                     tap(agree, frame)
+                    state.termsAgreeTappedAtMs = clockMillis()
                     return true
                 }
 
@@ -885,8 +1125,8 @@ class RerollEngine(
                     frame = frame,
                     durationMs = 350L,
                 )
-                sleeper(700L)
-                val next = frameSource.capture()
+                sleeper(500L)
+                val next = captureCleanFrame()
                 if (ownsFrame && !frame.isRecycled) frame.recycle()
                 frame = next
                 ownsFrame = true
@@ -903,7 +1143,8 @@ class RerollEngine(
         frame: Bitmap,
         pack: RerollPack,
         state: RerollRuleState,
-        matches: Map<Int, MatchResult>,
+        matchLookup: (RerollRule) -> MatchResult?,
+        templateLookup: (String) -> Template?,
     ) {
         BotLog.log(
             "REROLL",
@@ -935,7 +1176,7 @@ class RerollEngine(
             }
             "_drag_remove" -> {
                 val arrowRule = pack.rules.firstOrNull { it.templateId == "tutorial_arrow" }
-                val arrowX = arrowRule?.let { matches[it.index]?.bounds?.centerPointSafe()?.x }
+                val arrowX = arrowRule?.let { matchLookup(it)?.bounds?.centerPointSafe()?.x }
                 val fromX = arrowX ?: pack.point("TEAM_CARD_FROM")?.x ?: (frame.width / 2).takeIf { it > 0 } ?: 1208
                 val rowY = pack.value("TEAM_ROW_Y") ?: return
                 val dropY = pack.value("TEAM_DROP_Y") ?: return
@@ -972,7 +1213,7 @@ class RerollEngine(
                 tap(point, frame)
             }
             "_gacha_confirm" -> {
-                if (seesTemplate(frame, pack, "gacha_ticket_cost")) {
+                if (seesTemplate(frame, pack, "gacha_ticket_cost", templateLookup)) {
                     state.pakaiTiket = true
                     state.tiketDitarik = true
                     state.ticketsClaimed = true
@@ -1051,10 +1292,10 @@ class RerollEngine(
                 tap(point, frame)
             }
             "_pilih_stage_satu" -> {
-                if (seesTemplate(frame, pack, "quest_1_3")) {
+                if (seesTemplate(frame, pack, "quest_1_3", templateLookup)) {
                     state.postRestartDone = true
                 }
-                if (state.postStageCleared || seesTemplate(frame, pack, "quest_2_3")) {
+                if (state.postStageCleared || seesTemplate(frame, pack, "quest_2_3", templateLookup)) {
                     state.postRestartDone = true
                     state.postStageCleared = true
                     val back = pack.point("BACK_BUTTON") ?: rule.fixedTap ?: return
@@ -1081,7 +1322,7 @@ class RerollEngine(
             }
             "_accept_terms" -> {
                 val (fw, fh) = frameSizeProvider(frame)
-                handleTerms(frame, pack, allowPortraitFallback = fw <= fh)
+                handleTerms(frame, pack, state, allowPortraitFallback = fw <= fh, now = clockMillis())
             }
             "_leave_team" -> {
                 if (!state.gachaDone) {
@@ -1192,7 +1433,7 @@ class RerollEngine(
             for (attempt in 0 until KARTU_STABIL_TRIES) {
                 if (attempt > 0) {
                     sleeper(KARTU_STABIL_DELAY_MS)
-                    val captured = frameSource.capture()
+                    val captured = captureCleanFrame()
                     if (ownsCurrentFrame && !currentFrame.isRecycled) currentFrame.recycle()
                     currentFrame = captured
                     ownsCurrentFrame = true
@@ -1235,7 +1476,7 @@ class RerollEngine(
                     val y = (h * 0.78f).toInt()
                     swipe(ScreenPoint((w * 0.80f).toInt(), y), ScreenPoint((w * 0.25f).toInt(), y), currentFrame, 350L)
                     sleeper(900L)
-                    val captured = frameSource.capture()
+                    val captured = captureCleanFrame()
                     if (ownsCurrentFrame && !currentFrame.isRecycled) currentFrame.recycle()
                     currentFrame = captured
                     ownsCurrentFrame = true
@@ -1291,8 +1532,12 @@ class RerollEngine(
         frame: Bitmap,
         pack: RerollPack,
         state: RerollRuleState,
-        matches: Map<Int, MatchResult>,
-        now: Long,
+        matchLookup: (RerollRule) -> MatchResult?,
+        templateLookup: (String) -> Template?,
+        arrowUpRule: RerollRule?,
+        arrowRule: RerollRule?,
+        battleHudRule: RerollRule?,
+        loginGuestRule: RerollRule?,
     ) {
         if (frame.width > 0 && frame.height > 0 && RerollVision.isBlankScreen(frame)) {
             state.blankCount++
@@ -1312,30 +1557,23 @@ class RerollEngine(
         // 1. Cek panah tutorial / sorot kuning
         if (frame.width > 0 && frame.height > 0) {
             val fallbackOffset = pack.value("ARROW_OFFSET_Y") ?: 338
-            val arrowUpRule = pack.rules.firstOrNull { it.templateId == "arrow_up" }
-            val arrowUpCenter = arrowUpRule?.let { r ->
-                matches[r.index]?.bounds?.centerPointSafe()
-            }
+            val arrowUpCenter = arrowUpRule?.let { r -> matchLookup(r)?.bounds?.centerPointSafe() }
             if (arrowUpCenter != null) {
                 tap(RerollVision.findArrowTarget(frame, arrowUpCenter, upward = true, fallbackOffsetY = fallbackOffset), frame)
                 return
             }
-            val arrowRule = pack.rules.firstOrNull { it.templateId == "tutorial_arrow" }
-            val arrowCenter = arrowRule?.let { r ->
-                matches[r.index]?.bounds?.centerPointSafe()
-            }
+            val arrowCenter = arrowRule?.let { r -> matchLookup(r)?.bounds?.centerPointSafe() }
             if (arrowCenter != null) {
                 tap(RerollVision.findArrowTarget(frame, arrowCenter, upward = false, fallbackOffsetY = fallbackOffset), frame)
                 return
             }
-            val battleHudVisible = pack.rules.firstOrNull { it.templateId == "battle_hud" }
-                ?.let { matches[it.index]?.found == true } ?: false
             val sorot = RerollVision.detectTutorialHighlight(
-                frame,
+                frame = frame,
                 minArea = pack.value("SOROT_MIN_LUAS") ?: 1350,
                 maxArea = pack.value("SOROT_MAX_LUAS") ?: 27_000,
                 maxSide = pack.value("SOROT_MAX_SISI") ?: 240,
-                battleHudVisible = battleHudVisible,
+                skipSpinnerCheck = true,
+                isBattleHudVisible = { battleHudRule?.let { matchLookup(it) != null } ?: false },
             )
             if (sorot != null) {
                 tap(sorot, frame)
@@ -1361,24 +1599,25 @@ class RerollEngine(
             return
         }
 
-        val loginGuestRule = pack.rules.firstOrNull { it.templateId == "login_guest" }
-        val seesGuest = loginGuestRule?.let { matches[it.index]?.found == true } ?: false
-        if (RerollJudge.isOauthOnlyLoginScreen(keys) && !seesGuest) {
-            state.noGuestCount++
-            if (state.noGuestCount == 1) {
-                BotLog.log("REROLL", "Layar login tanpa Guest Login -> restart game sekali")
-                gameController.stop()
-                gameController.launch()
+        if (RerollJudge.isOauthOnlyLoginScreen(keys)) {
+            val seesGuest = loginGuestRule?.let { matchLookup(it) != null } ?: false
+            if (!seesGuest) {
+                state.noGuestCount++
+                if (state.noGuestCount == 1) {
+                    BotLog.log("REROLL", "Layar login tanpa Guest Login -> restart game sekali")
+                    gameController.stop()
+                    gameController.launch()
+                    return
+                }
+                abortAttempt(state, "tanpa_guest", "Guest Login tidak tersedia di layar login")
                 return
             }
-            abortAttempt(state, "tanpa_guest", "Guest Login tidak tersedia di layar login")
-            return
         }
 
         if (frame.width > 0 && frame.height > 0 && keys.contains("shop")) {
             val shopRule = pack.rules.firstOrNull { it.templateId == "shop_header" }
             if (shopRule != null) {
-                executeRule(shopRule, null, frame, pack, state, matches)
+                executeRule(shopRule, null, frame, pack, state, matchLookup, templateLookup)
                 return
             }
         }
@@ -1466,17 +1705,27 @@ class RerollEngine(
             (fh.takeIf { it > 0 } ?: DisplayProfiles.LANDSCAPE_HEIGHT)
     }
 
+    private suspend fun captureCleanFrame(): Bitmap =
+        if (OverlayOcclusion.regions().isNotEmpty()) {
+            OverlayVisibilityGate.withOverlayHidden(forceHide = true) {
+                frameSource.capture()
+            }
+        } else {
+            frameSource.capture()
+        }
+
     private suspend fun tap(point: ScreenPoint, frame: Bitmap) {
         val (width, height) = resolvedSize(frame)
-        OverlayVisibilityGate.withOverlayHidden(forceHide = true) {
-            inputController.tap(
-                ScreenPoint(
-                    point.x.coerceIn(0, width - 1),
-                    point.y.coerceIn(0, height - 1),
-                ),
-                width,
-                height,
-            )
+        val clamped = ScreenPoint(
+            point.x.coerceIn(0, width - 1),
+            point.y.coerceIn(0, height - 1),
+        )
+        if (pointTouchesOccluded(clamped, OverlayOcclusion.regions())) {
+            OverlayVisibilityGate.withOverlayHidden(forceHide = true) {
+                inputController.tap(clamped, width, height)
+            }
+        } else {
+            inputController.tap(clamped, width, height)
         }
     }
 
@@ -1487,8 +1736,20 @@ class RerollEngine(
         durationMs: Long = 600L,
     ) {
         val (width, height) = resolvedSize(frame)
-        OverlayVisibilityGate.withOverlayHidden(forceHide = true) {
-            inputController.swipe(from, to, durationMs, width, height)
+        val clampedFrom = ScreenPoint(
+            from.x.coerceIn(0, width - 1),
+            from.y.coerceIn(0, height - 1),
+        )
+        val clampedTo = ScreenPoint(
+            to.x.coerceIn(0, width - 1),
+            to.y.coerceIn(0, height - 1),
+        )
+        if (segmentTouchesOccluded(clampedFrom, clampedTo, OverlayOcclusion.regions())) {
+            OverlayVisibilityGate.withOverlayHidden(forceHide = true) {
+                inputController.swipe(clampedFrom, clampedTo, durationMs, width, height)
+            }
+        } else {
+            inputController.swipe(clampedFrom, clampedTo, durationMs, width, height)
         }
     }
 
@@ -1497,8 +1758,12 @@ class RerollEngine(
     private class RerollFailure(val errorCode: String) : IllegalStateException(errorCode)
 
     private companion object {
+        val NO_MATCH = MatchResult(found = false, confidence = 0f, bounds = null)
         const val MAX_RELOGS_PER_ATTEMPT = 2
         const val MAX_TERMS_SCROLL_ROUNDS = 4
+        const val PORTRAIT_FALLBACK_NULL_STREAK = 3
+        const val PORTRAIT_FALLBACK_COOLDOWN_AFTER_AGREE_MS = 4_000L
+        const val PENDING_FIXED_TAP_DELAY_MS = 500L
         const val MAX_RULE_REPEAT = 12
         const val MAX_TEAM_SWIPES = 6
         const val KARTU_STABIL_TRIES = 6

@@ -247,7 +247,7 @@ class AppContainer(context: Context) {
             gameController = gameController,
             frameSource = screenCapture,
             inputController = inputController,
-            matcher = OcclusionAwareTemplateMatcher(OpenCvTemplateMatcher()),
+            matcher = OpenCvTemplateMatcher(scaleFactors = OpenCvTemplateMatcher.SINGLE_SCALE_FACTORS),
             ocr = ocrEngine,
             templateResolver = TemplateResolver { templateId ->
                 templateRepository.find(templateId, LANDSCAPE_DISPLAY_PROFILE)

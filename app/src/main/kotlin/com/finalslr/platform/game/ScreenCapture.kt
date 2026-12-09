@@ -8,6 +8,7 @@ import com.finals.lr.platform.root.CaptureScreenRaw
 import com.finals.lr.domain.model.DisplayProfiles
 import com.finals.lr.platform.root.RootShell
 import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.util.UUID
 
@@ -28,8 +29,8 @@ internal object RawScreencapDecoder {
     const val FORMAT_RGBX_8888 = 2
     private const val MAX_DIMENSION = 4096
 
-    fun parseHeader(bytes: ByteArray): RawScreencapHeader? {
-        if (bytes.size < 16) return null
+    fun parseHeader(bytes: ByteArray, length: Int = bytes.size): RawScreencapHeader? {
+        if (length < 16 || length > bytes.size) return null
         val width = readIntLe(bytes, 0)
         val height = readIntLe(bytes, 4)
         val format = readIntLe(bytes, 8)
@@ -37,7 +38,7 @@ internal object RawScreencapDecoder {
         if (format != FORMAT_RGBA_8888 && format != FORMAT_RGBX_8888) return null
 
         val pixelBytesLong = width.toLong() * height.toLong() * 4L
-        val headerSize = when (bytes.size.toLong()) {
+        val headerSize = when (length.toLong()) {
             pixelBytesLong + 16L -> 16
             pixelBytesLong + 12L -> 12
             else -> return null
@@ -72,6 +73,8 @@ class RootScreenCapture(
 
     @Volatile
     private var rawSupported = true
+    private val rawBufferLock = Any()
+    private var rawBuffer: ByteArray = ByteArray(0)
 
     override suspend fun capture(): Bitmap {
         require(captureDirectory.isDirectory || captureDirectory.mkdirs()) {
@@ -94,16 +97,33 @@ class RootScreenCapture(
             if (!result.succeeded || !rawFile.isFile) {
                 return null
             }
-            val bytes = rawFile.readBytes()
-            val header = RawScreencapDecoder.parseHeader(bytes) ?: return null
-            val bitmap = Bitmap.createBitmap(header.width, header.height, Bitmap.Config.ARGB_8888)
-            bitmap.copyPixelsFromBuffer(
-                ByteBuffer.wrap(bytes, header.headerSize, header.pixelByteCount),
-            )
-            if (header.format == RawScreencapDecoder.FORMAT_RGBX_8888) {
-                bitmap.setHasAlpha(false)
+            val fileLenLong = rawFile.length()
+            if (fileLenLong < 16L || fileLenLong > MAX_RAW_CAPTURE_BYTES) {
+                return null
             }
-            return bitmap
+            val fileLen = fileLenLong.toInt()
+            synchronized(rawBufferLock) {
+                if (rawBuffer.size < fileLen) {
+                    rawBuffer = ByteArray(fileLen)
+                }
+                var offset = 0
+                FileInputStream(rawFile).use { input ->
+                    while (offset < fileLen) {
+                        val read = input.read(rawBuffer, offset, fileLen - offset)
+                        if (read <= 0) return null
+                        offset += read
+                    }
+                }
+                val header = RawScreencapDecoder.parseHeader(rawBuffer, fileLen) ?: return null
+                val bitmap = Bitmap.createBitmap(header.width, header.height, Bitmap.Config.ARGB_8888)
+                bitmap.copyPixelsFromBuffer(
+                    ByteBuffer.wrap(rawBuffer, header.headerSize, header.pixelByteCount),
+                )
+                if (header.format == RawScreencapDecoder.FORMAT_RGBX_8888) {
+                    bitmap.setHasAlpha(false)
+                }
+                return bitmap
+            }
         } finally {
             rawFile.delete()
         }
@@ -141,5 +161,6 @@ class RootScreenCapture(
 
     private companion object {
         const val CAPTURE_DIRECTORY_NAME = "captures"
+        const val MAX_RAW_CAPTURE_BYTES = 64L * 1024L * 1024L
     }
 }

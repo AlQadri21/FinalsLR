@@ -104,6 +104,14 @@ class RerollVisionAndJudgeTest {
         }
         assertTrue(RerollVision.hasLoadingSpinnerPixels(spinnerFrame, sw, sh))
         assertFalse(RerollVision.hasLoadingSpinnerPixels(IntArray(sw * sh) { 0xFFAAAAAA.toInt() }, sw, sh))
+
+        // Extract exact 88x88 box around (cx, cy) to verify hasSpinnerBoxPixels parity
+        val box = IntArray(88 * 88)
+        for (by in 0 until 88) {
+            System.arraycopy(spinnerFrame, (cy - 44 + by) * sw + (cx - 44), box, by * 88, 88)
+        }
+        assertTrue(RerollVision.hasSpinnerBoxPixels(box, 88, 88, scale = sh / 720f))
+        assertFalse(RerollVision.hasSpinnerBoxPixels(IntArray(88 * 88) { 0xFFAAAAAA.toInt() }, 88, 88, scale = 1f))
     }
 
     @Test
@@ -225,6 +233,59 @@ class RerollVisionAndJudgeTest {
         assertNotNull(forward)
         assertEquals("OK", forward!!.first)
         assertEquals(ScreenPoint(560, 230), forward.second)
+
+        val saveTitleVsButton = OcrResult(
+            status = OcrStatus.SUCCESS,
+            text = "Save\nSave",
+            lines = listOf(
+                OcrTextLine("Save", 1100, 390, 1280, 430), // dialog title at y=410
+                OcrTextLine("Save", 1250, 700, 1460, 744), // action button at y=722
+            ),
+        )
+        val pickedSave = RerollJudge.findForwardButton(saveTitleVsButton)
+        assertNotNull(pickedSave)
+        assertEquals(ScreenPoint(1355, 722), pickedSave!!.second)
+
+        val zeroK = OcrResult(
+            status = OcrStatus.SUCCESS,
+            text = "0K",
+            lines = listOf(OcrTextLine("0K", 1150, 900, 1260, 940)),
+        )
+        assertEquals(ScreenPoint(1205, 920), RerollJudge.findForwardButton(zeroK)!!.second)
+
+        // Verify detectTutorialHighlightPixels with skipSpinnerCheck = true skips spinner gate
+        val spinnerRing = IntArray(1280 * 720) { 0xFF101010.toInt() }
+        val cx = 640
+        val cy = 360
+        for (dy in -44 until 44) {
+            val row = (cy + dy) * 1280
+            for (dx in -44 until 44) {
+                val d2 = dx * dx + dy * dy
+                spinnerRing[row + cx + dx] = if (d2 in 400..625 && dx + dy > 0) {
+                    0xFFF0F0F0.toInt()
+                } else {
+                    0xFF383838.toInt()
+                }
+            }
+        }
+        for (dy in -26..26) {
+            val row = (500 + dy) * 1280
+            for (dx in -26..26) {
+                if (dx * dx + dy * dy in 324..676) {
+                    spinnerRing[row + 920 + dx] = 0xFFFFD800.toInt()
+                }
+            }
+        }
+        assertNull(
+            RerollVision.detectTutorialHighlightPixels(
+                spinnerRing, 1280, 720, minArea = 600, maxArea = 12_000, maxSide = 160, skipSpinnerCheck = false,
+            ),
+        )
+        assertNotNull(
+            RerollVision.detectTutorialHighlightPixels(
+                spinnerRing, 1280, 720, minArea = 600, maxArea = 12_000, maxSide = 160, skipSpinnerCheck = true,
+            ),
+        )
 
         assertTrue(RerollJudge.isLiappAlert(setOf("liappalert", "ok")))
         assertTrue(RerollJudge.isAppleOauthScreen(setOf("appleaccount")))
