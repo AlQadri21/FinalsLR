@@ -37,6 +37,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import com.finals.lr.R
+import com.finals.lr.automation.bot.BotLog
 import com.finals.lr.domain.model.AutomationState
 import com.finals.lr.ui.common.UiKit
 import com.finals.lr.ui.setup.SetupActivity
@@ -76,6 +77,7 @@ class FloatingOverlayService : Service() {
     private var termsWatcherJob: Job? = null
     private var isExpanded = true
     private var gateBlackoutHidden = false
+    private var userHidden = false
     private var wasBotActive = false
     private var wasRunActive = false
     private var runStartedAtMs = 0L
@@ -96,6 +98,8 @@ class FloatingOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        BotLog.init(this)
+        isRunning = true
         haptics = OverlayHaptics(this)
         createNotificationChannel()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -110,6 +114,19 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_HIDE -> {
+                userHidden = true
+                rootContainer?.visibility = View.GONE
+                BotLog.log("OVERLAY", "Overlay disembunyikan (OFF), bot tetap jalan bila aktif")
+                return START_NOT_STICKY
+            }
+            ACTION_SHOW -> {
+                userHidden = false
+                rootContainer?.visibility = View.VISIBLE
+                BotLog.log("OVERLAY", "Overlay ditampilkan (ON)")
+            }
+        }
         if (controller == null) {
             stopSelf(startId)
             return START_NOT_STICKY
@@ -134,6 +151,8 @@ class FloatingOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder = LocalBinder()
 
     override fun onDestroy() {
+        isRunning = false
+        BotLog.log("OVERLAY", "Layanan overlay berhenti")
         OverlayVisibilityGate.unregister()
         OverlayOcclusion.unregister()
         mainHandler.removeCallbacksAndMessages(null)
@@ -214,7 +233,7 @@ class FloatingOverlayService : Service() {
                 OverlayVisibilityGate.register(isObstructing = ::obstructsCapture) { visible ->
                     mainHandler.post {
                         gateBlackoutHidden = !visible
-                        rootContainer?.visibility = if (gateBlackoutHidden) View.INVISIBLE else View.VISIBLE
+                        rootContainer?.visibility = when { userHidden -> View.GONE; gateBlackoutHidden -> View.INVISIBLE; else -> View.VISIBLE }
                     }
                 }
                 controller?.state?.value?.let(::renderOverlayState)
@@ -314,7 +333,12 @@ class FloatingOverlayService : Service() {
             setExpanded(false)
         }
         val closeBtn = headerActionButton("✕", getString(R.string.action_close_overlay), UiKit.DANGER_TEXT) {
-            stopSelf()
+            userHidden = true
+            rootContainer?.visibility = View.GONE
+            getSharedPreferences("finalslr_local", MODE_PRIVATE)
+                .edit().putBoolean("overlay_enabled", false).apply()
+            BotLog.log("OVERLAY", "Overlay OFF dari tombol X, aplikasi dan bot tidak dimatikan")
+            Toast.makeText(this, "Overlay OFF — nyalakan lagi di menu Kontrol", Toast.LENGTH_SHORT).show()
         }
         headerRow.addView(dragArea)
         headerRow.addView(minimizeBtn)
@@ -1082,8 +1106,15 @@ class FloatingOverlayService : Service() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private companion object {
-        const val CHANNEL_ID = "finalslr_controls"
+    companion object {
+        const val ACTION_HIDE = "com.finals.lr.overlay.HIDE"
+        const val ACTION_SHOW = "com.finals.lr.overlay.SHOW"
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
+        private const val CHANNEL_ID = "finalslr_controls"
         const val NOTIFICATION_ID = 9401
         const val HOLD_VIBRATION_DELAY_MS = 320L
         const val TIMER_TICK_MS = 1000L

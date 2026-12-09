@@ -7,10 +7,8 @@ import org.junit.Test
 
 class SetupNavigationTest {
     @Test
-    fun defaultStateOpensKontrolAndOverlayTab() {
-        val state = SetupNavState()
-        assertEquals(MainTab.KONTROL, state.mainTab)
-        assertEquals(FeatureTab.OVERLAY, state.featureTab)
+    fun defaultStateOpensKontrol() {
+        assertEquals(MainTab.KONTROL, SetupNavState().mainTab)
     }
 
     @Test
@@ -18,13 +16,5 @@ class SetupNavigationTest {
         assertTrue(SetupNavigation.centerActionShowsStart(MainTab.KONTROL))
         assertFalse(SetupNavigation.centerActionShowsStart(MainTab.PROFIL))
         assertFalse(SetupNavigation.centerActionShowsStart(MainTab.LAINNYA))
-    }
-
-    @Test
-    fun exposesFourDistinctFeatureTabsWithExpectedLabels() {
-        assertEquals(
-            listOf("Overlay", "Auto Bot", "Jadwal", "Kalibrasi"),
-            FeatureTab.entries.map { it.label },
-        )
     }
 }

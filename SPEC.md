@@ -1,6 +1,6 @@
 # FinalsLR Technical Specification
 
-**Status:** Implemented (v0.7.0) — mode `NEW` dan `REROLL` siap; `MID`/`PROGRES` fail-closed sampai terkalibrasi  
+**Status:** Implemented (v0.7.1) — mode `NEW` dan `REROLL` siap; `MID`/`PROGRES` fail-closed sampai terkalibrasi  
 **Created:** 2026-12-06  
 **Updated:** 2026-12-09  
 **Target:** Android 13, rooted Redmi Note 8 Pro, 1080x2340

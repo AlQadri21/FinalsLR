@@ -51,6 +51,7 @@ data class SetupStatus(
     val appVersionName: String = "0.1.0",
     val appVersionCode: Long = 1L,
     val botMode: BotMode = BotMode.NEW,
+    val overlayEnabled: Boolean = false,
 )
 
 enum class OverlayStartStatus {
@@ -125,7 +126,13 @@ class SetupViewModel(context: Context) {
             appVersionName = pkgInfo?.versionName ?: "0.1.0",
             appVersionCode = pkgInfo?.longVersionCode ?: 1L,
             botMode = runCatching { container?.currentAutoBotConfig()?.mode }.getOrNull() ?: BotMode.NEW,
+            overlayEnabled = runCatching { container?.overlayEnabled() }.getOrNull() ?: false,
         )
+    }
+
+    /** Simpan pilihan mode lokal; mengalahkan mode dari bot-config OTA. */
+    fun setBotMode(mode: BotMode) {
+        container?.setLocalBotMode(mode)
     }
 
     fun overlayPermissionIntent(): Intent =
@@ -133,6 +140,52 @@ class SetupViewModel(context: Context) {
 
     fun batteryOptimizationIntent(): Intent =
         Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+
+    /**
+     * Saklar overlay ON/OFF ala PGTools: terpisah dari Bot Start/Stop dan
+     * keluar aplikasi. OFF hanya menyembunyikan overlay; bot yang sedang
+     * jalan tidak dihentikan paksa.
+     */
+    fun setOverlayEnabled(enabled: Boolean): OverlayStartStatus {
+        container?.setOverlayEnabled(enabled)
+        return if (enabled) {
+            if (FloatingOverlayService.isRunning) {
+                val intent = Intent(appContext, FloatingOverlayService::class.java)
+                    .setAction(FloatingOverlayService.ACTION_SHOW)
+                runCatching { appContext.startService(intent) }
+                OverlayStartStatus.STARTED
+            } else {
+                startOverlayWithStatus()
+            }
+        } else {
+            if (FloatingOverlayService.isRunning) {
+                val intent = Intent(appContext, FloatingOverlayService::class.java)
+                    .setAction(FloatingOverlayService.ACTION_HIDE)
+                runCatching { appContext.startService(intent) }
+            }
+            OverlayStartStatus.STARTED
+        }
+    }
+
+    fun overlayEnabledPref(): Boolean = container?.overlayEnabled() ?: false
+
+    /** Keluar aplikasi: hentikan layanan overlay juga, terpisah dari saklar OFF. */
+    fun exitApp() {
+        com.finals.lr.automation.bot.BotLog.log("APP", "Keluar aplikasi dari menu Kontrol")
+        runCatching {
+            appContext.stopService(Intent(appContext, FloatingOverlayService::class.java))
+        }
+    }
+
+    fun readBotLogTail(): String {
+        com.finals.lr.automation.bot.BotLog.flushBlocking()
+        return com.finals.lr.automation.bot.BotLog.readTail()
+    }
+
+    fun clearBotLog() {
+        com.finals.lr.automation.bot.BotLog.clear()
+        com.finals.lr.automation.bot.BotLog.log("LOG", "Log dibersihkan dari menu Kontrol")
+    }
 
     fun startOverlay(): Boolean = startOverlayWithStatus() == OverlayStartStatus.STARTED
 

@@ -1,10 +1,10 @@
 {
   "packVersion": 7,
-  "releaseNotes": "v0.7.0: keseluruhan automation ke device 2340x1080/1080x2340; mode REROLL runnable dengan pack 51 template + 54 rules (target Izuku/Katsuki/Shoto, backup /sdcard/BackupLR); MID/PROGRES tetap fail-closed.",
+  "releaseNotes": "v0.7.1: menu Kontrol satu halaman scroll pola PGTools (MODE BOT/OVERLAY/AUTO BOT/JADWAL/KALIBRASI/LOG BOT); mode NEW/REROLL dipilih di aplikasi; saklar Overlay ON/OFF terpisah dari Bot Start/Stop dan Keluar Aplikasi; log bot persisten untuk diagnosis error; token OTA terenkripsi. MID/PROGRES tetap fail-closed.",
   "botConfig": {
     "path": "/bot-config.json",
-    "sha256": "feaa120266dc8e12718894eaa691d2f4b651ce8265244a36ead34129f1d4f015",
-    "sizeBytes": 746
+    "sha256": "c61edd91237dd2433596c4954455c60d649e7bb27982dc24be95cd68af4e2d99",
+    "sizeBytes": 743
   },
   "templates": [
     {
@@ -366,10 +366,10 @@
     }
   ],
   "apk": {
-    "versionCode": 13,
-    "versionName": "0.7.0",
+    "versionCode": 14,
+    "versionName": "0.7.1",
     "path": "/apk/latest.apk",
-    "sha256": "c04f47acb3fddfd0b543dc4cabe69445ef89d44dda6f5d011a34b211dcbfaf44",
-    "sizeBytes": 18364665
+    "sha256": "45efa7516e7a496fb7084b234e1adab3ea819bd0fe56c024bbb4e1ed44ab504c",
+    "sizeBytes": 18374672
   }
 }

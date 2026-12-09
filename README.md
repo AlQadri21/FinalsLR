@@ -7,7 +7,7 @@ verifikasi SHA-256 dan rollback otomatis, menjalankan tugas harian
 terkalibrasi lewat template matching OpenCV + OCR ML Kit, dan menyediakan
 kontrol mengambang (overlay).
 
-Versi saat ini: **0.7.0** (`versionCode 13`).
+Versi saat ini: **0.7.1** (`versionCode 14`).
 
 Semua fitur memakai satu profil layar device James: portrait **1080×2340**
 dan landscape **2340×1080** (`DisplayProfiles`, aspek 13:6). Frame tangkapan
@@ -23,8 +23,11 @@ template matching, OCR, dan tap; frame aspek lain tidak diskalakan.
 | `PROGRES` | Progres akun baru (tutorial, Special Quest, stage) | Belum siap — alur belum terkalibrasi |
 | `REROLL` | Reroll akun baru mencari Izuku/Katsuki/Shoto (pack template+rules 2340x1080) | **Siap** — belum teruji di HP |
 
-Mode dipilih lewat `mode` di `bot-config.json` (OTA) dan tampil di tab
-**Kontrol → Auto Bot**. `MID`/`PROGRES` ditolak aman (*fail-closed*) sebelum
+Menu **Kontrol** adalah satu halaman scroll pola PGTools (section
+MODE BOT → OVERLAY → AUTO BOT → JADWAL → KALIBRASI, tanpa tab fitur terpisah).
+Mode dipilih langsung di section **MODE BOT** (ketuk NEW/REROLL), tersimpan
+lokal di aplikasi dan mengalahkan `mode` di `bot-config.json` (OTA); tanpa
+pilihan lokal, mode OTA yang berlaku. `MID`/`PROGRES` ditolak aman (*fail-closed*) sebelum
 game disentuh. `REROLL` menjalankan `RerollEngine` (bukan antrean profil):
 reset sesi, jalankan rules pack berurutan prioritas, nilai layar TEAM dengan
 OCR, backup akun target ke `/sdcard/BackupLR/<USER_GAME_ID>-<ranger>-<DD-MM>`,

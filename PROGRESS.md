@@ -2,10 +2,10 @@
 
 ## Current status
 
-**Version:** `v0.7.0` / `versionCode 13` (belum diinstal ke `begonia`, belum di-push; rilis OTA disiapkan di `server/releases/` dengan `packVersion 6`)
+**Version:** `v0.7.1` / `versionCode 14` (rilis OTA disiapkan di `server/releases/` dengan `packVersion 7`; belum di-push dari perubahan ini)
 **Bot modes:** `NEW` (login harian + claim Gift Box) dan `REROLL` (pack template+rules 2340x1080 dari James, target Izuku/Katsuki/Shoto, backup `/sdcard/BackupLR/<USER_GAME_ID>-<ranger>-<DD-MM>`) boleh jalan. `MID`/`PROGRES` ditolak aman (*fail-closed*). Kebijakan akun kuning: hanya boleh `NEW`; indikator tidak terbaca = akun dilewati. Detektor indikator kuning masih menunggu screenshot kalibrasi HP.
 **Display:** keseluruhan automation di ukuran device James — landscape `2340x1080`, portrait `1080x2340` (`DisplayProfiles`, aspek 13:6; frame aspek sama dinormalisasi, aspek lain tidak diskalakan).
-**App:** Premium Dark-Slate Modular UI (`SetupActivity` Top App Bar + tab `Overlay|Auto Bot|Jadwal|Kalibrasi` + tab `Profil` + tab `Lainnya` + Bottom Bar `Profil|Start/Kontrol|Lainnya`), single-window overlay (Mini Pill ↔ Control Card), `CalibrationActivity`, `LineRangersAutoBot` + `PassiveTermsWatcher`, folder replace-sync + nested subfolder scan, persistent root shell, Trident + Cocos session cleanup dengan settle delay, anti-rate-limit pacing, Rust Update Server (`server/`), dan Android Hybrid OTA Client.
+**App:** Premium Dark-Slate Modular UI (`SetupActivity` Top App Bar + menu Kontrol satu halaman scroll pola PGTools (section MODE BOT/OVERLAY/AUTO BOT/JADWAL/KALIBRASI, pilihan mode NEW/REROLL lokal mengalahkan OTA, saklar Overlay ON/OFF, log bot persisten; audit QA di `docs/qa-audit-0.7.1.md`) + tab `Profil` + tab `Lainnya` + Bottom Bar `Profil|Start/Kontrol|Lainnya`), single-window overlay (Mini Pill ↔ Control Card), `CalibrationActivity`, `LineRangersAutoBot` + `PassiveTermsWatcher`, folder replace-sync + nested subfolder scan, persistent root shell, Trident + Cocos session cleanup dengan settle delay, anti-rate-limit pacing, Rust Update Server (`server/`), dan Android Hybrid OTA Client.
 **Device:** Redmi Note 8 Pro (`begonia`, `gyhmzldqo7huh6hu`), Android 13, Magisk root terverifikasi. Tidak ada perubahan root/game yang dilakukan oleh rilis ini.
 **Toolchain:** JDK 21, SDK Platform 35, Build-Tools 35.0.0 (sekarang dinyatakan eksplisit sebagai `buildToolsVersion` di `app/build.gradle.kts`), Gradle 8.9.
 

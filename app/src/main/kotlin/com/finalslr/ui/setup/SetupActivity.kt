@@ -1,5 +1,6 @@
 package com.finals.lr.ui.setup
 
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.DisplayProfiles
 
 import android.Manifest
@@ -39,7 +40,6 @@ class SetupActivity : Activity() {
     private lateinit var topBarTitle: TextView
     private lateinit var topBarSubtitle: TextView
     private lateinit var topReadinessPill: TextView
-    private lateinit var featureTabHost: LinearLayout
     private lateinit var pageBody: LinearLayout
     private lateinit var bottomNavRow: LinearLayout
 
@@ -51,6 +51,10 @@ class SetupActivity : Activity() {
         super.onCreate(savedInstanceState)
         viewModel = SetupViewModel(this)
         buildShell()
+        // Status saklar overlay konsisten: ON tersimpan -> overlay ditampilkan lagi.
+        if (viewModel.overlayEnabledPref()) {
+            viewModel.setOverlayEnabled(true)
+        }
         refreshStatus()
     }
 
@@ -91,12 +95,6 @@ class SetupActivity : Activity() {
 
         root.addView(buildTopAppBar())
 
-        featureTabHost = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(4))
-        }
-        root.addView(featureTabHost)
-
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
@@ -114,7 +112,6 @@ class SetupActivity : Activity() {
         root.addView(scroll)
 
         root.addView(buildBottomBar())
-        renderFeatureTabStrip()
         renderBottomNav()
         setContentView(root)
     }
@@ -238,11 +235,6 @@ class SetupActivity : Activity() {
         renderShellUi()
     }
 
-    private fun switchFeatureTab(tab: FeatureTab) {
-        navState = navState.copy(featureTab = tab)
-        renderShellUi()
-    }
-
     private fun refreshStatus() {
         screenScope.launch {
             val status = viewModel.loadStatus()
@@ -274,68 +266,8 @@ class SetupActivity : Activity() {
             }
         }
 
-        renderFeatureTabStrip()
         renderMainBody(status, readyCount)
         renderBottomNav()
-    }
-
-    private fun renderFeatureTabStrip() {
-        if (navState.mainTab != MainTab.KONTROL) {
-            featureTabHost.visibility = View.GONE
-            return
-        }
-        featureTabHost.visibility = View.VISIBLE
-        featureTabHost.removeAllViews()
-
-        val strip = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            background = UiKit.roundedDrawable(UiKit.BG_BAR, 14, this@SetupActivity, UiKit.BORDER_SUBTLE)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-        }
-        FeatureTab.entries.forEach { tab ->
-            val selected = tab == navState.featureTab
-            val iconRes = when (tab) {
-                FeatureTab.OVERLAY -> R.drawable.ic_density
-                FeatureTab.AUTO_BOT -> R.drawable.ic_play
-                FeatureTab.JADWAL -> R.drawable.ic_log
-                FeatureTab.KALIBRASI -> R.drawable.ic_camera
-            }
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                minimumHeight = dp(52)
-                setPadding(dp(4), dp(6), dp(4), dp(6))
-                background = if (selected) {
-                    UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 10, this@SetupActivity, UiKit.BORDER_SUBTLE)
-                } else {
-                    UiKit.rippleDrawable(this@SetupActivity, Color.TRANSPARENT, 10)
-                }
-                setOnClickListener { switchFeatureTab(tab) }
-            }
-            item.addView(
-                ImageView(this).apply {
-                    setImageResource(iconRes)
-                    imageTintList = ColorStateList.valueOf(if (selected) UiKit.ACCENT_PRIMARY else UiKit.TEXT_TERTIARY)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
-                        bottomMargin = dp(4)
-                    }
-                },
-            )
-            item.addView(
-                TextView(this).apply {
-                    text = tab.label
-                    textSize = 11.5f
-                    typeface = Typeface.create(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
-                    setTextColor(if (selected) UiKit.TEXT_PRIMARY else UiKit.TEXT_SECONDARY)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                },
-            )
-            strip.addView(item, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        }
-        featureTabHost.addView(strip)
     }
 
     private fun renderMainBody(status: SetupStatus, readyCount: Int) {
@@ -347,197 +279,295 @@ class SetupActivity : Activity() {
         }
     }
 
+    /**
+     * Satu menu Kontrol (pola PGTools): satu halaman scroll berisi
+     * MODE BOT > OVERLAY > AUTO BOT > JADWAL > KALIBRASI, tanpa tab fitur.
+     */
     private fun renderKontrolTab(status: SetupStatus, readyCount: Int) {
-        val activeCard = UiKit.groupedCard(this, bottomMarginDp = 14)
-        when (navState.featureTab) {
-            FeatureTab.OVERLAY -> {
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Tampilkan Kontrol Mengambang",
-                        subtitle = "Tutup panel setup dan munculkan overlay di atas LINE Rangers",
-                        trailingText = "Buka",
-                        trailingColor = UiKit.ACCENT_PRIMARY,
-                    ) {
-                        launchFloatingOverlay()
+        pageBody.addView(sectionHeader("MODE BOT"))
+        val modeCard = UiKit.groupedCard(this, bottomMarginDp = 14)
+        BotMode.entries.forEachIndexed { index, mode ->
+            if (index > 0) modeCard.addView(UiKit.rowDivider(this))
+            val active = mode == status.botMode
+            modeCard.addView(
+                UiKit.settingRow(
+                    this,
+                    title = mode.label,
+                    subtitle = if (mode.runnable) {
+                        mode.description
+                    } else {
+                        "${mode.description}. Belum siap, ditolak aman (fail-closed)."
                     },
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Jalankan Bot Semua Akun",
-                        subtitle = "Proses berurutan seluruh profil aktif di latar belakang",
-                        trailingText = "Mulai",
-                        trailingColor = UiKit.ACCENT_PRIMARY,
-                    ) {
-                        if (viewModel.startBackgroundBot()) {
-                            toast("Bot background dimulai — memproses antrean akun aktif")
-                        } else {
-                            toast("Gagal memulai bot background")
-                        }
+                    trailingText = when {
+                        active -> "AKTIF"
+                        mode.runnable -> "Pilih"
+                        else -> "Belum siap"
                     },
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Hentikan Bot Background",
-                        subtitle = "Kirim sinyal berhenti aman ke antrean latar belakang",
-                        trailingText = "Stop",
-                        trailingColor = UiKit.DANGER_TEXT,
-                    ) {
-                        viewModel.stopBackgroundBot()
-                        toast("Sinyal henti dikirim ke bot background")
+                    trailingColor = when {
+                        active -> UiKit.ACCENT_PRIMARY
+                        mode.runnable -> UiKit.TEXT_SECONDARY
+                        else -> UiKit.WARNING_TEXT
                     },
-                )
-            }
-
-            FeatureTab.AUTO_BOT -> {
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Mode Bot",
-                        subtitle = "${status.botMode.description}. MID/PROGRES belum siap dan ditolak aman (fail-closed).",
-                        trailingText = status.botMode.label,
-                        trailingColor = if (status.botMode.runnable) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT,
-                        showChevron = false,
-                    ),
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Auto-Centang Terms of Use",
-                        subtitle = "Pantau layar Terms LINE GAME saat overlay aktif meski bot OFF",
-                        trailingText = "Aktif",
-                        trailingColor = UiKit.ACCENT_PRIMARY,
-                        showChevron = false,
-                    ),
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Jeda Pasca-Tukar Profil",
-                        subtitle = "Stabilisasi Cocos & Trident sebelum meluncurkan game",
-                        trailingText = "1.5 dtk · OTA",
-                        trailingColor = UiKit.TEXT_SECONDARY,
-                        showChevron = false,
-                    ),
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Uji Aman (Dry-Run)",
-                        subtitle = "Simulasikan urutan state machine tanpa membuka game",
-                    ) {
-                        runDryRunDialog()
-                    },
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Riwayat Eksekusi Terbaru",
-                        subtitle = "Lihat catatan sukses & error eksekusi akun",
-                    ) {
-                        showHistoryDialog()
-                    },
-                )
-            }
-
-            FeatureTab.JADWAL -> {
-                val sched = status.scheduleConfig
-                val activeSched = sched?.takeIf { it.enabled }
-                val schedLabel = if (activeSched != null) {
-                    "AKTIF · %02d:%02d".format(activeSched.hour, activeSched.minute)
-                } else {
-                    "NONAKTIF"
-                }
-                val schedSub = when {
-                    sched == null -> "Belum ada jadwal harian diatur"
-                    sched.enabled -> "Berjalan otomatis setiap hari (%s)".format(sched.timezone)
-                    else -> "Terakhir diatur pukul %02d:%02d (%s)".format(sched.hour, sched.minute, sched.timezone)
-                }
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Status Jadwal Harian",
-                        subtitle = schedSub,
-                        trailingText = schedLabel,
-                        trailingColor = if (activeSched != null) UiKit.ACCENT_PRIMARY else UiKit.TEXT_SECONDARY,
-                        showChevron = false,
-                    ),
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Atur Jam Jadwal Harian",
-                        subtitle = "Tentukan jam otomatis untuk menjalankan antrean profil",
-                    ) {
-                        openSchedulePicker(status)
-                    },
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Nonaktifkan Jadwal Harian",
-                        subtitle = "Hentikan alarm eksekusi harian otomatis",
-                        trailingText = if (activeSched != null) "Matikan" else "Nonaktif",
-                        trailingColor = if (activeSched != null) UiKit.DANGER_TEXT else UiKit.TEXT_TERTIARY,
-                        enabled = activeSched != null,
-                    ) {
-                        val current = lastStatus?.scheduleConfig
-                        val saved = viewModel.updateDailySchedule(current?.hour ?: 6, current?.minute ?: 0, enabled = false)
-                        if (saved != null) {
-                            toast("Jadwal harian dinonaktifkan")
-                            refreshStatus()
-                        }
-                    },
-                )
-            }
-
-            FeatureTab.KALIBRASI -> {
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Template Terkalibrasi",
-                        subtitle = "Kumpulan area UI untuk resolusi aktif ${DisplayProfiles.PORTRAIT_LABEL}",
-                        trailingText = "${status.calibratedTemplatesCount} template",
-                        trailingColor = UiKit.TEXT_PRIMARY,
-                        showChevron = false,
-                    ),
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Definisi Tugas Aktif",
-                        subtitle = "Login harian, pembukaan event & klaim misi",
-                        trailingText = "${status.configuredTasksCount} tugas",
-                        trailingColor = UiKit.TEXT_PRIMARY,
-                        showChevron = false,
-                    ),
-                )
-                activeCard.addView(UiKit.rowDivider(this))
-                activeCard.addView(
-                    UiKit.settingRow(
-                        this,
-                        title = "Buka Kalibrasi Template & Tugas",
-                        subtitle = "Tangkap screenshot baru dan atur tombol target",
-                        trailingText = "Buka",
-                        trailingColor = UiKit.ACCENT_PRIMARY,
-                    ) {
-                        startActivity(Intent(this, CalibrationActivity::class.java))
-                    },
-                )
-            }
+                    showChevron = false,
+                    enabled = mode.runnable,
+                ) {
+                    if (!active) {
+                        viewModel.setBotMode(mode)
+                        toast("Mode bot: ${mode.label}")
+                        refreshStatus()
+                    }
+                },
+            )
         }
-        pageBody.addView(activeCard)
+        pageBody.addView(modeCard)
+
+        pageBody.addView(sectionHeader("OVERLAY"))
+        val overlayCard = UiKit.groupedCard(this, bottomMarginDp = 14).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Overlay",
+                    subtitle = "Saklar kontrol mengambang. OFF menyembunyikan overlay saja; bot yang jalan tidak dihentikan, aplikasi tidak dimatikan.",
+                    trailingText = if (status.overlayEnabled) "ON" else "OFF",
+                    trailingColor = if (status.overlayEnabled) UiKit.ACCENT_PRIMARY else UiKit.TEXT_SECONDARY,
+                    showChevron = false,
+                ) {
+                    val target = !status.overlayEnabled
+                    when (viewModel.setOverlayEnabled(target)) {
+                        OverlayStartStatus.STARTED ->
+                            toast(if (target) "Overlay ON" else "Overlay OFF")
+                        OverlayStartStatus.OVERLAY_PERMISSION_MISSING -> {
+                            toast("Aktifkan izin overlay terlebih dahulu")
+                            switchMainTab(MainTab.LAINNYA)
+                        }
+                        else -> toast("Gagal mengubah overlay")
+                    }
+                    refreshStatus()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Tampilkan Kontrol Mengambang",
+                    subtitle = "Tutup panel setup dan munculkan overlay di atas LINE Rangers",
+                    trailingText = "Buka",
+                    trailingColor = UiKit.ACCENT_PRIMARY,
+                ) {
+                    launchFloatingOverlay()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Jalankan Bot Semua Akun",
+                    subtitle = "Proses berurutan seluruh profil aktif di latar belakang",
+                    trailingText = "Mulai",
+                    trailingColor = UiKit.ACCENT_PRIMARY,
+                ) {
+                    if (viewModel.startBackgroundBot()) {
+                        toast("Bot background dimulai — memproses antrean akun aktif")
+                    } else {
+                        toast("Gagal memulai bot background")
+                    }
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Hentikan Bot Background",
+                    subtitle = "Kirim sinyal berhenti aman ke antrean latar belakang",
+                    trailingText = "Stop",
+                    trailingColor = UiKit.DANGER_TEXT,
+                ) {
+                    viewModel.stopBackgroundBot()
+                    toast("Sinyal henti dikirim ke bot background")
+                },
+            )
+        }
+        pageBody.addView(overlayCard)
+
+        pageBody.addView(sectionHeader("AUTO BOT"))
+        val autoBotCard = UiKit.groupedCard(this, bottomMarginDp = 14).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Auto-Centang Terms of Use",
+                    subtitle = "Pantau layar Terms LINE GAME saat overlay aktif meski bot OFF",
+                    trailingText = "Aktif",
+                    trailingColor = UiKit.ACCENT_PRIMARY,
+                    showChevron = false,
+                ),
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Jeda Pasca-Tukar Profil",
+                    subtitle = "Stabilisasi Cocos & Trident sebelum meluncurkan game",
+                    trailingText = "1.5 dtk · OTA",
+                    trailingColor = UiKit.TEXT_SECONDARY,
+                    showChevron = false,
+                ),
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Uji Aman (Dry-Run)",
+                    subtitle = "Simulasikan urutan state machine tanpa membuka game",
+                ) {
+                    runDryRunDialog()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Riwayat Eksekusi Terbaru",
+                    subtitle = "Lihat catatan sukses & error eksekusi akun",
+                ) {
+                    showHistoryDialog()
+                },
+            )
+        }
+        pageBody.addView(autoBotCard)
+
+        pageBody.addView(sectionHeader("JADWAL"))
+        val sched = status.scheduleConfig
+        val activeSched = sched?.takeIf { it.enabled }
+        val schedLabel = if (activeSched != null) {
+            "AKTIF · %02d:%02d".format(activeSched.hour, activeSched.minute)
+        } else {
+            "NONAKTIF"
+        }
+        val schedSub = when {
+            sched == null -> "Belum ada jadwal harian diatur"
+            sched.enabled -> "Berjalan otomatis setiap hari (%s)".format(sched.timezone)
+            else -> "Terakhir diatur pukul %02d:%02d (%s)".format(sched.hour, sched.minute, sched.timezone)
+        }
+        val jadwalCard = UiKit.groupedCard(this, bottomMarginDp = 14).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Status Jadwal Harian",
+                    subtitle = schedSub,
+                    trailingText = schedLabel,
+                    trailingColor = if (activeSched != null) UiKit.ACCENT_PRIMARY else UiKit.TEXT_SECONDARY,
+                    showChevron = false,
+                ),
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Atur Jam Jadwal Harian",
+                    subtitle = "Tentukan jam otomatis untuk menjalankan antrean profil",
+                ) {
+                    openSchedulePicker(status)
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Nonaktifkan Jadwal Harian",
+                    subtitle = "Hentikan alarm eksekusi harian otomatis",
+                    trailingText = if (activeSched != null) "Matikan" else "Nonaktif",
+                    trailingColor = if (activeSched != null) UiKit.DANGER_TEXT else UiKit.TEXT_TERTIARY,
+                    enabled = activeSched != null,
+                ) {
+                    val current = lastStatus?.scheduleConfig
+                    val saved = viewModel.updateDailySchedule(current?.hour ?: 6, current?.minute ?: 0, enabled = false)
+                    if (saved != null) {
+                        toast("Jadwal harian dinonaktifkan")
+                        refreshStatus()
+                    }
+                },
+            )
+        }
+        pageBody.addView(jadwalCard)
+
+        pageBody.addView(sectionHeader("KALIBRASI"))
+        val kalibrasiCard = UiKit.groupedCard(this, bottomMarginDp = 14).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Template Terkalibrasi",
+                    subtitle = "Kumpulan area UI untuk resolusi aktif ${DisplayProfiles.PORTRAIT_LABEL}",
+                    trailingText = "${status.calibratedTemplatesCount} template",
+                    trailingColor = UiKit.TEXT_PRIMARY,
+                    showChevron = false,
+                ),
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Definisi Tugas Aktif",
+                    subtitle = "Login harian, pembukaan event & klaim misi",
+                    trailingText = "${status.configuredTasksCount} tugas",
+                    trailingColor = UiKit.TEXT_PRIMARY,
+                    showChevron = false,
+                ),
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Buka Kalibrasi Template & Tugas",
+                    subtitle = "Tangkap screenshot baru dan atur tombol target",
+                    trailingText = "Buka",
+                    trailingColor = UiKit.ACCENT_PRIMARY,
+                ) {
+                    startActivity(Intent(this@SetupActivity, CalibrationActivity::class.java))
+                },
+            )
+        }
+        pageBody.addView(kalibrasiCard)
+
+        pageBody.addView(sectionHeader("LOG BOT"))
+        val logCard = UiKit.groupedCard(this, bottomMarginDp = 14).apply {
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Lihat Log Bot",
+                    subtitle = "Catatan start/stop, mode, template, tap, OCR, rule reroll, dan error",
+                    trailingText = "Buka",
+                    trailingColor = UiKit.ACCENT_PRIMARY,
+                ) {
+                    showBotLogDialog()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Salin Log Bot",
+                    subtitle = "Salin log terakhir untuk dikirim saat ada error",
+                    trailingText = "Salin",
+                    trailingColor = UiKit.ACCENT_PRIMARY,
+                ) {
+                    copyBotLog()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "Hapus Log Bot",
+                    subtitle = "Bersihkan file log bot",
+                    trailingText = "Hapus",
+                    trailingColor = UiKit.DANGER_TEXT,
+                ) {
+                    viewModel.clearBotLog()
+                    toast("Log bot dibersihkan")
+                },
+            )
+        }
+        pageBody.addView(logCard)
 
         val quickGroup = UiKit.groupedCard(this, bottomMarginDp = 6).apply {
             addView(
@@ -571,8 +601,60 @@ class SetupActivity : Activity() {
                     switchMainTab(MainTab.LAINNYA)
                 },
             )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
+                    title = "KELUAR APLIKASI",
+                    subtitle = "Tutup FinalsLR. Terpisah dari saklar Overlay dan Bot Start/Stop.",
+                    trailingText = "Keluar",
+                    trailingColor = UiKit.DANGER_TEXT,
+                ) {
+                    viewModel.exitApp()
+                    finishAffinity()
+                },
+            )
         }
         pageBody.addView(quickGroup)
+    }
+
+    private fun copyBotLog() {
+        val text = viewModel.readBotLogTail()
+        if (text.isBlank()) {
+            toast("Log bot masih kosong")
+            return
+        }
+        val clipboard = getSystemService(android.content.ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("FinalsLR bot log", text))
+        toast("Log bot tersalin")
+    }
+
+    private fun showBotLogDialog() {
+        val text = viewModel.readBotLogTail().ifBlank { "(log bot masih kosong)" }
+        val logView = TextView(this).apply {
+            this.text = text
+            textSize = 11f
+            typeface = Typeface.MONOSPACE
+            setTextColor(UiKit.TEXT_PRIMARY)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setTextIsSelectable(true)
+        }
+        val scroll = ScrollView(this).apply { addView(logView) }
+        UiKit.dialogBuilder(this)
+            .setTitle("Log Bot")
+            .setView(scroll)
+            .setPositiveButton("Salin") { _, _ -> copyBotLog() }
+            .setNeutralButton("Bagikan") { _, _ ->
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "FinalsLR bot log")
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                startActivity(Intent.createChooser(share, "Bagikan log bot"))
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun renderProfilTab(status: SetupStatus) {

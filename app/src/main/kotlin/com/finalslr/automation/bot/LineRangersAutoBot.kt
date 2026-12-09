@@ -672,10 +672,12 @@ class LineRangersAutoBot(
     ) {
         val width = frame.width.takeIf { it > 0 } ?: defaultWidth
         val height = frame.height.takeIf { it > 0 } ?: defaultHeight
+        BotLog.log("NEW", "Tap (${point.x},${point.y}) frame=${width}x$height")
         inputController.tap(point, width, height)
     }
 
     private suspend fun tapMatch(match: MatchResult, frame: Bitmap) {
+        BotLog.log("NEW", "Template match=${match.found} skor=${match.confidence}")
         val point = match.centerPoint() ?: fail("TEMPLATE_NOT_FOUND")
         tapPoint(point, frame)
     }

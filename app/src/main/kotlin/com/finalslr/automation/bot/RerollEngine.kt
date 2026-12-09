@@ -171,6 +171,7 @@ class RerollEngine(
                 transition(AutomationState.STOP_GAME)
                 gameController.stop()
                 transition(AutomationState.SWAP_PROFILE)
+                BotLog.log("REROLL", "Percobaan $attempt/${config.maxAttempts}: reset sesi")
                 if (!sessionGateway.resetSession()) fail("REROLL_SESSION_RESET_FAILED")
                 transition(AutomationState.LAUNCH_GAME)
                 gameController.launch()
@@ -183,6 +184,7 @@ class RerollEngine(
                         val folder = sessionGateway.backupAccount(outcome.ranger)
                             ?: fail("REROLL_BACKUP_FAILED")
                         check(folder.isNotBlank())
+                        BotLog.log("REROLL", "Target ${outcome.ranger} backup ke folder $folder")
                         transition(AutomationState.FINISHED)
                         emit(RunEvent.Completed(profileId))
                         return@flow
@@ -207,7 +209,8 @@ class RerollEngine(
                     rollbackRequired = false,
                 ),
             )
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            BotLog.error("REROLL", "Error tak terduga state=$state", error)
             emit(
                 RunEvent.Failed(
                     profileId = profileId,
@@ -268,6 +271,7 @@ class RerollEngine(
                     val roi = pack.rect("ROI_KARTU1")
                     val ocrResult = ocr.read(frame, roi)
                     val text = ocrResult.text ?: ocrResult.candidates.joinToString(" ")
+                    BotLog.log("REROLL", "OCR kartu Team: ${text.take(80)}")
                     val target = judgeRerollTarget(text, pack.targets)
                     if (target != null) return AttemptOutcome.TargetFound(target)
                     if (text.isNotBlank()) return AttemptOutcome.NotTarget
@@ -368,6 +372,10 @@ class RerollEngine(
         pack: RerollPack,
         state: RerollRuleState,
     ) {
+        BotLog.log(
+            "REROLL",
+            "Rule ${rule.templateId} aksi=${rule.actionName} match=${match?.found} skor=${match?.confidence}",
+        )
         val center = match?.bounds?.let { ScreenPoint(it.centerX(), it.centerY()) }
         suspend fun tapFixedOrCenter() {
             val point = rule.fixedTap ?: center ?: return
@@ -496,10 +504,34 @@ class ModeRoutingTaskRunner(
     private val rerollRunner: TaskRunner,
     private val modeProvider: () -> com.finals.lr.domain.model.BotMode,
 ) : TaskRunner {
-    override fun run(profileId: ProfileId, definitions: List<TaskDefinition>): Flow<RunEvent> =
-        if (modeProvider() == com.finals.lr.domain.model.BotMode.REROLL) {
-            rerollRunner.run(profileId, definitions)
-        } else {
-            newRunner.run(profileId, definitions)
+    override fun run(profileId: ProfileId, definitions: List<TaskDefinition>): Flow<RunEvent> {
+        val mode = modeProvider()
+        val delegate = if (mode == com.finals.lr.domain.model.BotMode.REROLL) rerollRunner else newRunner
+        return kotlinx.coroutines.flow.flow {
+            BotLog.log("BOT", "Start mode=${mode.label} profil=${profileId.value}")
+            try {
+                delegate.run(profileId, definitions).collect { event ->
+                    when (event) {
+                        is RunEvent.StateChanged -> BotLog.log("BOT", "State=${event.state}")
+                        is RunEvent.TaskCompleted -> BotLog.log("BOT", "Task selesai: ${event.taskType}")
+                        is RunEvent.TaskSkipped -> BotLog.log("BOT", "Task dilewati: ${event.taskType}")
+                        is RunEvent.Completed -> BotLog.log("BOT", "Selesai profil=${event.profileId.value}")
+                        is RunEvent.AlreadyComplete -> BotLog.log("BOT", "Sudah selesai hari ini profil=${event.profileId.value}")
+                        is RunEvent.Failed -> BotLog.error(
+                            "BOT",
+                            "Gagal profil=${event.profileId.value} state=${event.state} kode=${event.errorCode} rollback=${event.rollbackRequired}",
+                        )
+                    }
+                    emit(event)
+                }
+                BotLog.log("BOT", "Stop mode=${mode.label} profil=${profileId.value}")
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                BotLog.log("BOT", "Dibatalkan mode=${mode.label} profil=${profileId.value}")
+                throw cancelled
+            } catch (error: Exception) {
+                BotLog.error("BOT", "Error mode=${mode.label} profil=${profileId.value}", error)
+                throw error
+            }
         }
+    }
 }

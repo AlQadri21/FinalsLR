@@ -1,5 +1,5 @@
 {
-  "mode": "REROLL",
+  "mode": "NEW",
   "bootTimeoutMs": 45000,
   "popupTimeoutMs": 90000,
   "giftBoxTimeoutMs": 30000,

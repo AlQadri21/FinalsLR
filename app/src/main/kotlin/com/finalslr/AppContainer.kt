@@ -5,6 +5,7 @@ import com.finals.lr.domain.model.DisplayProfiles
 import android.content.Context
 import android.provider.Settings
 import androidx.room.Room
+import com.finals.lr.automation.bot.BotLog
 import com.finals.lr.automation.bot.LineRangersAutoBot
 import com.finals.lr.automation.bot.ModeRoutingTaskRunner
 import com.finals.lr.automation.bot.RerollEngine
@@ -24,6 +25,7 @@ import com.finals.lr.data.vault.KeyStoreCipher
 import com.finals.lr.data.vault.ProfileImporter
 import com.finals.lr.data.vault.ProfileManifest
 import com.finals.lr.data.vault.ProfileVault
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.runner.BotPacingConfig
 import com.finals.lr.domain.runner.DailyTaskDependencies
@@ -68,6 +70,10 @@ import java.io.File
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
+
+    init {
+        BotLog.init(appContext)
+    }
 
     val database: AppDatabase by lazy {
         Room.databaseBuilder(appContext, AppDatabase::class.java, "finalslr.db").build()
@@ -264,7 +270,33 @@ class AppContainer(context: Context) {
 
     fun currentRemoteBotConfig(): RemoteBotConfig? = remoteBotConfigStore.load()
 
-    fun currentAutoBotConfig() = currentRemoteBotConfig()?.autoBot ?: com.finals.lr.automation.bot.AutoBotConfig()
+    private val localModePrefs
+        get() = appContext.getSharedPreferences(LOCAL_MODE_PREFS, Context.MODE_PRIVATE)
+
+    /** Pilihan mode lokal di aplikasi; null bila belum pernah dipilih. */
+    fun localBotMode(): BotMode? =
+        localModePrefs.getString(KEY_LOCAL_BOT_MODE, null)
+            ?.let { raw -> BotMode.entries.firstOrNull { it.name == raw } }
+
+    fun setLocalBotMode(mode: BotMode) {
+        localModePrefs.edit().putString(KEY_LOCAL_BOT_MODE, mode.name).apply()
+        BotLog.log("MODE", "Mode bot dipilih lokal: ${mode.label}")
+    }
+
+    /** Saklar overlay ON/OFF tersimpan; terpisah dari Bot Start/Stop dan keluar aplikasi. */
+    fun overlayEnabled(): Boolean = localModePrefs.getBoolean(KEY_OVERLAY_ENABLED, false)
+
+    fun setOverlayEnabled(enabled: Boolean) {
+        localModePrefs.edit().putBoolean(KEY_OVERLAY_ENABLED, enabled).apply()
+        BotLog.log("OVERLAY", if (enabled) "Overlay ON" else "Overlay OFF (bot yang jalan tidak dihentikan paksa)")
+    }
+
+    /** Mode lokal (bila ada) mengalahkan mode dari bot-config OTA. */
+    fun currentAutoBotConfig(): com.finals.lr.automation.bot.AutoBotConfig {
+        val base = currentRemoteBotConfig()?.autoBot ?: com.finals.lr.automation.bot.AutoBotConfig()
+        val local = localBotMode() ?: return base
+        return base.copy(mode = local)
+    }
 
     fun currentBotPacingConfig(): BotPacingConfig = currentRemoteBotConfig()?.pacing ?: BotPacingConfig.DEFAULT
 
@@ -321,5 +353,9 @@ class AppContainer(context: Context) {
     private companion object {
         const val DISPLAY_PROFILE = DisplayProfiles.PORTRAIT_PROFILE
         const val LANDSCAPE_DISPLAY_PROFILE = DisplayProfiles.LANDSCAPE_PROFILE
+        const val LOCAL_MODE_PREFS = "finalslr_local"
+        const val KEY_LOCAL_BOT_MODE = "bot_mode"
+        const val KEY_OVERLAY_ENABLED = "overlay_enabled"
     }
+
 }

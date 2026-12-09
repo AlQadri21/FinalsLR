@@ -6,16 +6,13 @@ enum class MainTab {
     LAINNYA,
 }
 
-enum class FeatureTab(val label: String) {
-    OVERLAY("Overlay"),
-    AUTO_BOT("Auto Bot"),
-    JADWAL("Jadwal"),
-    KALIBRASI("Kalibrasi"),
-}
-
+/**
+ * Navigasi setup. Tab Kontrol adalah SATU halaman scroll (pola PGTools:
+ * satu panel kontrol berisi Mode > Task > Pengaturan), bukan tab fitur
+ * terpisah Overlay/Auto Bot/Jadwal/Kalibrasi.
+ */
 data class SetupNavState(
     val mainTab: MainTab = MainTab.KONTROL,
-    val featureTab: FeatureTab = FeatureTab.OVERLAY,
 )
 
 object SetupNavigation {
