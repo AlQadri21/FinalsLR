@@ -8,6 +8,7 @@ import androidx.room.Room
 import com.finals.lr.automation.bot.BotLog
 import com.finals.lr.automation.bot.LineRangersAutoBot
 import com.finals.lr.automation.bot.ModeRoutingTaskRunner
+import com.finals.lr.automation.bot.RerollConfig
 import com.finals.lr.automation.bot.RerollEngine
 import com.finals.lr.automation.bot.RerollPack
 import com.finals.lr.automation.bot.RootRerollSessionGateway
@@ -256,6 +257,11 @@ class AppContainer(context: Context) {
             ensureTemplatesInstalled = {
                 BundledTemplateInstaller.ensureInstalled(appContext, templateRepository)
             },
+            config = RerollConfig(
+                requireVpn = true,
+                continueAfterTargetFound = true,
+                backupNonTargetAccounts = true,
+            ),
         )
     }
 

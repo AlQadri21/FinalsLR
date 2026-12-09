@@ -2,7 +2,8 @@
 
 ## Current status
 
-**Version:** `v0.7.2` / `versionCode 15` (rilis OTA disiapkan di `server/releases/` dengan `packVersion 8`; belum di-push dari perubahan ini)
+**Version:** `v0.7.3` / `versionCode 16` (penyempurnaan fitur `REROLL`: `external_swap`, guard VPN pra/pasca-reset, arsip `/sdcard/BackupLR/` & `/sdcard/BackupLRS/`, full state machine & visual recovery)
+**v0.7.3:** mode `REROLL` diselaraskan penuh dengan `Rerol Master`: reset memakai `external_swap` (`mv` aset → `pm clear` → `mv` balik + conditional `chown`/`restorecon`, timeout root 180s), verifikasi tunnel VPN (`CheckVpnTunnel`) wajib aktif sebelum reset & sebelum launch, perbaikan parsing `<string name="USER_GAME_ID">` + auto-dedup folder & arsip zonk ke `/sdcard/BackupLRS/`, lanjut otomatis antar percobaan (`continueAfterTargetFound = true`), state machine gacha rubi vs gacha tiket (`gacha_ticket_cost` + ikon biru + `_gacha_skip` + spam-tap reveal), sinkronisasi Terms landscape `2340x1080` + loop scroll 4 tahap, tap relatif `_allow_notifikasi`, serta `RerollVision` + `RerollJudge` (`kartu_stabil`, fuzzy OCR, swipe fallback, recovery).
 **v0.7.2:** bot NEW/REROLL mencentang checkbox "Don't show today" dan "Don't show again" (termasuk "Don't show again today" dan varian Indonesia) yang terdeteksi OCR sebelum menutup popup — kedua checkbox dicentang masing-masing sekali bila muncul bersamaan, offset checkbox `dontShowTodayCheckboxOffsetX` (default 48) di bot-config. Tanda tangan APK permanen: keystore di luar repo `~/workspace/.finalslr-signing/finalslr.keystore`, cert sama dengan v0.7.1 agar update via server selalu diterima (v0.7.0 memakai kunci debug lama yang sudah hilang). Belum teruji di HP.
 **Bot modes:** `NEW` (login harian + claim Gift Box) dan `REROLL` (pack template+rules 2340x1080 dari James, target Izuku/Katsuki/Shoto, backup `/sdcard/BackupLR/<USER_GAME_ID>-<ranger>-<DD-MM>`) boleh jalan. `MID`/`PROGRES` ditolak aman (*fail-closed*). Kebijakan akun kuning: hanya boleh `NEW`; indikator tidak terbaca = akun dilewati. Detektor indikator kuning masih menunggu screenshot kalibrasi HP.
 **Display:** keseluruhan automation di ukuran device James — landscape `2340x1080`, portrait `1080x2340` (`DisplayProfiles`, aspek 13:6; frame aspek sama dinormalisasi, aspek lain tidak diskalakan).
@@ -229,6 +230,14 @@
 - What local time should the daily schedule use?
 
 ## Change log
+
+### 2026-12-10
+
+- **Penyempurnaan fitur `REROLL` (`v0.7.3` / `versionCode 16`, branch `feat/reroll-external-swap-and-flow`):**
+  - `RootCommand.kt` + `MagiskRootShell.kt`: tambah `CheckVpnTunnel` (`ip -o link show`, deteksi `tun\d*`/`wg\d*`), `PressBackKey` (`input keyevent 4`), `ResetRerollSession` memakai `external_swap` (`mv` `/storage/emulated/0/Android/data/com.linecorp.LGRGS` → `.rerollbak` → `pm clear` dengan auto-undo bila gagal → `mv` balik → conditional `chown -R`/`restorecon -R` pada `/data/media/0/Android/data/com.linecorp.LGRGS` hanya jika UID berubah, timeout `180s`), perbaiki `ReadRerollUserGameId` untuk `<string name="USER_GAME_ID">...</string>`, dan perluas `BackupRerollAccount` mendukung target (`/sdcard/BackupLR/`) & non-target (`/sdcard/BackupLRS/`) dengan auto-deduplikasi `-2`, `-3` dan validasi path ketat.
+  - `TermsOfUseDetector.kt`: sinkronisasi perbaikan mode landscape dari `terms.py` (ambang `minRowTeal`/`minPillWidth` berbasis `height`, fallback tepi kanan `0.93..0.99` / `0.963 * width` saat pil tertutup ikon rotasi, dan `findAgreeButton` berbasis `minOf(width, height)`).
+  - `RerollVision.kt` & `RerollJudge.kt`: detektor ikon tiket gacha biru, lencana merah 7D, kecerahan tombol, layar kosong, spinner loading, panah tutorial berbasis kecerahan, cincin sorot kuning `sorot_tutorial`, tombol X kuning, normalisasi/fuzzy OCR (`1zuku`/`Sh0to`/`lzuku`), penyaringan nama ranger bersih, dan recovery `LIAPP ALERT` / `Apple OAuth` / `tanpa_guest` / `TOMBOL_MAJU`.
+  - `RerollPack.kt`, `RerollEngine.kt`, `AppContainer.kt`: parsing `aboveOverlay`, `templates` manifest (`gacha_ticket_cost`, `quest_1_3`, `quest_2_3`, `home_quest_2_3`, `home_level_3`), dan `backupPolicy`; guard VPN pra-reset (`VPN_NOT_CONNECTED`) & pasca-reset (`VPN_NOT_CONNECTED_POST_RESET`); alur gacha rubi vs gacha tiket penuh + `_gacha_skip` + reveal spam-tap; loop scroll Terms landscape tanpa pernah menyentuh fallback portrait; `_allow_notifikasi` relatif; `kartu_stabil` + fallback swipe baris TEAM; arsip target ke `/sdcard/BackupLR/`, zonk ke `/sdcard/BackupLRS/`, dan lanjut otomatis antar putaran (`continueAfterTargetFound = true`).
 
 ### 2026-12-09
 

@@ -3,12 +3,17 @@ package com.finals.lr.automation
 import android.graphics.Bitmap
 import android.graphics.Rect
 import com.finals.lr.automation.bot.ModeRoutingTaskRunner
+import com.finals.lr.automation.bot.PixelBox
 import com.finals.lr.automation.bot.RerollConfig
 import com.finals.lr.automation.bot.RerollEngine
 import com.finals.lr.automation.bot.RerollPack
 import com.finals.lr.automation.bot.RerollRule
 import com.finals.lr.automation.bot.RerollRuleState
+import com.finals.lr.automation.bot.RerollSessionGateway
+import com.finals.lr.automation.bot.RerollTemplateSpec
 import com.finals.lr.automation.bot.RootRerollSessionGateway
+import com.finals.lr.automation.bot.TermsCheckbox
+import com.finals.lr.automation.bot.TermsOfUseLayout
 import com.finals.lr.automation.bot.judgeRerollTarget
 import com.finals.lr.automation.bot.selectRerollRule
 import com.finals.lr.automation.ocr.OcrEngine
@@ -29,6 +34,8 @@ import com.finals.lr.platform.game.GameProcessController
 import com.finals.lr.platform.game.InputController
 import com.finals.lr.platform.game.ScreenCapture
 import com.finals.lr.platform.root.BackupRerollAccount
+import com.finals.lr.platform.root.CheckVpnTunnel
+import com.finals.lr.platform.root.PressBackKey
 import com.finals.lr.platform.root.ReadRerollUserGameId
 import com.finals.lr.platform.root.ResetRerollSession
 import com.finals.lr.platform.root.RootCommand
@@ -41,10 +48,12 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalTime
 
 class RerollEngineTest {
     private fun rule(
@@ -56,9 +65,59 @@ class RerollEngineTest {
         repeatable: Boolean = false,
         hasTemplate: Boolean = true,
         fixedTap: ScreenPoint? = null,
-    ) = RerollRule(index, templateId, hasTemplate, action, cooldownMs, once, repeatable, 0.85f, null, fixedTap)
+        aboveOverlay: Boolean = false,
+    ) = RerollRule(
+        index = index,
+        templateId = templateId,
+        hasTemplate = hasTemplate,
+        actionName = action,
+        cooldownMs = cooldownMs,
+        once = once,
+        repeatable = repeatable,
+        threshold = 0.85f,
+        roi = null,
+        fixedTap = fixedTap,
+        aboveOverlay = aboveOverlay,
+    )
 
-    private fun match() = MatchResult(true, 0.95f, rect(100, 100, 200, 200))
+    private fun match(
+        left: Int = 100,
+        top: Int = 100,
+        right: Int = 200,
+        bottom: Int = 200,
+    ) = MatchResult(true, 0.95f, rect(left, top, right, bottom))
+
+    private fun passingPreflight() = object : RunnerPreflight {
+        override suspend fun checkRoot() = true
+        override suspend fun checkPermissions() = true
+    }
+
+    private fun stubInput(
+        taps: MutableList<ScreenPoint> = mutableListOf(),
+        swipes: MutableList<Pair<ScreenPoint, ScreenPoint>> = mutableListOf(),
+    ) = object : InputController {
+        override suspend fun tap(point: ScreenPoint) {
+            taps += point
+        }
+
+        override suspend fun tap(point: ScreenPoint, displayWidth: Int, displayHeight: Int) {
+            taps += point
+        }
+
+        override suspend fun swipe(from: ScreenPoint, to: ScreenPoint, durationMs: Long) {
+            swipes += from to to
+        }
+
+        override suspend fun swipe(
+            from: ScreenPoint,
+            to: ScreenPoint,
+            durationMs: Long,
+            displayWidth: Int,
+            displayHeight: Int,
+        ) {
+            swipes += from to to
+        }
+    }
 
     @Test
     fun selectsHighestPriorityMatchedRule() {
@@ -79,12 +138,10 @@ class RerollEngineTest {
         val other = rule(1, "tap_to_start")
         val state = RerollRuleState()
         state.recordFired(popup, 10_000L)
-        // Cooldown + non-repeatable berturut-turut: popup dilewati.
         assertEquals(
             "tap_to_start",
             selectRerollRule(listOf(popup, other), mapOf(0 to match(), 1 to match()), state, 10_500L)?.templateId,
         )
-        // Setelah rule lain jalan dan cooldown lewat, popup boleh lagi.
         state.recordFired(other, 10_600L)
         assertEquals(
             "popup_ok",
@@ -105,72 +162,322 @@ class RerollEngineTest {
     }
 
     @Test
-    fun judgeFindsTargetFromOcrText() {
+    fun judgeFindsTargetFromOcrTextIncludingFuzzyMatches() {
         val targets = listOf("izuku", "katsuki", "shoto")
         assertEquals("izuku", judgeRerollTarget("IZUKU MIDORIYA", targets))
-        assertEquals("shoto", judgeRerollTarget("Todoroki Shoto", targets))
+        assertEquals("izuku", judgeRerollTarget("1zuku", targets))
+        assertEquals("izuku", judgeRerollTarget("lzuku", targets))
+        assertEquals("shoto", judgeRerollTarget("Todoroki Sh0to", targets))
+        assertEquals("katsuki", judgeRerollTarget("UA High 1-A Katsuki", targets))
         assertNull(judgeRerollTarget("Leonard", targets))
         assertNull(judgeRerollTarget("", targets))
         assertNull(judgeRerollTarget(null, targets))
     }
 
     @Test
-    fun packParsesRulesGeometryAndTargets() {
+    fun packParsesRulesAboveOverlayManifestSpecsAndBackupPolicy() {
         val pack = RerollPack.parse(
             rulesJson = """{"rules":[{"index":0,"templateId":"popup_ok","hasTemplate":true,
                 "actionName":"tap_match_center","cooldownMs":1000,"once":false,
-                "repeatable":false,"threshold":0.85,"roi":[1000,600,620,330],"fixedTap":null},
+                "repeatable":false,"aboveOverlay":true,"threshold":0.85,"roi":[1000,600,620,330],"fixedTap":null},
                 {"index":1,"templateId":"download_data","hasTemplate":false,
                 "actionName":"action","cooldownMs":2000,"once":false,"repeatable":false,
-                "threshold":0.85,"roi":null,"fixedTap":[1356,771]}]}""",
+                "aboveOverlay":true,"threshold":0.85,"roi":null,"fixedTap":[1356,771]}]}""",
             geometriJson = """{"items":[
                 {"nama":"PULL_MULTI","nilai":[1073,900]},
                 {"nama":"ARROW_OFFSET_Y","nilai":338},
                 {"nama":"ROI_KARTU1","nilai":[443,802,322,90]},
                 {"nama":"RANGER_SLOTS","nilai":[[804,952],[1010,952]]}],
                 "termsFallbackPortrait":{"taps":[[996,445],[404,1334]]}}""",
-            manifestJson = """{"targets":["izuku","katsuki","shoto"]}""",
+            manifestJson = """{"targets":["izuku","katsuki","shoto"],
+                "backupPolicy":{"targetRemoteDir":"/sdcard/BackupLR","discardRemoteDir":"/sdcard/BackupLRS"},
+                "templates":[{"id":"gacha_ticket_cost","threshold":0.92,"roi":[549,388,102,91]}]}""",
         )
         assertEquals(2, pack.rules.size)
+        assertTrue(pack.rules[0].aboveOverlay)
         assertEquals(ScreenPoint(1356, 771), pack.rules[1].fixedTap)
         assertEquals(ScreenPoint(1073, 900), pack.point("PULL_MULTI"))
         assertEquals(338, pack.value("ARROW_OFFSET_Y"))
-        assertTrue(pack.rect("ROI_KARTU1") != null)
-        assertEquals(2, pack.pointList("RANGER_SLOTS").size)
+        assertEquals(PixelBox(443, 802, 765, 892), pack.box("ROI_KARTU1"))
+        assertEquals("/sdcard/BackupLR", pack.targetBackupDir)
+        assertEquals("/sdcard/BackupLRS", pack.discardBackupDir)
+        assertNotNull(pack.templateSpec("gacha_ticket_cost"))
+        assertEquals(0.92f, pack.templateSpec("gacha_ticket_cost")!!.threshold)
         assertEquals(listOf("izuku", "katsuki", "shoto"), pack.targets)
         assertEquals(2, pack.termsFallbackTaps.size)
     }
 
     @Test
-    fun enginePullsJudgesOcrAndBacksUpTarget() = runBlocking {
-        val frames = ArrayDeque(
+    fun preResetVpnFailureAbortsWithoutResetOrLaunch() = runBlocking {
+        var resets = 0
+        var stops = 0
+        var launches = 0
+        var clock = 0L
+        val pack = RerollPack(
+            rules = listOf(rule(0, "team_header")),
+            targets = listOf("izuku"),
+            geometryPoints = emptyMap(),
+            geometryValues = emptyMap(),
+            geometryPointLists = emptyMap(),
+            geometryRects = emptyMap(),
+            termsFallbackTaps = emptyList(),
+        )
+        val engine = RerollEngine(
+            preflight = passingPreflight(),
+            gameController = object : GameProcessController {
+                override suspend fun stop() { stops++ }
+                override suspend fun launch() { launches++ }
+                override suspend fun restart() = Unit
+            },
+            frameSource = object : ScreenCapture {
+                override suspend fun capture() = allocateStub(Bitmap::class.java) as Bitmap
+            },
+            inputController = stubInput(),
+            matcher = object : TemplateMatcher {
+                override fun find(frame: Bitmap, template: Template, minConfidence: Float) =
+                    MatchResult(false, 0f, null)
+            },
+            ocr = object : OcrEngine {
+                override suspend fun read(frame: Bitmap, region: Rect?) = OcrResult(OcrStatus.EMPTY, null)
+            },
+            templateResolver = TemplateResolver { null },
+            sessionGateway = object : RerollSessionGateway {
+                override suspend fun isVpnConnected() = false
+                override suspend fun resetSession(): Boolean { resets++; return true }
+                override suspend fun backupAccount(ranger: String): String? = null
+            },
+            packProvider = { pack },
+            config = RerollConfig(requireVpn = true, vpnWaitTimeoutMs = 2_000L, vpnPollIntervalMs = 500L),
+            clockMillis = { clock += 1_000L; clock },
+            sleeper = {},
+        )
+
+        val events = engine.run(ProfileId("reroll"), emptyList()).toList()
+        val failed = events.filterIsInstance<RunEvent.Failed>().single()
+        assertEquals("VPN_NOT_CONNECTED", failed.errorCode)
+        assertEquals(0, resets)
+        assertEquals(0, stops)
+        assertEquals(0, launches)
+    }
+
+    @Test
+    fun postResetVpnDropAbortsBeforeLaunch() = runBlocking {
+        var vpnChecks = 0
+        var resets = 0
+        var launches = 0
+        var clock = 0L
+        val pack = RerollPack(
+            rules = listOf(rule(0, "team_header")),
+            targets = listOf("izuku"),
+            geometryPoints = emptyMap(),
+            geometryValues = emptyMap(),
+            geometryPointLists = emptyMap(),
+            geometryRects = emptyMap(),
+            termsFallbackTaps = emptyList(),
+        )
+        val engine = RerollEngine(
+            preflight = passingPreflight(),
+            gameController = object : GameProcessController {
+                override suspend fun stop() = Unit
+                override suspend fun launch() { launches++ }
+                override suspend fun restart() = Unit
+            },
+            frameSource = object : ScreenCapture {
+                override suspend fun capture() = allocateStub(Bitmap::class.java) as Bitmap
+            },
+            inputController = stubInput(),
+            matcher = object : TemplateMatcher {
+                override fun find(frame: Bitmap, template: Template, minConfidence: Float) =
+                    MatchResult(false, 0f, null)
+            },
+            ocr = object : OcrEngine {
+                override suspend fun read(frame: Bitmap, region: Rect?) = OcrResult(OcrStatus.EMPTY, null)
+            },
+            templateResolver = TemplateResolver { null },
+            sessionGateway = object : RerollSessionGateway {
+                override suspend fun isVpnConnected(): Boolean {
+                    vpnChecks++
+                    return vpnChecks == 1
+                }
+                override suspend fun resetSession(): Boolean { resets++; return true }
+                override suspend fun backupAccount(ranger: String): String? = null
+            },
+            packProvider = { pack },
+            config = RerollConfig(requireVpn = true, vpnWaitTimeoutMs = 2_000L, vpnPollIntervalMs = 500L),
+            clockMillis = { clock += 1_000L; clock },
+            sleeper = {},
+        )
+
+        val events = engine.run(ProfileId("reroll"), emptyList()).toList()
+        val failed = events.filterIsInstance<RunEvent.Failed>().single()
+        assertEquals("VPN_NOT_CONNECTED_POST_RESET", failed.errorCode)
+        assertEquals(1, resets)
+        assertEquals(0, launches)
+    }
+
+    @Test
+    fun rubyGachaTapsOkLeftAndTicketGachaBacksUpTargetThenContinues() = runBlocking {
+        val trace = mutableListOf<String>()
+        val taps = mutableListOf<ScreenPoint>()
+        val backups = mutableListOf<String>()
+        val frames = ArrayDeque<Set<String>>(
             listOf(
+                // Attempt 1: tutorial ruby gacha -> OK left -> TEAM leave -> ticket confirm -> go_to_team -> TEAM judge
                 setOf("gacha_header"),
+                setOf("go_to_team"),
+                setOf("team_header"),
+                setOf("gacha_confirm", "gacha_ticket_cost"),
+                setOf("go_to_team"),
+                setOf("team_header"),
+                // Attempt 2: ticket confirm -> go_to_team -> TEAM judge
+                setOf("gacha_confirm", "gacha_ticket_cost"),
+                setOf("go_to_team"),
                 setOf("team_header"),
             ),
         )
         var currentVisible: Set<String> = emptySet()
-        val taps = mutableListOf<ScreenPoint>()
-        var resets = 0
-        var backedUpRanger: String? = null
+        val ocrQueue = ArrayDeque(listOf("Izuku Midoriya", "Katsuki Bakugo"))
         var clock = 0L
         val pack = RerollPack(
             rules = listOf(
-                rule(0, "gacha_header", action = "_pull"),
-                rule(1, "team_header", action = "_leave_team"),
+                rule(0, "gacha_confirm", action = "_gacha_confirm", fixedTap = ScreenPoint(1356, 812), aboveOverlay = true),
+                rule(1, "go_to_team", action = "_go_to_team"),
+                rule(2, "gacha_header", action = "_pull"),
+                rule(3, "team_header", action = "_leave_team"),
             ),
             targets = listOf("izuku", "katsuki", "shoto"),
-            geometryPoints = mapOf("PULL_MULTI" to ScreenPoint(1073, 900)),
+            geometryPoints = mapOf(
+                "PULL_MULTI" to ScreenPoint(1073, 900),
+                "PULL_SINGLE" to ScreenPoint(713, 900),
+                "BACK_BUTTON" to ScreenPoint(196, 57),
+            ),
+            geometryValues = mapOf("OK_DARI_PUSAT" to 680),
+            geometryPointLists = emptyMap(),
+            geometryRects = mapOf("ROI_KARTU1" to rect(443, 802, 765, 892)),
+            termsFallbackTaps = emptyList(),
+            templateSpecs = mapOf("gacha_ticket_cost" to RerollTemplateSpec("gacha_ticket_cost", 0.92f, null, null)),
+        )
+        val customMatches = mapOf(
+            "go_to_team" to match(1400, 870, 1600, 930),
+        )
+        val engine = RerollEngine(
+            preflight = passingPreflight(),
+            gameController = object : GameProcessController {
+                override suspend fun stop() { trace += "stop" }
+                override suspend fun launch() { trace += "launch" }
+                override suspend fun restart() = Unit
+            },
+            frameSource = object : ScreenCapture {
+                override suspend fun capture(): Bitmap {
+                    currentVisible = if (frames.isEmpty()) emptySet() else frames.removeFirst()
+                    return allocateStub(Bitmap::class.java) as Bitmap
+                }
+            },
+            inputController = stubInput(taps = taps),
+            matcher = object : TemplateMatcher {
+                override fun find(frame: Bitmap, template: Template, minConfidence: Float): MatchResult =
+                    if (template.id in currentVisible) {
+                        customMatches[template.id] ?: match()
+                    } else {
+                        MatchResult(false, 0.1f, null)
+                    }
+
+                override fun findInRegion(frame: Bitmap, template: Template, minConfidence: Float, region: Rect?) =
+                    find(frame, template, minConfidence)
+            },
+            ocr = object : OcrEngine {
+                override suspend fun read(frame: Bitmap, region: Rect?) =
+                    OcrResult(OcrStatus.SUCCESS, ocrQueue.removeFirstOrNull() ?: "")
+            },
+            templateResolver = TemplateResolver { id -> Template(id, "2340x1080", "/dummy/$id.png") },
+            sessionGateway = object : RerollSessionGateway {
+                override suspend fun isVpnConnected(): Boolean {
+                    trace += "vpn"
+                    return true
+                }
+
+                override suspend fun resetSession(): Boolean {
+                    trace += "reset"
+                    return true
+                }
+
+                override suspend fun backupAccount(ranger: String): String {
+                    trace += "backup:$ranger"
+                    backups += ranger
+                    return "123-$ranger-10-12"
+                }
+            },
+            packProvider = { pack },
+            config = RerollConfig(
+                maxAttempts = 2,
+                continueAfterTargetFound = true,
+                pollIntervalMs = 1L,
+                postTapDelayMs = 1L,
+            ),
+            clockMillis = { clock += 2_000L; clock },
+            sleeper = {},
+            ticketPullDetector = { _, _ -> false },
+        )
+
+        val events = engine.run(ProfileId("reroll"), emptyList()).toList()
+        assertTrue(events.any { it is RunEvent.Completed })
+        assertEquals(listOf("izuku", "katsuki"), backups)
+        // Lifecycle urutan: attempt 1 (vpn -> stop -> reset -> vpn -> launch -> backup:izuku) -> attempt 2 (...)
+        assertEquals(
+            listOf("vpn", "stop", "reset", "vpn", "launch", "backup:izuku", "vpn", "stop", "reset", "vpn", "launch", "backup:katsuki"),
+            trace,
+        )
+        // Tutorial ruby go_to_team (1500,900) taps OK left (1500 - 680 = 820, 900) & leaves TEAM via BACK (196,57)
+        assertEquals(
+            listOf(
+                ScreenPoint(1073, 900),
+                ScreenPoint(820, 900),
+                ScreenPoint(196, 57),
+                ScreenPoint(1356, 812),
+                ScreenPoint(1500, 900),
+                ScreenPoint(1356, 812),
+                ScreenPoint(1500, 900),
+            ),
+            taps,
+        )
+    }
+
+    @Test
+    fun nonTargetConsistentReadArchivesToDiscardDirAndContinuesToTarget() = runBlocking {
+        val discards = mutableListOf<String>()
+        val targetsSaved = mutableListOf<String>()
+        val frames = ArrayDeque<Set<String>>(
+            listOf(
+                // Attempt 1: ticket confirm -> go_to_team -> team_header (2 consistent Cony frames)
+                setOf("gacha_confirm", "gacha_ticket_cost"),
+                setOf("go_to_team"),
+                setOf("team_header"),
+                setOf("team_header"),
+                // Attempt 2: ticket confirm -> go_to_team -> team_header (Shoto)
+                setOf("gacha_confirm", "gacha_ticket_cost"),
+                setOf("go_to_team"),
+                setOf("team_header"),
+            ),
+        )
+        var currentVisible: Set<String> = emptySet()
+        val ocrQueue = ArrayDeque(listOf("CONY", "Cony", "Shoto Todoroki"))
+        var clock = 0L
+        val pack = RerollPack(
+            rules = listOf(
+                rule(0, "gacha_confirm", action = "_gacha_confirm", fixedTap = ScreenPoint(1356, 812), aboveOverlay = true),
+                rule(1, "go_to_team", action = "_go_to_team"),
+                rule(2, "team_header", action = "_leave_team"),
+            ),
+            targets = listOf("izuku", "katsuki", "shoto"),
+            geometryPoints = emptyMap(),
             geometryValues = emptyMap(),
             geometryPointLists = emptyMap(),
             geometryRects = mapOf("ROI_KARTU1" to rect(443, 802, 765, 892)),
             termsFallbackTaps = emptyList(),
+            templateSpecs = mapOf("gacha_ticket_cost" to RerollTemplateSpec("gacha_ticket_cost", 0.92f, null, null)),
         )
         val engine = RerollEngine(
-            preflight = object : RunnerPreflight {
-                override suspend fun checkRoot() = true
-                override suspend fun checkPermissions() = true
-            },
+            preflight = passingPreflight(),
             gameController = object : GameProcessController {
                 override suspend fun stop() = Unit
                 override suspend fun launch() = Unit
@@ -182,98 +489,305 @@ class RerollEngineTest {
                     return allocateStub(Bitmap::class.java) as Bitmap
                 }
             },
-            inputController = object : InputController {
-                override suspend fun tap(point: ScreenPoint) {
-                    taps += point
-                }
-
-                override suspend fun tap(point: ScreenPoint, displayWidth: Int, displayHeight: Int) {
-                    taps += point
-                }
-
-                override suspend fun swipe(from: ScreenPoint, to: ScreenPoint, durationMs: Long) = Unit
-                override suspend fun swipe(
-                    from: ScreenPoint,
-                    to: ScreenPoint,
-                    durationMs: Long,
-                    displayWidth: Int,
-                    displayHeight: Int,
-                ) = Unit
-            },
+            inputController = stubInput(),
             matcher = object : TemplateMatcher {
-                override fun find(frame: Bitmap, template: Template, minConfidence: Float): MatchResult =
+                override fun find(frame: Bitmap, template: Template, minConfidence: Float) =
                     if (template.id in currentVisible) match() else MatchResult(false, 0.1f, null)
 
-                override fun findInRegion(
-                    frame: Bitmap,
-                    template: Template,
-                    minConfidence: Float,
-                    region: Rect?,
-                ): MatchResult = find(frame, template, minConfidence)
+                override fun findInRegion(frame: Bitmap, template: Template, minConfidence: Float, region: Rect?) =
+                    find(frame, template, minConfidence)
+            },
+            ocr = object : OcrEngine {
+                override suspend fun read(frame: Bitmap, region: Rect?) =
+                    OcrResult(OcrStatus.SUCCESS, ocrQueue.removeFirstOrNull() ?: "")
+            },
+            templateResolver = TemplateResolver { id -> Template(id, "2340x1080", "/dummy/$id.png") },
+            sessionGateway = object : RerollSessionGateway {
+                override suspend fun isVpnConnected() = true
+                override suspend fun resetSession() = true
+                override suspend fun backupAccount(ranger: String): String {
+                    targetsSaved += ranger
+                    return "20f-shoto-10-12"
+                }
+
+                override suspend fun backupDiscardAccount(rangerLabel: String): String {
+                    discards += rangerLabel
+                    return "10f-$rangerLabel-10-12"
+                }
+            },
+            packProvider = { pack },
+            config = RerollConfig(
+                maxAttempts = 2,
+                backupNonTargetAccounts = true,
+                continueAfterTargetFound = true,
+                pollIntervalMs = 1L,
+                postTapDelayMs = 1L,
+            ),
+            clockMillis = { clock += 2_000L; clock },
+            sleeper = {},
+        )
+
+        val events = engine.run(ProfileId("reroll"), emptyList()).toList()
+        assertTrue(events.any { it is RunEvent.Completed })
+        assertEquals(listOf("cony"), discards)
+        assertEquals(listOf("shoto"), targetsSaved)
+    }
+
+    @Test
+    fun landscapeTermsScrollsToAgreeAndNeverTapsPortraitFallback() = runBlocking {
+        val taps = mutableListOf<ScreenPoint>()
+        val swipes = mutableListOf<Pair<ScreenPoint, ScreenPoint>>()
+        // Test 1: Landscape Terms scrolls when Agree is below fold, then taps Agree.
+        // Test 2: Landscape Terms returning null NEVER taps portrait fallback taps.
+        val frames = ArrayDeque<Set<String>>(
+            listOf(
+                // Attempt 1: terms_page -> detector round 0 (no Agree) -> scroll capture -> round 1 (Agree) -> pull + team
+                setOf("terms_page"),
+                setOf("terms_page"),
+                setOf("gacha_confirm", "gacha_ticket_cost"),
+                setOf("go_to_team"),
+                setOf("team_header"),
+                // Attempt 2: terms_page where detector returns null -> must NOT tap portrait fallback (996, 445)
+                setOf("terms_page"),
+                setOf("gacha_confirm", "gacha_ticket_cost"),
+                setOf("go_to_team"),
+                setOf("team_header"),
+            ),
+        )
+        var currentVisible: Set<String> = emptySet()
+        val detectorLayouts = ArrayDeque<TermsOfUseLayout?>(
+            listOf(
+                TermsOfUseLayout(
+                    headerBounds = PixelBox(0, 36, 2339, 100),
+                    checkboxes = listOf(TermsCheckbox(PixelBox(2236, 420, 2270, 454), ScreenPoint(2253, 437), isChecked = false)),
+                    agreeBounds = null,
+                    agreeCenter = null,
+                ),
+                TermsOfUseLayout(
+                    headerBounds = PixelBox(0, 0, 2339, 20),
+                    checkboxes = emptyList(),
+                    agreeBounds = PixelBox(280, 950, 420, 1010),
+                    agreeCenter = ScreenPoint(350, 980),
+                ),
+                null,
+            ),
+        )
+        val ocrQueue = ArrayDeque(listOf("Cony", "Cony", "Izuku"))
+        var clock = 0L
+        val pack = RerollPack(
+            rules = listOf(
+                rule(0, "terms_page", action = "_accept_terms", aboveOverlay = true),
+                rule(1, "gacha_confirm", action = "_gacha_confirm", fixedTap = ScreenPoint(1356, 812), aboveOverlay = true),
+                rule(2, "go_to_team", action = "_go_to_team"),
+                rule(3, "team_header", action = "_leave_team"),
+            ),
+            targets = listOf("izuku", "katsuki", "shoto"),
+            geometryPoints = emptyMap(),
+            geometryValues = emptyMap(),
+            geometryPointLists = emptyMap(),
+            geometryRects = mapOf("ROI_KARTU1" to rect(443, 802, 765, 892)),
+            termsFallbackTaps = listOf(ScreenPoint(996, 445), ScreenPoint(404, 1334)),
+            templateSpecs = mapOf("gacha_ticket_cost" to RerollTemplateSpec("gacha_ticket_cost", 0.92f, null, null)),
+        )
+        val engine = RerollEngine(
+            preflight = passingPreflight(),
+            gameController = object : GameProcessController {
+                override suspend fun stop() = Unit
+                override suspend fun launch() = Unit
+                override suspend fun restart() = Unit
+            },
+            frameSource = object : ScreenCapture {
+                override suspend fun capture(): Bitmap {
+                    currentVisible = if (frames.isEmpty()) emptySet() else frames.removeFirst()
+                    return allocateStub(Bitmap::class.java) as Bitmap
+                }
+            },
+            inputController = stubInput(taps = taps, swipes = swipes),
+            matcher = object : TemplateMatcher {
+                override fun find(frame: Bitmap, template: Template, minConfidence: Float) =
+                    if (template.id in currentVisible) match() else MatchResult(false, 0.1f, null)
+
+                override fun findInRegion(frame: Bitmap, template: Template, minConfidence: Float, region: Rect?) =
+                    find(frame, template, minConfidence)
+            },
+            ocr = object : OcrEngine {
+                override suspend fun read(frame: Bitmap, region: Rect?) =
+                    OcrResult(OcrStatus.SUCCESS, ocrQueue.removeFirstOrNull() ?: "")
+            },
+            templateResolver = TemplateResolver { id -> Template(id, "2340x1080", "/dummy/$id.png") },
+            sessionGateway = object : RerollSessionGateway {
+                override suspend fun isVpnConnected() = true
+                override suspend fun resetSession() = true
+                override suspend fun backupAccount(ranger: String) = "id-izuku-10-12"
+                override suspend fun backupDiscardAccount(rangerLabel: String) = "id-cony-10-12"
+            },
+            packProvider = { pack },
+            config = RerollConfig(maxAttempts = 2, pollIntervalMs = 1L, postTapDelayMs = 1L),
+            clockMillis = { clock += 3_000L; clock },
+            sleeper = {},
+            termsDetector = { if (detectorLayouts.isEmpty()) null else detectorLayouts.removeFirst() },
+            frameSizeProvider = { 2340 to 1080 },
+        )
+
+        val events = engine.run(ProfileId("reroll"), emptyList()).toList()
+        assertTrue(events.any { it is RunEvent.Completed })
+        assertTrue(taps.contains(ScreenPoint(2253, 437)))
+        assertTrue(taps.contains(ScreenPoint(350, 980)))
+        assertEquals(1, swipes.size)
+        // Portrait fallback coords MUST NEVER be tapped on 2340x1080 landscape frames
+        assertFalse(taps.contains(ScreenPoint(996, 445)))
+        assertFalse(taps.contains(ScreenPoint(404, 1334)))
+    }
+
+    @Test
+    fun allowNotifikasiGachaRevealSpamTapAndGachaSkipWorkAccurately() = runBlocking {
+        val taps = mutableListOf<ScreenPoint>()
+        val frames = ArrayDeque<Set<String>>(
+            listOf(
+                setOf("izin_notifikasi"),
+                setOf("gacha_confirm", "gacha_ticket_cost"),
+                emptySet(), // no gacha_skip yet -> fast reveal spam tap GACHA_REVEAL
+                setOf("gacha_skip"), // button appeared -> tap gacha_skip match center!
+                setOf("go_to_team"),
+                setOf("team_header"),
+            ),
+        )
+        var currentVisible: Set<String> = emptySet()
+        var clock = 0L
+        val pack = RerollPack(
+            rules = listOf(
+                rule(0, "izin_notifikasi", action = "_allow_notifikasi", fixedTap = ScreenPoint(1207, 772), aboveOverlay = true),
+                rule(1, "gacha_confirm", action = "_gacha_confirm", fixedTap = ScreenPoint(1356, 812), aboveOverlay = true),
+                rule(2, "go_to_team", action = "_go_to_team"),
+                rule(3, "team_header", action = "_leave_team"),
+                rule(4, "gacha_skip", action = "_gacha_skip"),
+            ),
+            targets = listOf("izuku"),
+            geometryPoints = mapOf("GACHA_REVEAL" to ScreenPoint(1210, 1035)),
+            geometryValues = emptyMap(),
+            geometryPointLists = emptyMap(),
+            geometryRects = mapOf("ROI_KARTU1" to rect(443, 802, 765, 892)),
+            termsFallbackTaps = emptyList(),
+            templateSpecs = mapOf("gacha_ticket_cost" to RerollTemplateSpec("gacha_ticket_cost", 0.92f, null, null)),
+        )
+        val customMatches = mapOf(
+            "izin_notifikasi" to match(800, 290, 1200, 364), // center = (1000, 327), +191 at 1080p -> (1000, 518)
+            "gacha_skip" to match(1985, 950, 2185, 1028), // center = (2085, 989)
+            "go_to_team" to match(1350, 860, 1650, 920), // center = (1500, 890)
+        )
+        val engine = RerollEngine(
+            preflight = passingPreflight(),
+            gameController = object : GameProcessController {
+                override suspend fun stop() = Unit
+                override suspend fun launch() = Unit
+                override suspend fun restart() = Unit
+            },
+            frameSource = object : ScreenCapture {
+                override suspend fun capture(): Bitmap {
+                    currentVisible = if (frames.isEmpty()) emptySet() else frames.removeFirst()
+                    return allocateStub(Bitmap::class.java) as Bitmap
+                }
+            },
+            inputController = stubInput(taps = taps),
+            matcher = object : TemplateMatcher {
+                override fun find(frame: Bitmap, template: Template, minConfidence: Float) =
+                    if (template.id in currentVisible) customMatches[template.id] ?: match() else MatchResult(false, 0f, null)
+
+                override fun findInRegion(frame: Bitmap, template: Template, minConfidence: Float, region: Rect?) =
+                    find(frame, template, minConfidence)
             },
             ocr = object : OcrEngine {
                 override suspend fun read(frame: Bitmap, region: Rect?) =
                     OcrResult(OcrStatus.SUCCESS, "Izuku Midoriya")
             },
             templateResolver = TemplateResolver { id -> Template(id, "2340x1080", "/dummy/$id.png") },
-            sessionGateway = object : com.finals.lr.automation.bot.RerollSessionGateway {
-                override suspend fun resetSession(): Boolean {
-                    resets++
-                    return true
-                }
-
-                override suspend fun backupAccount(ranger: String): String {
-                    backedUpRanger = ranger
-                    return "123-izuku-09-12"
-                }
+            sessionGateway = object : RerollSessionGateway {
+                override suspend fun isVpnConnected() = true
+                override suspend fun resetSession() = true
+                override suspend fun backupAccount(ranger: String) = "id-izuku-10-12"
             },
             packProvider = { pack },
-            config = RerollConfig(maxAttempts = 3, pollIntervalMs = 1L, postTapDelayMs = 1L),
+            config = RerollConfig(
+                maxAttempts = 1,
+                continueAfterTargetFound = false,
+                pollIntervalMs = 1L,
+                postTapDelayMs = 1L,
+            ),
             clockMillis = { clock += 1_000L; clock },
             sleeper = {},
+            frameSizeProvider = { 2340 to 1080 },
         )
+
         val events = engine.run(ProfileId("reroll"), emptyList()).toList()
         assertTrue(events.any { it is RunEvent.Completed })
-        assertEquals(1, resets)
-        assertEquals("izuku", backedUpRanger)
-        assertEquals(listOf(ScreenPoint(1073, 900)), taps)
+        assertEquals(
+            listOf(
+                ScreenPoint(1000, 518), // relative Allow below dialog title
+                ScreenPoint(1356, 812), // gacha_confirm
+                ScreenPoint(1210, 1035), // fast reveal spam tap while gacha_skip missing
+                ScreenPoint(2085, 989), // actual gacha_skip button center
+                ScreenPoint(1500, 890), // go_to_team after ticket pull
+            ),
+            taps,
+        )
     }
 
     @Test
     fun rootCommandsForResetAndBackupAreAllowlisted() {
         val reset = RootCommandEncoder.encode(ResetRerollSession)
-        assertTrue(reset.contains("_LINE_COCOS_PREF_KEY.xml"))
-        assertTrue(reset.contains("trident.preferences.xml"))
-        assertTrue(reset.contains("Cocos2dxPrefsFile.xml"))
-        assertTrue(reset.contains("USER_GAME_ID"))
-        val backup = RootCommandEncoder.encode(BackupRerollAccount("12345-izuku-09-12"))
+        assertTrue(reset.contains("/storage/emulated/0/Android/data/com.linecorp.LGRGS"))
+        assertTrue(reset.contains(".rerollbak"))
+        assertTrue(reset.contains("pm clear 'com.linecorp.LGRGS'"))
+        assertTrue(reset.contains("chown -R"))
+        val vpnCmd = RootCommandEncoder.encode(CheckVpnTunnel)
+        assertTrue(vpnCmd.contains("ip -o link show"))
+        assertEquals("input keyevent 4", RootCommandEncoder.encode(PressBackKey))
+        val backup = RootCommandEncoder.encode(BackupRerollAccount("12345-izuku-09-12", isTarget = true))
         assertTrue(backup.contains("/sdcard/BackupLR/12345-izuku-09-12"))
+        val discard = RootCommandEncoder.encode(BackupRerollAccount("12345-cony-09-12", isTarget = false))
+        assertTrue(discard.contains("/sdcard/BackupLRS/12345-cony-09-12"))
         val readId = RootCommandEncoder.encode(ReadRerollUserGameId)
         assertTrue(readId.contains("USER_GAME_ID"))
+        assertTrue(readId.contains("</string>"))
         assertFalse(readId.contains("thirdPartyToken"))
-        // Nama folder berbahaya ditolak sebelum jadi perintah.
         assertTrue(runCatching { BackupRerollAccount("../izuku-09-12") }.isFailure)
-        assertTrue(runCatching { BackupRerollAccount("123-unknown-09-12") }.isFailure)
+        assertTrue(runCatching { BackupRerollAccount("123-unknown-09-12", isTarget = true) }.isFailure)
     }
 
     @Test
-    fun gatewayBuildsBackupFolderFromUserGameIdAndDate() = runBlocking {
+    fun gatewayChecksVpnBuildsBackupFolderAndHandlesDiscardAndFallback() = runBlocking {
         val commands = mutableListOf<RootCommand>()
+        var nextUserIdOutput = "98765\n"
+        var vpnOutput = "19: tun0: <POINTOPOINT,UP>\n"
         val shell = object : RootShell {
             override suspend fun execute(command: RootCommand): RootResult {
                 commands += command
-                return if (command is ReadRerollUserGameId) {
-                    RootResult(exitCode = 0, output = "98765\n", timedOut = false)
-                } else {
-                    RootResult(exitCode = 0, output = "", timedOut = false)
+                return when (command) {
+                    CheckVpnTunnel -> RootResult(exitCode = 0, output = vpnOutput, timedOut = false)
+                    ReadRerollUserGameId -> RootResult(exitCode = 0, output = nextUserIdOutput, timedOut = false)
+                    else -> RootResult(exitCode = 0, output = "", timedOut = false)
                 }
             }
         }
-        val gateway = RootRerollSessionGateway(shell) { LocalDate.of(2026, 12, 9) }
+        val gateway = RootRerollSessionGateway(
+            shell,
+            today = { LocalDate.of(2026, 12, 9) },
+            nowTime = { LocalTime.of(6, 5, 4) },
+        )
+        assertTrue(gateway.isVpnConnected())
+        vpnOutput = "1: lo: <LOOPBACK,UP>\n"
+        assertFalse(gateway.isVpnConnected())
+
         assertTrue(gateway.resetSession())
         assertEquals("98765-katsuki-09-12", gateway.backupAccount("katsuki"))
-        assertEquals(ResetRerollSession, commands[0])
-        assertEquals(BackupRerollAccount("98765-katsuki-09-12"), commands[2])
+        nextUserIdOutput = ""
+        assertEquals("noid060504-cony-09-12", gateway.backupDiscardAccount("Cony!"))
+        assertTrue(gateway.pressBack())
+
+        assertTrue(commands.contains(ResetRerollSession))
+        assertTrue(commands.contains(BackupRerollAccount("98765-katsuki-09-12", isTarget = true)))
+        assertTrue(commands.contains(BackupRerollAccount("noid060504-cony-09-12", isTarget = false)))
+        assertTrue(commands.contains(PressBackKey))
         assertNull(RootRerollSessionGateway.sanitizeUserGameId("../etc"))
         assertNull(RootRerollSessionGateway.sanitizeUserGameId(""))
     }

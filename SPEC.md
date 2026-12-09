@@ -1,8 +1,8 @@
 # FinalsLR Technical Specification
 
-**Status:** Implemented (v0.7.1) — mode `NEW` dan `REROLL` siap; `MID`/`PROGRES` fail-closed sampai terkalibrasi  
+**Status:** Implemented (v0.7.3) — mode `NEW` dan `REROLL` siap; `MID`/`PROGRES` fail-closed sampai terkalibrasi  
 **Created:** 2026-12-06  
-**Updated:** 2026-12-09  
+**Updated:** 2026-12-10  
 **Target:** Android 13, rooted Redmi Note 8 Pro, 1080x2340
 **Prepared profile source folder:** `C:\Bots\FinalsLR\account`
 
@@ -14,10 +14,16 @@ profiles. A profile consists of a user-provided folder containing a
 the game, performs configured daily login and event/mission actions through UI
 automation, records outcomes, and provides a floating control panel.
 
-Per the device owner's explicit decision (2026-12-09), `REROLL` creates a new
-guest session on the owner's own device using the bundled 2340x1080 template/
-rules pack, judges the TEAM screen by OCR for Izuku/Katsuki/Shoto, and backs up
-the target account pref to `/sdcard/BackupLR/<USER_GAME_ID>-<ranger>-<DD-MM>`.
+Per the device owner's explicit decision (2026-12-09, refined 2026-12-10),
+`REROLL` verifies VPN tunnel connectivity (`CheckVpnTunnel`), resets guest
+sessions via `external_swap` (`mv` `/storage/emulated/0/Android/data/com.linecorp.LGRGS`
+to `.rerollbak` → `pm clear` → `mv` back + conditional UID `chown`/`restorecon`
+with zero ~1.6 GB asset re-download), re-verifies VPN connectivity before
+launching the game, executes the full bundled `2340x1080` tutorial/ticket-gacha/
+landscape-Terms flow, judges the TEAM screen by OCR for Izuku/Katsuki/Shoto,
+archives target accounts to `/sdcard/BackupLR/<USER_GAME_ID>-<ranger>-<DD-MM>`
+and non-target accounts to `/sdcard/BackupLRS/<USER_GAME_ID>-<ranger>-<DD-MM>`,
+and continues automatically to the next attempt until `maxAttempts` or manual Stop.
 Profile switching for prepared profiles remains the `NEW` flow.
 
 ### Bot modes
@@ -27,7 +33,7 @@ Profile switching for prepared profiles remains the `NEW` flow.
 | `NEW` | Daily login + Gift Box claim, then done | Ready |
 | `MID` | Non-battle tasks following the server day (MON–FRI), no level-up | Not ready — per-day task list not configured |
 | `PROGRES` | New-account progression (tutorial, Special Quest, stages) | Not ready — flow not calibrated |
-| `REROLL` | New guest reroll hunting Izuku/Katsuki/Shoto (2340x1080 pack) | Ready — not yet device-tested |
+| `REROLL` | New guest reroll (`external_swap`, VPN guard, BackupLR/BackupLRS) hunting Izuku/Katsuki/Shoto (2340x1080 pack) | Ready (v0.7.3) — JVM-verified; pending device run |
 
 The mode is selected with `mode` in `bot-config.json` (OTA) and shown in
 **Kontrol → Auto Bot**. `MID`/`PROGRES` fail closed before the game is

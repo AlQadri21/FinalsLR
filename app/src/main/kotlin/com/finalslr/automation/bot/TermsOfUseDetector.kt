@@ -174,10 +174,18 @@ private fun findFullTextPills(
     if (endY <= startY) return emptyList()
 
     val startX = (width * 0.56f).toInt()
-    val minRowTeal = (width * 0.055f).toInt().coerceAtLeast(10)
+    val minRowTeal = if (width > height) {
+        (height * 0.015f).toInt().coerceAtLeast(10)
+    } else {
+        (width * 0.055f).toInt().coerceAtLeast(10)
+    }
     val minPillHeight = (height * 0.012f).toInt().coerceAtLeast(8)
     val maxPillHeight = (height * 0.08f).toInt().coerceAtLeast(minPillHeight)
-    val minPillWidth = (width * 0.07f).toInt().coerceAtLeast(16)
+    val minPillWidth = if (width > height) {
+        (height * 0.03f).toInt().coerceAtLeast(16)
+    } else {
+        (width * 0.07f).toInt().coerceAtLeast(16)
+    }
     val maxPillWidth = (width * 0.35f).toInt().coerceAtLeast(minPillWidth)
 
     val pills = mutableListOf<PixelBox>()
@@ -236,6 +244,47 @@ private fun findFullTextPills(
     return pills
 }
 
+private fun findCheckboxBoxInRect(
+    pixels: IntArray,
+    width: Int,
+    height: Int,
+    roiLeft: Int,
+    roiRight: Int,
+    roiTop: Int,
+    roiBottom: Int,
+    ph: Int,
+): PixelBox? {
+    if (roiLeft > roiRight || roiTop > roiBottom) return null
+    var minX = width
+    var maxX = -1
+    var minY = height
+    var maxY = -1
+    for (y in roiTop..roiBottom) {
+        val rowOffset = y * width
+        for (x in roiLeft..roiRight) {
+            val argb = pixels[rowOffset + x]
+            val r = (argb ushr 16) and 0xFF
+            val g = (argb ushr 8) and 0xFF
+            val b = argb and 0xFF
+            if (r < 232 || g < 232 || b < 232) {
+                if (x < minX) minX = x
+                if (x > maxX) maxX = x
+                if (y < minY) minY = y
+                if (y > maxY) maxY = y
+            }
+        }
+    }
+    val minBoxDim = (ph * 0.45f).toInt().coerceAtLeast(8)
+    val maxBoxDim = (ph * 1.55f).toInt().coerceAtLeast(minBoxDim)
+    val detectedW = maxX - minX + 1
+    val detectedH = maxY - minY + 1
+    return if (maxX >= minX && maxY >= minY && detectedW in minBoxDim..maxBoxDim && detectedH in minBoxDim..maxBoxDim) {
+        PixelBox(minX, minY, maxX, maxY)
+    } else {
+        null
+    }
+}
+
 private fun findCheckboxAbovePill(
     pixels: IntArray,
     width: Int,
@@ -249,45 +298,39 @@ private fun findCheckboxAbovePill(
     val roiLeft = (pill.right - (ph * 1.25f).toInt()).coerceAtLeast(0)
     val roiRight = (pill.right + (ph * 0.35f).toInt()).coerceAtMost(width - 1)
 
-    var minX = width
-    var maxX = -1
-    var minY = height
-    var maxY = -1
-    if (roiLeft <= roiRight && roiTop <= roiBottom) {
-        for (y in roiTop..roiBottom) {
-            val rowOffset = y * width
-            for (x in roiLeft..roiRight) {
-                val argb = pixels[rowOffset + x]
-                val r = (argb ushr 16) and 0xFF
-                val g = (argb ushr 8) and 0xFF
-                val b = argb and 0xFF
-                if (r < 232 || g < 232 || b < 232) {
-                    if (x < minX) minX = x
-                    if (x > maxX) maxX = x
-                    if (y < minY) minY = y
-                    if (y > maxY) maxY = y
-                }
-            }
+    val box = findCheckboxBoxInRect(pixels, width, height, roiLeft, roiRight, roiTop, roiBottom, ph)
+        ?: if (width > height) {
+            // Di landscape, ikon rotasi kadang menutupi sisi kanan pil sehingga
+            // pil.right bergeser ke kiri; checkbox tetap di tepi kanan konten.
+            findCheckboxBoxInRect(
+                pixels,
+                width,
+                height,
+                roiLeft = (width * 0.93f).toInt().coerceIn(0, width - 1),
+                roiRight = (width * 0.99f).toInt().coerceIn(0, width - 1),
+                roiTop = roiTop,
+                roiBottom = roiBottom,
+                ph = ph,
+            )
+        } else {
+            null
         }
-    }
-
-    val minBoxDim = (ph * 0.45f).toInt().coerceAtLeast(8)
-    val maxBoxDim = (ph * 1.55f).toInt().coerceAtLeast(minBoxDim)
-    val detectedW = maxX - minX + 1
-    val detectedH = maxY - minY + 1
-    val box = if (maxX >= minX && maxY >= minY && detectedW in minBoxDim..maxBoxDim && detectedH in minBoxDim..maxBoxDim) {
-        PixelBox(minX, minY, maxX, maxY)
-    } else {
-        val fallbackCx = (pill.right - (ph * 0.30f).toInt()).coerceIn(0, width - 1)
-        val fallbackCy = (pill.top - (ph * 0.86f).toInt()).coerceIn((headerBottom + 1).coerceAtMost(height - 1), height - 1)
-        val half = (ph * 0.45f).toInt().coerceAtLeast(4)
-        PixelBox(
-            left = (fallbackCx - half).coerceAtLeast(0),
-            top = (fallbackCy - half).coerceAtLeast(0),
-            right = (fallbackCx + half).coerceAtMost(width - 1),
-            bottom = (fallbackCy + half).coerceAtMost(height - 1),
-        )
-    }
+        ?: run {
+            val rawCx = if (width > height) {
+                (width * 0.963f).toInt()
+            } else {
+                pill.right - (ph * 0.30f).toInt()
+            }
+            val fallbackCx = rawCx.coerceIn(0, width - 1)
+            val fallbackCy = (pill.top - (ph * 0.86f).toInt()).coerceIn((headerBottom + 1).coerceAtMost(height - 1), height - 1)
+            val half = (ph * 0.45f).toInt().coerceAtLeast(4)
+            PixelBox(
+                left = (fallbackCx - half).coerceAtLeast(0),
+                top = (fallbackCy - half).coerceAtLeast(0),
+                right = (fallbackCx + half).coerceAtMost(width - 1),
+                bottom = (fallbackCy + half).coerceAtMost(height - 1),
+            )
+        }
 
     val innerLeft = (box.left + (box.width * 0.25f).toInt()).coerceIn(0, width - 1)
     val innerRight = (box.right - (box.width * 0.25f).toInt()).coerceIn(innerLeft, width - 1)
@@ -323,7 +366,8 @@ private fun findAgreeButton(
     val startY = (lastPillBottom + 4).coerceAtMost(height - 1)
     if (startY >= height) return null
     val searchRight = (width * 0.70f).toInt().coerceAtLeast(1)
-    val minRowGreen = (width * 0.08f).toInt().coerceAtLeast(16)
+    val shortSide = minOf(width, height)
+    val minRowGreen = (shortSide * 0.08f).toInt().coerceAtLeast(16)
     val minBtnHeight = (height * 0.018f).toInt().coerceAtLeast(10)
     val maxBtnHeight = (height * 0.12f).toInt().coerceAtLeast(minBtnHeight)
 
@@ -394,7 +438,7 @@ private fun findAgreeButton(
     }
     flushColumnRun()
 
-    val minRunWidth = (width * 0.09f).toInt().coerceAtLeast(20)
+    val minRunWidth = (shortSide * 0.09f).toInt().coerceAtLeast(20)
     if (bestLeft < 0 || (bestRight - bestLeft + 1) < minRunWidth) {
         return null
     }

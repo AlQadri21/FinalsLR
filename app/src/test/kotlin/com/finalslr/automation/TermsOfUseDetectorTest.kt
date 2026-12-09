@@ -106,6 +106,102 @@ class TermsOfUseDetectorTest {
         assertFalse(isAgreeButtonText("Close"))
     }
 
+    @Test
+    fun detectsLandscapeTermsWithOccludedPillAndCompactAgreeButton() {
+        val width = 2340
+        val height = 1080
+        val pixels = IntArray(width * height) { 0xFFFAFAFA.toInt() }
+        val green = 0xFF00B900.toInt()
+        val teal = 0xFF56C39C.toInt()
+        val border = 0xFFE0E1E3.toInt()
+
+        fun rect(l: Int, t: Int, r: Int, b: Int, c: Int) {
+            for (y in t..b) {
+                val row = y * width
+                for (x in l..r) pixels[row + x] = c
+            }
+        }
+
+        // LINE GAME green header (y=36..100)
+        rect(0, 36, width - 1, 100, green)
+
+        // Two cards: pills partially occluded on right -> teal visible only 2040..2095 (width 56px),
+        // while checkbox sits at right content margin x=2236..2270 (center ~2253 = 0.963 * 2340).
+        val pillTops = listOf(480, 910)
+        val ph = 32
+        val boxCentersY = mutableListOf<Int>()
+        for ((idx, pTop) in pillTops.withIndex()) {
+            rect(60, pTop - 60, 2300, pTop + ph + 20, 0xFFFFFFFF.toInt())
+            rect(2040, pTop, 2095, pTop + ph - 1, teal)
+            val boxB = pTop - 12
+            val boxT = boxB - 33
+            val boxL = 2236
+            val boxR = 2270
+            rect(boxL, boxT, boxR, boxT + 1, border)
+            rect(boxL, boxB - 1, boxR, boxB, border)
+            rect(boxL, boxT, boxL + 1, boxB, border)
+            rect(boxR - 1, boxT, boxR, boxB, border)
+            if (idx == 0) {
+                rect(boxL + 3, boxT + 3, boxR - 3, boxB - 3, green)
+            }
+            boxCentersY += (boxT + boxB) / 2
+        }
+
+        // Compact landscape Agree button (width 135px, < 0.09*2340=210, >= 0.09*1080=97)
+        rect(280, 985, 414, 1025, green)
+
+        val layout = analyzeTermsOfUsePixels(pixels, width, height)
+        assertNotNull("Expected landscape Terms layout at 2340x1080", layout)
+        val resolved = layout!!
+        assertEquals(2, resolved.checkboxes.size)
+        assertTrue(resolved.checkboxes[0].isChecked)
+        assertFalse(resolved.checkboxes[1].isChecked)
+        assertEquals(1, resolved.uncheckedCheckboxes.size)
+        assertTrue(
+            "Landscape occluded checkbox X=${resolved.checkboxes[1].center.x} should snap near right margin (~2253)",
+            kotlin.math.abs(resolved.checkboxes[1].center.x - 2253) <= 25,
+        )
+        assertTrue(
+            "Landscape checkbox Y=${resolved.checkboxes[1].center.y} should be near ${boxCentersY[1]}",
+            kotlin.math.abs(resolved.checkboxes[1].center.y - boxCentersY[1]) <= 10,
+        )
+        assertNotNull("Expected Agree button in landscape", resolved.agreeCenter)
+        assertTrue(
+            "Agree X=${resolved.agreeCenter!!.x} should be near 347",
+            kotlin.math.abs(resolved.agreeCenter!!.x - 347) <= 15,
+        )
+    }
+
+    @Test
+    fun returnsLandscapeCheckboxesWithNullAgreeWhenAgreeBelowFold() {
+        val width = 2340
+        val height = 1080
+        val pixels = IntArray(width * height) { 0xFFFAFAFA.toInt() }
+        val green = 0xFF00B900.toInt()
+        val teal = 0xFF56C39C.toInt()
+        val border = 0xFFE0E1E3.toInt()
+        for (y in 36..100) {
+            val row = y * width
+            for (x in 0 until width) pixels[row + x] = green
+        }
+        // Single narrow landscape pill at bottom (y=880..911), width=60px
+        for (y in 880..911) {
+            val row = y * width
+            for (x in 2190..2249) pixels[row + x] = teal
+        }
+        for (y in 834..867) {
+            val row = y * width
+            for (x in 2218..2249) {
+                if (y <= 835 || y >= 866 || x <= 2219 || x >= 2248) pixels[row + x] = border
+            }
+        }
+        val layout = analyzeTermsOfUsePixels(pixels, width, height)
+        assertNotNull(layout)
+        assertEquals(1, layout!!.checkboxes.size)
+        assertFalse(layout.checkboxes[0].isChecked)
+        assertNull(layout.agreeCenter)
+    }
+
     private enum class BoxState { UNCHECKED, GREEN_FILLED, DARK_CHECKMARK }
 
     private class TermsCanvas(

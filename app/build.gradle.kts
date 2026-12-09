@@ -22,8 +22,8 @@ android {
         applicationId = "com.finals.lr"
         minSdk = 29
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.7.2"
+        versionCode = 16
+        versionName = "0.7.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += "arm64-v8a"

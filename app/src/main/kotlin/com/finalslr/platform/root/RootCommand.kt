@@ -12,6 +12,10 @@ data object IsPackageRunning : RootCommand
 
 data object QueryFocusedWindow : RootCommand
 
+data object CheckVpnTunnel : RootCommand
+
+data object PressBackKey : RootCommand
+
 data class ForceStop(val packageName: String) : RootCommand {
     init {
         require(packageName == GAME_PACKAGE) { "Only the configured game package is allowed" }
@@ -119,9 +123,9 @@ data class HashProfileFile(val path: String) : RootCommand {
 }
 
 /**
- * Reset sesi untuk reroll: hapus file pref sesi dan buang key sesi dari
- * Cocos2dxPrefsFile, persis daftar `sessionReset` di pack reroll James.
- * Tanpa shell bebas; semua path tetap.
+ * Reset sesi untuk reroll memakai external_swap: pindahkan aset game ke folder
+ * sementara (.rerollbak), jalankan `pm clear`, kembalikan aset, dan samakan
+ * UID pemilik bila game sempat diperbarui — tanpa mengunduh ulang ~1,6 GB aset.
  */
 data object ResetRerollSession : RootCommand
 
@@ -129,12 +133,21 @@ data object ResetRerollSession : RootCommand
 data object ReadRerollUserGameId : RootCommand
 
 /**
- * Backup pref akun hasil reroll ke /sdcard/BackupLR/<folderName>/.
- * Nama folder divalidasi ketat: <USER_GAME_ID>-<ranger>-<DD-MM>.
+ * Backup pref akun hasil reroll ke `/sdcard/BackupLR/<folderName>/` (target)
+ * atau `/sdcard/BackupLRS/<folderName>/` (non-target / zonk).
+ * Nama folder divalidasi ketat: `<USER_GAME_ID>-<ranger>-<DD-MM>`.
  */
-data class BackupRerollAccount(val folderName: String) : RootCommand {
+data class BackupRerollAccount(
+    val folderName: String,
+    val isTarget: Boolean = true,
+) : RootCommand {
     init {
-        require(REROLL_BACKUP_FOLDER_PATTERN.matches(folderName)) {
+        val pattern = if (isTarget) {
+            REROLL_BACKUP_FOLDER_PATTERN
+        } else {
+            REROLL_DISCARD_BACKUP_FOLDER_PATTERN
+        }
+        require(!folderName.contains("..") && pattern.matches(folderName)) {
             "Reroll backup folder must be <USER_GAME_ID>-<ranger>-<DD-MM>"
         }
     }
@@ -145,6 +158,8 @@ internal object RootCommandEncoder {
         CheckEffectiveUid -> "id"
         IsPackageRunning -> "pidof $GAME_PACKAGE"
         QueryFocusedWindow -> "dumpsys window displays | grep -E 'mCurrentFocus|mFocusedApp' || true"
+        CheckVpnTunnel -> "ip -o link show 2>/dev/null || true"
+        PressBackKey -> "input keyevent 4"
         is ForceStop -> "am force-stop ${command.packageName}"
         is LaunchPackage -> "am start -n ${command.packageName}/.LineRangersAdr"
         is CaptureScreen -> "screencap -p ${quoteValidatedPath(command.outputPath)}"
@@ -160,49 +175,95 @@ internal object RootCommandEncoder {
         is HashProfileFile -> "sha256sum ${quoteValidatedPath(command.path)}"
         ResetRerollSession -> resetRerollSessionCommand()
         ReadRerollUserGameId -> readRerollUserGameIdCommand()
-        is BackupRerollAccount -> backupRerollAccountCommand(command.folderName)
+        is BackupRerollAccount -> backupRerollAccountCommand(command.folderName, command.isTarget)
     }
 
     private fun resetRerollSessionCommand(): String = """
         set -eu
-        rm -f '$GAME_PROFILE_PATH' '${GAME_PROFILE_PATH}.bak' '$GAME_TRIDENT_PREFS_PATH' '${GAME_TRIDENT_PREFS_PATH}.bak'
-        cocos='$GAME_COCOS_PREFS_PATH'
-        cocos_tmp='$GAME_COCOS_TMP_PATH'
-        rm -f "${'$'}cocos_tmp" "${'$'}{cocos}.bak"
-        if [ -f "${'$'}cocos" ]; then
-            cocos_owner="${'$'}(stat -c '%u:%g' "${'$'}cocos")"
-            cocos_mode="${'$'}(stat -c '%a' "${'$'}cocos")"
-            cocos_ctx="${'$'}(stat -c '%C' "${'$'}cocos" 2>/dev/null || true)"
-            grep -vE '$COCOS_SESSION_KEY_REGEX' "${'$'}cocos" > "${'$'}cocos_tmp" || true
-            if [ -s "${'$'}cocos_tmp" ] && grep -q '</map>' "${'$'}cocos_tmp"; then
-                chown "${'$'}cocos_owner" "${'$'}cocos_tmp"
-                chmod "${'$'}cocos_mode" "${'$'}cocos_tmp"
-                if [ -n "${'$'}cocos_ctx" ] && [ "${'$'}cocos_ctx" != "?" ]; then
-                    chcon "${'$'}cocos_ctx" "${'$'}cocos_tmp" 2>/dev/null || restorecon -D "${'$'}cocos_tmp" 2>/dev/null || true
-                else
-                    restorecon -D "${'$'}cocos_tmp" 2>/dev/null || true
-                fi
-                mv "${'$'}cocos_tmp" "${'$'}cocos"
+        ext='$GAME_EXT_ASSETS_DIR'
+        bak='$GAME_EXT_ASSETS_BAK_DIR'
+        stash='$GAME_EXT_ASSETS_STASH_DIR'
+        media='$GAME_MEDIA_ASSETS_DIR'
+        if [ -e "${'$'}bak" ]; then
+            ext_has_files="${'$'}(find "${'$'}ext" -type f 2>/dev/null | head -n 1 || true)"
+            if [ ! -e "${'$'}ext" ] || [ -z "${'$'}ext_has_files" ]; then
+                rm -rf "${'$'}ext"
+                mv "${'$'}bak" "${'$'}ext"
             else
-                rm -f "${'$'}cocos_tmp"
+                exit 11
+            fi
+        fi
+        if [ ! -d "${'$'}ext" ]; then
+            exit 12
+        fi
+        mv "${'$'}ext" "${'$'}bak"
+        test -d "${'$'}bak"
+        test ! -e "${'$'}ext"
+        clear_out="${'$'}(pm clear '$GAME_PACKAGE' 2>&1 || true)"
+        case "${'$'}clear_out" in
+            *Success*) ;;
+            *)
+                mv "${'$'}bak" "${'$'}ext" || true
+                sync
+                exit 13
+                ;;
+        esac
+        if [ -e "${'$'}ext" ]; then
+            recreated_files="${'$'}(find "${'$'}ext" -type f 2>/dev/null | head -n 1 || true)"
+            if [ -n "${'$'}recreated_files" ]; then
+                rm -rf "${'$'}stash"
+                mv "${'$'}ext" "${'$'}stash"
+            else
+                rm -rf "${'$'}ext"
+            fi
+        fi
+        mv "${'$'}bak" "${'$'}ext"
+        test -d "${'$'}ext"
+        test ! -e "${'$'}bak"
+        uid="${'$'}(dumpsys package '$GAME_PACKAGE' 2>/dev/null | grep -m1 'userId=' | sed 's/.*userId=//; s/[^0-9].*//' || true)"
+        case "${'$'}uid" in ''|*[!0-9]*) uid="" ;; esac
+        if [ -n "${'$'}uid" ] && [ -d "${'$'}media" ]; then
+            probe="${'$'}media/files/.res"
+            if [ ! -e "${'$'}probe" ]; then
+                probe="${'$'}media"
+            fi
+            owner="${'$'}(stat -c '%u' "${'$'}probe" 2>/dev/null || true)"
+            case "${'$'}owner" in ''|*[!0-9]*) owner="" ;; esac
+            if [ -n "${'$'}owner" ] && [ "${'$'}owner" != "${'$'}uid" ]; then
+                chown -R "${'$'}uid" "${'$'}media"
+                restorecon -R "${'$'}media" 2>/dev/null || true
             fi
         fi
         sync
     """.trimIndent()
 
     private fun readRerollUserGameIdCommand(): String =
-        "grep -o 'name=\"USER_GAME_ID\" value=\"[^\"]*\"' '$GAME_COCOS_PREFS_PATH' " +
-            "| head -n 1 | sed 's/.*value=\"//; s/\".*//'"
+        "grep 'name=\"USER_GAME_ID\"' '$GAME_COCOS_PREFS_PATH' 2>/dev/null " +
+            "| head -n 1 " +
+            "| sed -n 's|.*name=\"USER_GAME_ID\"[^>]*>\\([^<]*\\)</string>.*|\\1|p; " +
+            "s|.*name=\"USER_GAME_ID\"[^>]*value=\"\\([^\"]*\\)\".*|\\1|p' " +
+            "| head -n 1"
 
-    private fun backupRerollAccountCommand(folderName: String): String = """
-        set -eu
-        source='$GAME_PROFILE_PATH'
-        destination_dir='/sdcard/BackupLR/$folderName'
-        test -f "${'$'}source"
-        mkdir -p "${'$'}destination_dir"
-        cp -p "${'$'}source" "${'$'}destination_dir/_LINE_COCOS_PREF_KEY.xml"
-        sync
-    """.trimIndent()
+    private fun backupRerollAccountCommand(folderName: String, isTarget: Boolean): String {
+        val baseDir = if (isTarget) "/sdcard/BackupLR" else "/sdcard/BackupLRS"
+        val initialDir = "$baseDir/$folderName"
+        return """
+            set -eu
+            source='$GAME_PROFILE_PATH'
+            test -f "${'$'}source"
+            destination_dir='$initialDir'
+            n=2
+            while [ -e "${'$'}destination_dir" ]; do
+                destination_dir='$initialDir'-"${'$'}n"
+                n=${'$'}((n + 1))
+            done
+            mkdir -p "${'$'}destination_dir"
+            cp -p "${'$'}source" "${'$'}destination_dir/_LINE_COCOS_PREF_KEY.xml" 2>/dev/null || cp "${'$'}source" "${'$'}destination_dir/_LINE_COCOS_PREF_KEY.xml"
+            test -s "${'$'}destination_dir/_LINE_COCOS_PREF_KEY.xml"
+            sync
+            printf '%s\n' "${'$'}(basename "${'$'}destination_dir")"
+        """.trimIndent()
+    }
 
     private fun quoteValidatedPath(path: String): String = "'$path'"
 
@@ -384,9 +445,20 @@ internal fun isTermsOfUseWindowFocused(focusedOutput: String): Boolean =
     focusedOutput.contains(GAME_PACKAGE) &&
         focusedOutput.contains("LineGamePrivacyPolicyTermsActivity")
 
+internal fun isVpnTunnelUp(ipLinkOutput: String): Boolean =
+    VPN_TUNNEL_REGEX.containsMatchIn(ipLinkOutput)
+
 private const val GAME_PACKAGE = "com.linecorp.LGRGS"
 private const val DISPLAY_WIDTH = DisplayProfiles.PORTRAIT_WIDTH
 private const val DISPLAY_HEIGHT = DisplayProfiles.PORTRAIT_HEIGHT
+private const val GAME_EXT_ASSETS_DIR =
+    "/storage/emulated/0/Android/data/com.linecorp.LGRGS"
+private const val GAME_EXT_ASSETS_BAK_DIR =
+    "/storage/emulated/0/Android/data/com.linecorp.LGRGS.rerollbak"
+private const val GAME_EXT_ASSETS_STASH_DIR =
+    "/storage/emulated/0/Android/data/com.linecorp.LGRGS.pmclear_leftover"
+private const val GAME_MEDIA_ASSETS_DIR =
+    "/data/media/0/Android/data/com.linecorp.LGRGS"
 private const val GAME_PROFILE_PATH =
     "/data/user/0/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml"
 private const val GAME_STAGED_PATH =
@@ -399,8 +471,11 @@ private const val GAME_COCOS_TMP_PATH =
     "/data/user/0/com.linecorp.LGRGS/shared_prefs/.finalslr-cocos.tmp"
 private const val COCOS_SESSION_KEY_REGEX =
     "name=\"(LRTKEY|USER_GAME_ID|thirdPartyToken|thirdPartyRefreshToken|userType|PROFILE_CACHE_RESET_INTERVAL_KEY)\""
+private val VPN_TUNNEL_REGEX = Regex("""\b(tun|wg)\d*\b""")
 private val REROLL_BACKUP_FOLDER_PATTERN =
-    Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}-(izuku|katsuki|shoto)-[0-9]{2}-[0-9]{2}$")
+    Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}-(izuku|katsuki|shoto)(-(izuku|katsuki|shoto))*-[0-9]{2}-[0-9]{2}$")
+private val REROLL_DISCARD_BACKUP_FOLDER_PATTERN =
+    Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}-[A-Za-z0-9][A-Za-z0-9_-]{0,47}-[0-9]{2}-[0-9]{2}$")
 private val CAPTURE_PATH_PATTERN = Regex(
     "^(/sdcard|/storage/emulated/0)/Android/data/com\\.finals\\.lr/files/captures/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.png$",
 )

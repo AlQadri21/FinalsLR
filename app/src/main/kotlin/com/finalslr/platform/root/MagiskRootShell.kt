@@ -18,7 +18,11 @@ class MagiskRootShell internal constructor(
 ) : RootShell, AutoCloseable {
     override suspend fun execute(command: RootCommand): RootResult {
         val encoded = RootCommandEncoder.encode(command)
-        val timeout = if (command is InstallApkUpdate) INSTALL_TIMEOUT_MS else COMMAND_TIMEOUT_MS
+        val timeout = when (command) {
+            is InstallApkUpdate -> INSTALL_TIMEOUT_MS
+            ResetRerollSession -> RESET_TIMEOUT_MS
+            else -> COMMAND_TIMEOUT_MS
+        }
         return processRunner.run(encoded, timeout)
     }
 
@@ -29,6 +33,7 @@ class MagiskRootShell internal constructor(
     private companion object {
         const val COMMAND_TIMEOUT_MS = 8_000L
         const val INSTALL_TIMEOUT_MS = 60_000L
+        const val RESET_TIMEOUT_MS = 180_000L
     }
 }
 
