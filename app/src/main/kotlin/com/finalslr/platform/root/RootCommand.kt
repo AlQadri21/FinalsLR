@@ -1,5 +1,7 @@
 package com.finals.lr.platform.root
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import com.finals.lr.domain.model.ScreenPoint
 
 sealed interface RootCommand
@@ -116,6 +118,28 @@ data class HashProfileFile(val path: String) : RootCommand {
     }
 }
 
+/**
+ * Reset sesi untuk reroll: hapus file pref sesi dan buang key sesi dari
+ * Cocos2dxPrefsFile, persis daftar `sessionReset` di pack reroll James.
+ * Tanpa shell bebas; semua path tetap.
+ */
+data object ResetRerollSession : RootCommand
+
+/** Baca hanya nilai USER_GAME_ID (untuk nama folder backup), bukan isi pref lain. */
+data object ReadRerollUserGameId : RootCommand
+
+/**
+ * Backup pref akun hasil reroll ke /sdcard/BackupLR/<folderName>/.
+ * Nama folder divalidasi ketat: <USER_GAME_ID>-<ranger>-<DD-MM>.
+ */
+data class BackupRerollAccount(val folderName: String) : RootCommand {
+    init {
+        require(REROLL_BACKUP_FOLDER_PATTERN.matches(folderName)) {
+            "Reroll backup folder must be <USER_GAME_ID>-<ranger>-<DD-MM>"
+        }
+    }
+}
+
 internal object RootCommandEncoder {
     fun encode(command: RootCommand): String = when (command) {
         CheckEffectiveUid -> "id"
@@ -134,7 +158,51 @@ internal object RootCommandEncoder {
         CommitStagedProfile -> commitCommand()
         is RestoreProfileBackup -> restoreCommand(command.backupPath)
         is HashProfileFile -> "sha256sum ${quoteValidatedPath(command.path)}"
+        ResetRerollSession -> resetRerollSessionCommand()
+        ReadRerollUserGameId -> readRerollUserGameIdCommand()
+        is BackupRerollAccount -> backupRerollAccountCommand(command.folderName)
     }
+
+    private fun resetRerollSessionCommand(): String = """
+        set -eu
+        rm -f '$GAME_PROFILE_PATH' '${GAME_PROFILE_PATH}.bak' '$GAME_TRIDENT_PREFS_PATH' '${GAME_TRIDENT_PREFS_PATH}.bak'
+        cocos='$GAME_COCOS_PREFS_PATH'
+        cocos_tmp='$GAME_COCOS_TMP_PATH'
+        rm -f "${'$'}cocos_tmp" "${'$'}{cocos}.bak"
+        if [ -f "${'$'}cocos" ]; then
+            cocos_owner="${'$'}(stat -c '%u:%g' "${'$'}cocos")"
+            cocos_mode="${'$'}(stat -c '%a' "${'$'}cocos")"
+            cocos_ctx="${'$'}(stat -c '%C' "${'$'}cocos" 2>/dev/null || true)"
+            grep -vE '$COCOS_SESSION_KEY_REGEX' "${'$'}cocos" > "${'$'}cocos_tmp" || true
+            if [ -s "${'$'}cocos_tmp" ] && grep -q '</map>' "${'$'}cocos_tmp"; then
+                chown "${'$'}cocos_owner" "${'$'}cocos_tmp"
+                chmod "${'$'}cocos_mode" "${'$'}cocos_tmp"
+                if [ -n "${'$'}cocos_ctx" ] && [ "${'$'}cocos_ctx" != "?" ]; then
+                    chcon "${'$'}cocos_ctx" "${'$'}cocos_tmp" 2>/dev/null || restorecon -D "${'$'}cocos_tmp" 2>/dev/null || true
+                else
+                    restorecon -D "${'$'}cocos_tmp" 2>/dev/null || true
+                fi
+                mv "${'$'}cocos_tmp" "${'$'}cocos"
+            else
+                rm -f "${'$'}cocos_tmp"
+            fi
+        fi
+        sync
+    """.trimIndent()
+
+    private fun readRerollUserGameIdCommand(): String =
+        "grep -o 'name=\"USER_GAME_ID\" value=\"[^\"]*\"' '$GAME_COCOS_PREFS_PATH' " +
+            "| head -n 1 | sed 's/.*value=\"//; s/\".*//'"
+
+    private fun backupRerollAccountCommand(folderName: String): String = """
+        set -eu
+        source='$GAME_PROFILE_PATH'
+        destination_dir='/sdcard/BackupLR/$folderName'
+        test -f "${'$'}source"
+        mkdir -p "${'$'}destination_dir"
+        cp -p "${'$'}source" "${'$'}destination_dir/_LINE_COCOS_PREF_KEY.xml"
+        sync
+    """.trimIndent()
 
     private fun quoteValidatedPath(path: String): String = "'$path'"
 
@@ -317,8 +385,8 @@ internal fun isTermsOfUseWindowFocused(focusedOutput: String): Boolean =
         focusedOutput.contains("LineGamePrivacyPolicyTermsActivity")
 
 private const val GAME_PACKAGE = "com.linecorp.LGRGS"
-private const val DISPLAY_WIDTH = 1080
-private const val DISPLAY_HEIGHT = 1920
+private const val DISPLAY_WIDTH = DisplayProfiles.PORTRAIT_WIDTH
+private const val DISPLAY_HEIGHT = DisplayProfiles.PORTRAIT_HEIGHT
 private const val GAME_PROFILE_PATH =
     "/data/user/0/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml"
 private const val GAME_STAGED_PATH =
@@ -331,6 +399,8 @@ private const val GAME_COCOS_TMP_PATH =
     "/data/user/0/com.linecorp.LGRGS/shared_prefs/.finalslr-cocos.tmp"
 private const val COCOS_SESSION_KEY_REGEX =
     "name=\"(LRTKEY|USER_GAME_ID|thirdPartyToken|thirdPartyRefreshToken|userType|PROFILE_CACHE_RESET_INTERVAL_KEY)\""
+private val REROLL_BACKUP_FOLDER_PATTERN =
+    Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}-(izuku|katsuki|shoto)-[0-9]{2}-[0-9]{2}$")
 private val CAPTURE_PATH_PATTERN = Regex(
     "^(/sdcard|/storage/emulated/0)/Android/data/com\\.finals\\.lr/files/captures/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.png$",
 )

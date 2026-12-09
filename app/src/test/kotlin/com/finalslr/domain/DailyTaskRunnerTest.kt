@@ -194,7 +194,7 @@ class DailyTaskRunnerTest {
         val frameEntered = CompletableDeferred<Unit>()
         private val frameGate = if (blockOnCapture) CompletableDeferred<Unit>() else null
         private val results = ArrayDeque(ocrResults)
-        private val template = Template("fixture", "1080x1920", "/dummy/fixture.png")
+        private val template = Template("fixture", "1080x2340", "/dummy/fixture.png")
         val runner = DailyTaskRunner(
             DailyTaskDependencies(
                 stateMachine = TaskStateMachine(),

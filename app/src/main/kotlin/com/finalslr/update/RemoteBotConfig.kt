@@ -1,6 +1,7 @@
 package com.finals.lr.update
 
 import com.finals.lr.automation.bot.AutoBotConfig
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.runner.BotPacingConfig
 import java.io.File
 import java.io.FileOutputStream
@@ -72,6 +73,12 @@ class RemoteBotConfigStore(
         val okButtonConfidence = obj.floatOrNull("okButtonConfidence") ?: defaultsBot.okButtonConfidence
         val giftBoxConfidence = obj.floatOrNull("giftBoxConfidence") ?: defaultsBot.giftBoxConfidence
         val acceptAllConfidence = obj.floatOrNull("acceptAllConfidence") ?: defaultsBot.acceptAllConfidence
+        val mode = obj["mode"]?.let { raw ->
+            val value = raw as? String
+                ?: throw IllegalArgumentException("mode harus berupa string")
+            BotMode.fromConfigValue(value)
+                ?: throw IllegalArgumentException("mode tidak dikenal: $value")
+        } ?: defaultsBot.mode
         val autoAcceptTerms = obj["autoAcceptTerms"]?.let { raw ->
             raw as? Boolean ?: throw IllegalArgumentException("autoAcceptTerms harus berupa boolean")
         } ?: defaultsBot.autoAcceptTerms
@@ -124,6 +131,7 @@ class RemoteBotConfigStore(
 
         return RemoteBotConfig(
             autoBot = AutoBotConfig(
+                mode = mode,
                 bootTimeoutMs = bootTimeoutMs,
                 popupTimeoutMs = popupTimeoutMs,
                 giftBoxTimeoutMs = giftBoxTimeoutMs,

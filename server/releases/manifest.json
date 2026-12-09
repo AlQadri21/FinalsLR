@@ -1,0 +1,375 @@
+{
+  "packVersion": 6,
+  "releaseNotes": "v0.7.0: keseluruhan automation ke device 2340x1080/1080x2340; mode REROLL runnable dengan pack 51 template + 54 rules (target Izuku/Katsuki/Shoto, backup /sdcard/BackupLR); MID/PROGRES tetap fail-closed.",
+  "botConfig": {
+    "path": "/bot-config.json",
+    "sha256": "58a4d17eb0c8925495235523b0400a4f0f1d2d46091cbb1ebde7b3d9bb766c44",
+    "sizeBytes": 730
+  },
+  "templates": [
+    {
+      "id": "arrow_up",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/arrow_up.png",
+      "sha256": "39498b8f0f8505b29d12168ae590126bc130de596c1a10e87dba238821787544",
+      "sizeBytes": 18579
+    },
+    {
+      "id": "battle_hud",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/battle_hud.png",
+      "sha256": "f1bf2595f0b9d7b63bb4152e97bad635853b8771cd2201a4ee35bdb170699427",
+      "sizeBytes": 3496
+    },
+    {
+      "id": "battle_skip",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/battle_skip.png",
+      "sha256": "62920fbabe32322b120205a53e175f7f17459b0fa83c6b045d71406ded7a6c40",
+      "sizeBytes": 7222
+    },
+    {
+      "id": "beginner_bonus",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/beginner_bonus.png",
+      "sha256": "33d0995bf605040eddfb35ff47e4a1f29a98b75a4f9734594a9e6178276ec287",
+      "sizeBytes": 63807
+    },
+    {
+      "id": "clear_bonus",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/clear_bonus.png",
+      "sha256": "20a79312b31f607c05d5664c4263685a0b0a98bf2ff922c61e462514a674b00d",
+      "sizeBytes": 19110
+    },
+    {
+      "id": "gacha_confirm",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/gacha_confirm.png",
+      "sha256": "14a5cd6f177c71cd730572ede3a0483352df0597075b16f5a5354772856e2819",
+      "sizeBytes": 17828
+    },
+    {
+      "id": "gacha_header",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/gacha_header.png",
+      "sha256": "fdaf694c26eddae3f0814d6e1d150b2c998be611f95064b460b8e3a1bfff1233",
+      "sizeBytes": 8034
+    },
+    {
+      "id": "gacha_skip",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/gacha_skip.png",
+      "sha256": "4eafdb72df597d325f1e5b3c7e8ee35179c7923990e71066afe34c9be1ece369",
+      "sizeBytes": 17264
+    },
+    {
+      "id": "gacha_ticket_cost",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/gacha_ticket_cost.png",
+      "sha256": "fc6db7ba2fbeeadc844a58794d7188a9c4a0376b830eb15f21dfb4f2270a9426",
+      "sizeBytes": 3758
+    },
+    {
+      "id": "giftbox_accept_all",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/giftbox_accept_all.png",
+      "sha256": "4713adb8ca5fdc7d02081a44677730498a88ad820ecd2d46597754fe6d27304b",
+      "sizeBytes": 11741
+    },
+    {
+      "id": "giftbox_header",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/giftbox_header.png",
+      "sha256": "79490a04683b9012ea9908c75628cc2959cf02b4ca8d6d581fc8b7e09bbf5326",
+      "sizeBytes": 16390
+    },
+    {
+      "id": "go_to_team",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/go_to_team.png",
+      "sha256": "d51dbeb70a128735a61c2f214f851297d08e465c7109d0ab05bce1bc3e037b5d",
+      "sizeBytes": 8792
+    },
+    {
+      "id": "guest_confirm",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/guest_confirm.png",
+      "sha256": "15fc03195b0660495b33081f0e067331248fd11607edf48f679d68b70c6ba1d8",
+      "sizeBytes": 36669
+    },
+    {
+      "id": "home_7d",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/home_7d.png",
+      "sha256": "b4dd1bad03f09caa140780085e6116a688308c78c85c3bb03d8972eec26bd6dc",
+      "sizeBytes": 3642
+    },
+    {
+      "id": "home_gacha",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/home_gacha.png",
+      "sha256": "f7e6e3dab77da02a828880f518a0fdc620878cc72535a1930c2713fa2d8bd16a",
+      "sizeBytes": 7325
+    },
+    {
+      "id": "home_giftbox",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/home_giftbox.png",
+      "sha256": "ee3bfa7f800a92370d8ce55b040e063594e6208251c6c2f1aacee21709f63852",
+      "sizeBytes": 11784
+    },
+    {
+      "id": "home_level_3",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/home_level_3.png",
+      "sha256": "1fb224a30ba19340556991533d2e95f73ce413d57517ab82b8071591f7c211f4",
+      "sizeBytes": 12036
+    },
+    {
+      "id": "home_myteam",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/home_myteam.png",
+      "sha256": "3417f5ee64806a45cd86c547b3dbf5a5e18489587b39cb1b78db97a28b9af7b5",
+      "sizeBytes": 9571
+    },
+    {
+      "id": "home_quest_2_3",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/home_quest_2_3.png",
+      "sha256": "d65c2b87531de33c3bb0550aa7c5c6a732c1d2bac3a3de52d1dba0fb6d06e288",
+      "sizeBytes": 3951
+    },
+    {
+      "id": "item_free",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/item_free.png",
+      "sha256": "fe2e91a175fe661518e3f3100cbade76888b5698580d0abe64804ac79d770ba6",
+      "sizeBytes": 13129
+    },
+    {
+      "id": "izin_notifikasi",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/izin_notifikasi.png",
+      "sha256": "b1287864bc2e31261786d90d6954c78d85e19eeec494920ea1e68043e2bd93b2",
+      "sizeBytes": 10679
+    },
+    {
+      "id": "level_up",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/level_up.png",
+      "sha256": "6aec5b42824a0d329eeeeafe5d4d5f9b9ba6b39bead2d98f9fc9dd38bde108a7",
+      "sizeBytes": 28129
+    },
+    {
+      "id": "loading_12th",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/loading_12th.png",
+      "sha256": "3daf4de4d04b90fe464a3e82dc5ed54ca2022db15975f9d3e54587c678c7c7ab",
+      "sizeBytes": 15864
+    },
+    {
+      "id": "loading_data",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/loading_data.png",
+      "sha256": "303f4e85e04c83ca4bf8c279398aeaa56e73bb1eb4550d211abd1b3c442977e1",
+      "sizeBytes": 10636
+    },
+    {
+      "id": "loading_line_game",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/loading_line_game.png",
+      "sha256": "33845a452ec61011a7cd6471ea692e5d410695c72c7f1fd9416ca033c8fc4c47",
+      "sizeBytes": 85744
+    },
+    {
+      "id": "loading_user",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/loading_user.png",
+      "sha256": "8a9e80fe1b38d4a8d060ee05eba8ab52cf12754425bf7533e626fa6ddd7224e3",
+      "sizeBytes": 33798
+    },
+    {
+      "id": "login_guest",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/login_guest.png",
+      "sha256": "4aa53754ad899f6223b6a8482f2b15ac1525d267f4d09785316e983e3fa2dc8b",
+      "sizeBytes": 16113
+    },
+    {
+      "id": "new_players_glow",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/new_players_glow.png",
+      "sha256": "2a5ee83f65ebaaaf5e9e563f3220aa74418f480ca0016d0747e8e27a7c519358",
+      "sizeBytes": 8132
+    },
+    {
+      "id": "nickname_input",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/nickname_input.png",
+      "sha256": "559cd218023399ef05512a2033f782bb544c7b3e6a8eb7ef0d74ee84542189d6",
+      "sizeBytes": 39361
+    },
+    {
+      "id": "popup_ok",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/popup_ok.png",
+      "sha256": "1f4a5aece94e0df6a483a697cc7458ae3a4a880fcdf6c254508237e5ff3ee062",
+      "sizeBytes": 6359
+    },
+    {
+      "id": "quest_1_3",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/quest_1_3.png",
+      "sha256": "a7dcfb775c98474a7275958985cc0ed9215b0fd376af28a5cd27d22d23d905ba",
+      "sizeBytes": 4490
+    },
+    {
+      "id": "quest_2_3",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/quest_2_3.png",
+      "sha256": "b3216a3823526ca34b58e9355c89d8b16562b89682f6e3228cf35115499e13e2",
+      "sizeBytes": 3820
+    },
+    {
+      "id": "restart_check",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/restart_check.png",
+      "sha256": "4ae272bfc91b65706d3dff51130a6e3b4be15de9a33a056fd8a04a57f85c5e08",
+      "sizeBytes": 29638
+    },
+    {
+      "id": "rewards_obtained",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/rewards_obtained.png",
+      "sha256": "67c6111bac9ea6557c56d052f35d0cb61b097ed9f0e4c131721508e0164e3dc7",
+      "sizeBytes": 87583
+    },
+    {
+      "id": "select_language",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/select_language.png",
+      "sha256": "1c2d70ae97c408b9a9ddc861b7d07a019d4c7e47862ba7bca90043ea1f7a6449",
+      "sizeBytes": 17974
+    },
+    {
+      "id": "set_nickname",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/set_nickname.png",
+      "sha256": "e06259f874dff02855a84f9acdea1a9a0faf476f711f73977c382cf2a1dd8742",
+      "sizeBytes": 16684
+    },
+    {
+      "id": "setup_complete",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/setup_complete.png",
+      "sha256": "551dae5b52d7545ebbbeee382079ef5fbeb3e425b71e82d32e33968b1bcfef13",
+      "sizeBytes": 21154
+    },
+    {
+      "id": "skip_tutorial",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/skip_tutorial.png",
+      "sha256": "de89f54430da1b5ec168eb3b2e411f0432b7818a02bc229e6671bf3876129306",
+      "sizeBytes": 25920
+    },
+    {
+      "id": "stage_satu",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/stage_satu.png",
+      "sha256": "9c88e3b60fcc60e999751e20494a9ec85136df6395a198b288b0db1832a325aa",
+      "sizeBytes": 5773
+    },
+    {
+      "id": "stage_start",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/stage_start.png",
+      "sha256": "78ac0037e4e96469c68612fc75041a452866ded30de3eb0cbe4df1add138cdb5",
+      "sizeBytes": 23660
+    },
+    {
+      "id": "tap_to_start",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/tap_to_start.png",
+      "sha256": "9adf0bd0377fa36643e6a03868aa15ec0ff07c48026c670f3d65225dd041462b",
+      "sizeBytes": 33059
+    },
+    {
+      "id": "team_add_hint",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/team_add_hint.png",
+      "sha256": "a12e9a4f5f1557b711dc3dd69e4d1aa7b98ecad7c3be7d6eae23eb845b735ff8",
+      "sizeBytes": 56388
+    },
+    {
+      "id": "team_drag_hint",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/team_drag_hint.png",
+      "sha256": "68bf8b90971bb07426e3eeed4f382ba2dbbcf91bdda00a6b2d5fda2673397d68",
+      "sizeBytes": 33540
+    },
+    {
+      "id": "team_header",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/team_header.png",
+      "sha256": "868f2e8ed8cff9b6742157ef69946a782d4d31314181a9a7b2ae8d50e66bb2d3",
+      "sizeBytes": 6001
+    },
+    {
+      "id": "team_leonard",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/team_leonard.png",
+      "sha256": "113e29896532ca171bb3aeb492fae09f306a8de0086582e68089cf488d6fdd5a",
+      "sizeBytes": 39910
+    },
+    {
+      "id": "team_sortby",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/team_sortby.png",
+      "sha256": "43689d5558eac3810353fd66b309d49a17b3f87575d21df5c4544c48a31b6dea",
+      "sizeBytes": 13483
+    },
+    {
+      "id": "terms_page",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/terms_page.png",
+      "sha256": "d011be8c7f39550d08ac89599f0856a2ae4c2663e374134c7663d82c2880491f",
+      "sizeBytes": 3071
+    },
+    {
+      "id": "touch_screen",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/touch_screen.png",
+      "sha256": "11062d1769beeb83cb3faa12b07522ca556ae217d2f79d634b98baa007886ffb",
+      "sizeBytes": 20600
+    },
+    {
+      "id": "touch_screen_bawah",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/touch_screen_bawah.png",
+      "sha256": "8dc17b3bd8975f8e0dee05029ae6f3c3ae15d9bdc40a72fe8dec9108a4d4bed2",
+      "sizeBytes": 16025
+    },
+    {
+      "id": "tutorial_arrow",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/tutorial_arrow.png",
+      "sha256": "accb4b21d63a45f571e5570c837f50a598f109e4c359e16b1b37f164b55d2616",
+      "sizeBytes": 23633
+    },
+    {
+      "id": "tutup_popup",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/tutup_popup.png",
+      "sha256": "c836759f01b1944451cdbf437bdf61b85d81e249d8e31c593813dcecf3aa1d17",
+      "sizeBytes": 3326
+    }
+  ],
+  "apk": {
+    "versionCode": 13,
+    "versionName": "0.7.0",
+    "path": "/apk/latest.apk",
+    "sha256": "16ffe8e1a83caad260940f995be6e89f6f083f5653703dc714bfef1be1ee552f",
+    "sizeBytes": 47563794
+  }
+}

@@ -1,10 +1,12 @@
 package com.finals.lr.automation.template
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.content.Context
 
 object BundledTemplateInstaller {
     private const val ASSET_ROOT = "templates"
-    const val LANDSCAPE_PROFILE = "1920x1080"
+    const val LANDSCAPE_PROFILE = DisplayProfiles.LANDSCAPE_PROFILE
 
     fun ensureInstalled(context: Context, repository: TemplateRepository) {
         val assetManager = context.assets

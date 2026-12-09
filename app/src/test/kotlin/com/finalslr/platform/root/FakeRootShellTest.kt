@@ -120,7 +120,7 @@ class FakeRootShellTest {
             InputTap(ScreenPoint(1080, 200))
         }
         assertThrows<IllegalArgumentException> {
-            InputTap(ScreenPoint(10, 1920))
+            InputTap(ScreenPoint(10, 2340))
         }
     }
 

@@ -84,7 +84,7 @@ class OpenCvTemplateMatcherTest {
         try {
             val result = OpenCvTemplateMatcher().find(
                 frame,
-                Template("wrong-display", "1080x1920", file.path),
+                Template("wrong-display", "1080x2340", file.path),
             )
 
             assertFalse(result.found)
@@ -100,7 +100,7 @@ class OpenCvTemplateMatcherTest {
         val frame = makePattern(80, 60, seed = 89)
         val file = saveTemplate(template)
         try {
-            val result = OpenCvTemplateMatcher().find(frame, Template("unrelated", "1080x1920", file.path))
+            val result = OpenCvTemplateMatcher().find(frame, Template("unrelated", "1080x2340", file.path))
 
             assertFalse(result.found)
             assertTrue(result.confidence < 0.90f)

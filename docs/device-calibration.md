@@ -6,7 +6,7 @@
 |---|---|
 | Device | Redmi Note 8 Pro (`begonia`) |
 | Android | 13 |
-| Display | `1080x2340` physical, `1080x1920` active override (`WindowManager.maximumWindowMetrics`) |
+| Display | `1080x2340` physical, `1080x2340` active override (`WindowManager.maximumWindowMetrics`) |
 | Game package | `com.linecorp.LGRGS` |
 | Game version | `12.4.4` (version code `201244`) |
 | Launcher activity | `com.linecorp.LGRGS/.LineRangersAdr` |
@@ -18,7 +18,7 @@
 1. Verify **Root ●** and **Overlay ●** indicators in `SetupActivity` after granting Magisk Superuser to `com.finals.lr`.
 2. Run `connectedDebugAndroidTest` with `begonia` connected to confirm `RootStatusCheckerTest` and `GameDeviceSmokeTest` pass.
 3. Import one dummy profile first and verify **Kelola profil tersimpan**.
-4. Open **Kalibrasi template & alur tugas** to capture and save `1080x1920` templates for:
+4. Open **Kalibrasi template & alur tugas** to capture and save `1080x2340` templates for:
    - Home screen confirmation
    - Daily login claim flow
    - Configured event/mission claim flows

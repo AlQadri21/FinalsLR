@@ -1,6 +1,7 @@
 package com.finals.lr.update
 
 import com.finals.lr.automation.template.TemplateRepository
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.data.vault.Sha256Hasher
 import com.finals.lr.platform.root.InstallApkUpdate
 import com.finals.lr.platform.root.RootCommand
@@ -77,6 +78,7 @@ class HybridOtaUpdaterTest {
             val store = RemoteBotConfigStore(File(tempDir, "bot-config.json"))
             val validBytes = """
                 {
+                  "mode": "NEW",
                   "pollIntervalMs": 140,
                   "tapToStartConfidence": 0.81,
                   "autoAcceptTerms": false,
@@ -92,6 +94,7 @@ class HybridOtaUpdaterTest {
             val loaded = store.load()
 
             assertNotNull(loaded)
+            assertEquals(BotMode.NEW, saved.autoBot.mode)
             assertEquals(140L, saved.autoBot.pollIntervalMs)
             assertEquals(0.81f, loaded!!.autoBot.tapToStartConfidence, 0.0001f)
             assertFalse(loaded.autoBot.autoAcceptTerms)
@@ -101,6 +104,12 @@ class HybridOtaUpdaterTest {
             assertEquals(4, loaded.pacing.maxConsecutiveNetworkErrors)
             assertEquals(listOf("maintenance", "timeout code: 503"), loaded.extraNetworkErrorKeywords)
 
+            assertThrows<IllegalArgumentException> {
+                store.saveValidated("""{"mode": "DAILY"}""".toByteArray())
+            }
+            assertThrows<IllegalArgumentException> {
+                store.saveValidated("""{"mode": 3}""".toByteArray())
+            }
             assertThrows<IllegalArgumentException> {
                 store.saveValidated("""{"pollIntervalMs": 5}""".toByteArray())
             }
@@ -141,7 +150,7 @@ class HybridOtaUpdaterTest {
                   "releaseNotes": "Faster poll + new popup X",
                   "botConfig": { "path": "/bot-config.json", "sha256": "$cfgHash", "sizeBytes": ${configBytes.size} },
                   "templates": [
-                    { "id": "popup-x-v2", "displayProfile": "1920x1080", "path": "/templates/1920x1080/popup-x-v2.png", "sha256": "$tplHash", "sizeBytes": ${tplBytes.size} }
+                    { "id": "popup-x-v2", "displayProfile": "2340x1080", "path": "/templates/2340x1080/popup-x-v2.png", "sha256": "$tplHash", "sizeBytes": ${tplBytes.size} }
                   ],
                   "apk": null
                 }
@@ -151,7 +160,7 @@ class HybridOtaUpdaterTest {
                 mapOf(
                     "http://192.168.1.4:8787/manifest.json" to manifestJson.toByteArray(),
                     "http://192.168.1.4:8787/bot-config.json" to configBytes,
-                    "http://192.168.1.4:8787/templates/1920x1080/popup-x-v2.png" to tplBytes,
+                    "http://192.168.1.4:8787/templates/2340x1080/popup-x-v2.png" to tplBytes,
                 ),
             )
             val shell = RecordingRootShell()
@@ -189,7 +198,7 @@ class HybridOtaUpdaterTest {
             }
             assertTrue(mismatchThrown)
             assertNull(tamperedConfigStore.load())
-            assertTrue(tamperedTemplatesRepo.list("1920x1080").isEmpty())
+            assertTrue(tamperedTemplatesRepo.list("2340x1080").isEmpty())
             assertEquals(0, tamperedSettings.load().installedPackVersion)
 
             // Now test happy path check + sync
@@ -202,7 +211,7 @@ class HybridOtaUpdaterTest {
             assertTrue(sync.updatedConfig)
             assertEquals(1, sync.updatedTemplatesCount)
             assertEquals(150L, configStore.load()!!.autoBot.pollIntervalMs)
-            assertNotNull(templatesRepo.find("popup-x-v2", "1920x1080"))
+            assertNotNull(templatesRepo.find("popup-x-v2", "2340x1080"))
             assertEquals(2, settingsStore.load().installedPackVersion)
             assertEquals(999_000L, settingsStore.load().lastSyncedAtEpochMillis)
         } finally {

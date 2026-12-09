@@ -1,6 +1,7 @@
 package com.finals.lr.ui.overlay
 
 import com.finals.lr.domain.model.AutomationState
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.runner.BotPacingConfig
 import com.finals.lr.domain.runner.RunEvent
@@ -159,6 +160,10 @@ class OverlayController(
 
     private suspend fun start() {
         if (runJob?.isActive == true || mutableState.value.isRunning) return
+        if (dependencies.modeProvider() == BotMode.REROLL) {
+            startReroll(botLoop = false)
+            return
+        }
         val profileId = dependencies.queue.currentProfileId ?: dependencies.queue.next()
         if (profileId == null) {
             update {
@@ -208,6 +213,10 @@ class OverlayController(
 
     private suspend fun startBotLoop() {
         if (runJob?.isActive == true || mutableState.value.isRunning) return
+        if (dependencies.modeProvider() == BotMode.REROLL) {
+            startReroll(botLoop = true)
+            return
+        }
         val firstProfile = dependencies.queue.currentProfileId ?: dependencies.queue.next()
         if (firstProfile == null) {
             update {
@@ -349,6 +358,32 @@ class OverlayController(
                         delay(waitMs)
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                update { it.copy(state = AutomationState.FAILED, lastError = RUN_FAILED_ERROR) }
+            } finally {
+                update { it.copy(isRunning = false, isBotActive = false) }
+                runJob = null
+            }
+        }
+    }
+
+    /** REROLL tidak memakai antrean profil; engine yang mengulang percobaan. */
+    private fun startReroll(botLoop: Boolean) {
+        val rerollId = ProfileId("reroll")
+        update {
+            it.copy(
+                profileId = rerollId,
+                state = AutomationState.CHECK_ROOT,
+                lastError = null,
+                isRunning = true,
+                isBotActive = botLoop,
+            )
+        }
+        runJob = dependencies.scope.launch {
+            try {
+                dependencies.runner.run(rerollId, emptyList()).collect(::handleEvent)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

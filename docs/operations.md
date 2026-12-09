@@ -19,9 +19,21 @@
 ## 3. Calibration & Safe Dry-Run
 
 1. Tap **Uji aman (tanpa membuka game)** to verify the state machine and runner pipeline with in-memory fakes (zero root commands, zero taps).
-2. Tap **Kalibrasi template & alur tugas** (`CalibrationActivity`) to capture `1080x1920` templates and bind `DAILY_LOGIN`, `EVENTS`, or `MISSIONS` definitions with OCR confirmation text.
+2. Tap **Kalibrasi template & alur tugas** (`CalibrationActivity`) to capture `1080x2340` templates and bind `DAILY_LOGIN`, `EVENTS`, or `MISSIONS` definitions with OCR confirmation text.
 
-## 4. Floating Controls & Daily Schedule
+## 4. Mode Bot
+
+Mode aktif tampil di **Kontrol → Auto Bot → Mode Bot** dan dipilih lewat
+`mode` di `bot-config.json` (OTA):
+
+- `NEW` — login harian + claim Gift Box dari antrean profil.
+- `REROLL` — reroll akun guest baru memakai pack 2340x1080, tanpa antrean
+  profil; target Izuku/Katsuki/Shoto di-backup ke `/sdcard/BackupLR/`.
+  Hentikan kapan pun dengan tombol stop overlay.
+- `MID` / `PROGRES` — belum siap; bot menolak jalan dengan kode error jelas
+  sebelum menyentuh game (tidak diam-diam menjalankan mode lain).
+
+## 5. Floating Controls & Daily Schedule
 
 - Tap **Tampilkan kontrol mengambang** to start `FloatingOverlayService`:
   - `‹` / `›` switches the selected profile (blocked while a task is running).
@@ -30,7 +42,7 @@
   - `Hentikan` asks for confirmation if running, cancels the job, records `RUN_CANCELLED`, and triggers safe rollback if a profile was swapped.
 - Use **Atur jam jadwal harian** to schedule daily runs via `AlarmManager` + `ScheduledTaskService`. Completed `(profileId, localDate, taskType)` keys are skipped automatically.
 
-## 5. Logs, Failure Screenshots & Safe Shutdown
+## 6. Logs, Failure Screenshots & Safe Shutdown
 
 - View recent task runs and error codes under **Riwayat & log error**.
 - When a failure occurs after profile swap, `SafeRecoveryManager` captures and stores a diagnostic PNG under app-private `files/failure-captures/`, stops the game, and restores the backed-up previous profile.

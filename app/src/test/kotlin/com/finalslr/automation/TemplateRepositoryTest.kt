@@ -13,14 +13,14 @@ class TemplateRepositoryTest {
         val dir = Files.createTempDirectory("finalslr-templates").toFile()
         try {
             val repo = TemplateRepository(dir)
-            assertTrue(repo.list("1080x1920").isEmpty())
+            assertTrue(repo.list("1080x2340").isEmpty())
 
-            repo.store("btn-b", "1080x1920", byteArrayOf(1, 2, 3))
-            repo.store("btn-a", "1080x1920", byteArrayOf(4, 5, 6))
-            repo.store("other-res", "720x1280", byteArrayOf(7, 8, 9))
+            repo.store("btn-b", "1080x2340", byteArrayOf(1, 2, 3))
+            repo.store("btn-a", "1080x2340", byteArrayOf(4, 5, 6))
+            repo.store("other-res", "1440x2560", byteArrayOf(7, 8, 9))
 
-            assertNotNull(repo.find("btn-a", "1080x1920"))
-            val listed = repo.list("1080x1920")
+            assertNotNull(repo.find("btn-a", "1080x2340"))
+            val listed = repo.list("1080x2340")
             assertEquals(listOf("btn-a", "btn-b"), listed.map { it.id })
         } finally {
             dir.deleteRecursively()

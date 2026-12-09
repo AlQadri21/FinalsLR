@@ -1,5 +1,7 @@
 package com.finals.lr.ui.setup
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.Manifest
 import android.app.Activity
 import android.app.TimePickerDialog
@@ -155,7 +157,7 @@ class SetupActivity : Activity() {
             ellipsize = TextUtils.TruncateAt.END
         }
         topBarSubtitle = TextView(this).apply {
-            text = "LINE Rangers · 1080×1920"
+            text = "LINE Rangers · ${DisplayProfiles.PORTRAIT_LABEL}"
             textSize = 11.5f
             setTextColor(UiKit.TEXT_SECONDARY)
             maxLines = 1
@@ -264,7 +266,7 @@ class SetupActivity : Activity() {
             }
             MainTab.KONTROL -> {
                 topBarTitle.text = "FinalsLR"
-                topBarSubtitle.text = "v${status.appVersionName} · LINE Rangers · 1080×1920"
+                topBarSubtitle.text = "v${status.appVersionName} · LINE Rangers · ${DisplayProfiles.PORTRAIT_LABEL}"
             }
             MainTab.LAINNYA -> {
                 topBarTitle.text = "Pengaturan"
@@ -395,6 +397,17 @@ class SetupActivity : Activity() {
                 activeCard.addView(
                     UiKit.settingRow(
                         this,
+                        title = "Mode Bot",
+                        subtitle = "${status.botMode.description}. MID/PROGRES belum siap dan ditolak aman (fail-closed).",
+                        trailingText = status.botMode.label,
+                        trailingColor = if (status.botMode.runnable) UiKit.ACCENT_PRIMARY else UiKit.WARNING_TEXT,
+                        showChevron = false,
+                    ),
+                )
+                activeCard.addView(UiKit.rowDivider(this))
+                activeCard.addView(
+                    UiKit.settingRow(
+                        this,
                         title = "Auto-Centang Terms of Use",
                         subtitle = "Pantau layar Terms LINE GAME saat overlay aktif meski bot OFF",
                         trailingText = "Aktif",
@@ -493,7 +506,7 @@ class SetupActivity : Activity() {
                     UiKit.settingRow(
                         this,
                         title = "Template Terkalibrasi",
-                        subtitle = "Kumpulan area UI untuk resolusi aktif 1080×1920",
+                        subtitle = "Kumpulan area UI untuk resolusi aktif ${DisplayProfiles.PORTRAIT_LABEL}",
                         trailingText = "${status.calibratedTemplatesCount} template",
                         trailingColor = UiKit.TEXT_PRIMARY,
                         showChevron = false,

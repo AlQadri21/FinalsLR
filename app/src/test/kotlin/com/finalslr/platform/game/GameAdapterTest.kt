@@ -72,7 +72,7 @@ class GameAdapterTest {
 
     @Test
     fun unsupportedDisplayProfileFailsClosed() {
-        assertTrue(DeviceDisplayProfile(1080, 1920, 440).isSupported)
+        assertTrue(DeviceDisplayProfile(1080, 2340, 440).isSupported)
         assertThrows<UnsupportedDisplayProfileException> {
             DeviceDisplayProfile(1200, 2000, 300).requireSupported()
         }

@@ -1,5 +1,7 @@
 package com.finals.lr.automation.template
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.graphics.Bitmap
 import android.graphics.Rect
 import java.io.ByteArrayOutputStream
@@ -11,7 +13,7 @@ interface TemplateRecorder {
 
 class PrivateTemplateRecorder(
     private val repository: TemplateRepository,
-    private val displayProfile: String = "1080x1920",
+    private val displayProfile: String = DisplayProfiles.PORTRAIT_PROFILE,
 ) : TemplateRecorder {
     override suspend fun record(state: String, frame: Bitmap, region: Rect): Template {
         require(state.isNotBlank()) { "Template state must not be blank" }

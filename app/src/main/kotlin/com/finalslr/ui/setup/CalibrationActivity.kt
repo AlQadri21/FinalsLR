@@ -1,5 +1,7 @@
 package com.finals.lr.ui.setup
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -43,7 +45,7 @@ class CalibrationActivity : Activity() {
     private lateinit var previewImage: ImageView
     private lateinit var coordLabel: TextView
     private var capturedFrame: Bitmap? = null
-    private var selectedRect: Rect = Rect(340, 820, 740, 1020)
+    private var selectedRect: Rect = Rect(340, 1020, 740, 1220)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,7 +94,7 @@ class CalibrationActivity : Activity() {
                 ).apply { marginEnd = dp(10) }
             },
         )
-        topBar.addView(UiKit.pillBadge(this, "KALIBRASI 1080×1920"))
+        topBar.addView(UiKit.pillBadge(this, "KALIBRASI ${DisplayProfiles.PORTRAIT_LABEL}"))
         root.addView(topBar)
 
         root.addView(UiKit.heading(this, "Template & Alur Tugas", 24f))
@@ -315,8 +317,8 @@ class CalibrationActivity : Activity() {
         screenScope.launch {
             val templates = withContext(Dispatchers.IO) {
                 container.ensureBundledTemplatesInstalled()
-                container.templateRepository.list("1920x1080") +
-                    container.templateRepository.list("1080x1920")
+                container.templateRepository.list(DisplayProfiles.LANDSCAPE_PROFILE) +
+                    container.templateRepository.list(DisplayProfiles.PORTRAIT_PROFILE)
             }
             val message = if (templates.isEmpty()) {
                 "Belum ada template tersimpan."
@@ -336,8 +338,8 @@ class CalibrationActivity : Activity() {
         screenScope.launch {
             val templates = withContext(Dispatchers.IO) {
                 container.ensureBundledTemplatesInstalled()
-                container.templateRepository.list("1920x1080") +
-                    container.templateRepository.list("1080x1920")
+                container.templateRepository.list(DisplayProfiles.LANDSCAPE_PROFILE) +
+                    container.templateRepository.list(DisplayProfiles.PORTRAIT_PROFILE)
             }
             if (templates.isEmpty()) {
                 toast("Simpan minimal satu template terlebih dahulu")
@@ -460,11 +462,11 @@ class CalibrationActivity : Activity() {
         screenScope.launch {
             val (templatesCount, tasksCount) = withContext(Dispatchers.IO) {
                 container.ensureBundledTemplatesInstalled()
-                val totalTemplates = container.templateRepository.list("1920x1080").size +
-                    container.templateRepository.list("1080x1920").size
+                val totalTemplates = container.templateRepository.list(DisplayProfiles.LANDSCAPE_PROFILE).size +
+                    container.templateRepository.list(DisplayProfiles.PORTRAIT_PROFILE).size
                 totalTemplates to container.configuredTaskDefinitions().size
             }
-            statusLabel.text = "$templatesCount template (1920×1080 / 1080×1920) · $tasksCount definisi tugas aktif"
+            statusLabel.text = "$templatesCount template (${DisplayProfiles.LANDSCAPE_LABEL} / ${DisplayProfiles.PORTRAIT_LABEL}) · $tasksCount definisi tugas aktif"
         }
     }
 

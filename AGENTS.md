@@ -7,7 +7,9 @@ profiles on an owned/rooted Android device. It switches a prepared
 `_LINE_COCOS_PREF_KEY.xml` profile, runs approved daily login/event tasks through
 the game UI, records results, and exposes floating controls.
 
-This project is **not** for creating new accounts, extracting other people's
+Per the device owner's explicit decision (2026-12-09), the `REROLL` mode
+creates a new guest session on the owner's own device and backs up the target
+account pref. This project is still **not** for extracting other people's
 credentials, bypassing CAPTCHA/anti-cheat, or reverse-engineering private
 services.
 
@@ -16,7 +18,7 @@ services.
 - Device: Redmi Note 8 Pro
 - Android: 13
 - ABI: `arm64-v8a`
-- Active display: `1080x1920`
+- Active display: `1080x2340` portrait / `2340x1080` landscape
 - Game package: `com.linecorp.LGRGS`
 - Verified profile file path:
   `/data/user/0/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml`
@@ -35,7 +37,7 @@ diagnostics only; it must not be required during normal runtime.
 - Use Room/SQLite for profile and task history.
 - Use Android Keystore and app-private storage for sensitive data.
 - Use a foreground service plus overlay permission for floating controls.
-- Start with the fixed `1080x1920` display profile.
+- Use the fixed device display profile: `2340x1080` landscape / `1080x2340` portrait (`DisplayProfiles`).
 - Discover the real game data path before hardcoding it.
 
 ## Required workflow

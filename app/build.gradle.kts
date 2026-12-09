@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "com.finals.lr"
     compileSdk = 35
+    buildToolsVersion = "35.0.0"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
@@ -21,8 +22,8 @@ android {
         applicationId = "com.finals.lr"
         minSdk = 29
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.5.1"
+        versionCode = 13
+        versionName = "0.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += "arm64-v8a"

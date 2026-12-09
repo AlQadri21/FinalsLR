@@ -1,6 +1,6 @@
 {
-  "packVersion": 4,
-  "apkVersionCode": 11,
-  "apkVersionName": "0.5.1",
-  "releaseNotes": "Perbaikan v0.5.1: deteksi dialog Authentication failed / Login failed dengan jeda retry, stabilisasi swap profil pasca force-stop (1000ms), perbaikan instalasi APK OTA Android 13 (pm install -S), dan resolusi APK server OTA."
+  "packVersion": 6,
+  "apkVersionCode": 13,
+  "apkVersionName": "0.7.0",
+  "releaseNotes": "v0.7.0: keseluruhan automation ke device 2340x1080/1080x2340; mode REROLL runnable dengan pack 51 template + 54 rules (target Izuku/Katsuki/Shoto, backup /sdcard/BackupLR); MID/PROGRES tetap fail-closed."
 }

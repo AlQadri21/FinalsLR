@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "displayProfile": "2340x1080",
+  "belumTerukur": [],
+  "items": [
+    {
+      "nama": "ARROW_OFFSET_Y",
+      "nilai": 338,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "jarak tengah panah tutorial -> sasarannya"
+    },
+    {
+      "nama": "BACK_BUTTON",
+      "nilai": [
+        196,
+        57
+      ],
+      "status": "terukur",
+      "modul": "flow",
+      "catatan": "panah kembali pojok kiri atas; jalan keluar layar SHOP (terukur dari rec-023856/0669s.png kotak 157..235 x 18..96)"
+    },
+    {
+      "nama": "CARD_ROW_Y",
+      "nilai": 952,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "baris kartu battle"
+    },
+    {
+      "nama": "GACHA_REVEAL",
+      "nilai": [
+        1210,
+        1035
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "ketukan melewati animasi kapsul gacha"
+    },
+    {
+      "nama": "GIFTBOX_CLOSE",
+      "nilai": [
+        1846,
+        108
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "X penutup panel GIFT BOX"
+    },
+    {
+      "nama": "HOME_MYTEAM",
+      "nilai": [
+        621,
+        938
+      ],
+      "status": "terukur",
+      "modul": "flow",
+      "catatan": "sama dengan pusat template home_myteam yang terukur (504,878,234,119)"
+    },
+    {
+      "nama": "LANG_ENGLISH",
+      "nilai": [
+        1397,
+        429
+      ],
+      "status": "terukur",
+      "modul": "flow",
+      "catatan": "tombol 'English' dialog SELECT LANGUAGE; terukur dari rec-023856/0082s.png (kotak tombol 1237..1557 x 375..483, pusat (1397,429), teks 'English' di (1440,432))"
+    },
+    {
+      "nama": "LANG_OK",
+      "nilai": [
+        1209,
+        849
+      ],
+      "status": "terukur",
+      "modul": "flow",
+      "catatan": "tombol OK dialog SELECT LANGUAGE; terlihat di rekaman HP, rumus memberi (1204,848) - selisih 6 px"
+    },
+    {
+      "nama": "OK_DARI_PUSAT",
+      "nilai": 680,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "jarak tombol OK dari pusat hasil gacha rubi"
+    },
+    {
+      "nama": "POJOK_KIRI_ATAS",
+      "nilai": [
+        203,
+        75
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "cadangan kalau KEYCODE_BACK gagal di webview OAuth"
+    },
+    {
+      "nama": "PULL_MULTI",
+      "nilai": [
+        1073,
+        900
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "tombol tarik banyak (5+1 / 6+1)"
+    },
+    {
+      "nama": "PULL_SINGLE",
+      "nilai": [
+        713,
+        900
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "tombol tarik satuan (1x)"
+    },
+    {
+      "nama": "RANGER_SLOTS",
+      "nilai": [
+        [
+          804,
+          952
+        ],
+        [
+          1010,
+          952
+        ],
+        [
+          1208,
+          952
+        ],
+        [
+          1420,
+          952
+        ],
+        [
+          1610,
+          952
+        ],
+        [
+          1868,
+          952
+        ]
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "kartu Ranger + kartu Mineral paling kanan; dipakai _deploy()"
+    },
+    {
+      "nama": "ROI_KARTU1",
+      "nilai": [
+        443,
+        802,
+        322,
+        90
+      ],
+      "status": "dihitung",
+      "modul": "judge",
+      "catatan": "pita nama kartu pertama layar TEAM - inilah yang dibaca OCR untuk menilai akun"
+    },
+    {
+      "nama": "RUBI_ROI",
+      "nilai": [
+        1110,
+        18,
+        135,
+        72
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "angka rubi di bar atas"
+    },
+    {
+      "nama": "SOROT_MAX_LUAS",
+      "nilai": 27000,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "lebih besar dari ini = gambar hiasan"
+    },
+    {
+      "nama": "SOROT_MAX_SISI",
+      "nilai": 240,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "sisi maksimum cincin sorot tutorial"
+    },
+    {
+      "nama": "SOROT_MIN_LUAS",
+      "nilai": 1350,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "cincin lebih kecil dari ini bukan sorot"
+    },
+    {
+      "nama": "STATUS_BAR_H",
+      "nilai": 60,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "dipotong sebelum menilai layar kosong"
+    },
+    {
+      "nama": "TEAM_CARD_FROM",
+      "nilai": [
+        1028,
+        870
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "awal seret: kartu Ranger di daftar bawah layar TEAM"
+    },
+    {
+      "nama": "TEAM_DROP_Y",
+      "nilai": 840,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "tujuan seret keluar dari tim"
+    },
+    {
+      "nama": "TEAM_ROW_Y",
+      "nilai": 360,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "baris tim di layar TEAM (awal seret keluar)"
+    },
+    {
+      "nama": "TEAM_SLOT_TO",
+      "nilai": [
+        1212,
+        435
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "akhir seret: slot kosong 'DRAG HERE' di barisan tim"
+    },
+    {
+      "nama": "TICKET_BTN_ICON_ROI",
+      "nilai": [
+        766,
+        862,
+        120,
+        82
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "ikon tiket biru di tombol tarik kiri"
+    },
+    {
+      "nama": "TICKET_BTN_MIN_BLUE_PX",
+      "nilai": 338,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "piksel biru minimum ikon tiket"
+    },
+    {
+      "nama": "TIKET_ROI",
+      "nilai": [
+        1388,
+        15,
+        165,
+        75
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "angka tiket di bar atas"
+    },
+    {
+      "nama": "TITIK_CADANGAN",
+      "nilai": [
+        [
+          1208,
+          600
+        ],
+        [
+          1208,
+          915
+        ],
+        [
+          1208,
+          723
+        ],
+        [
+          1356,
+          812
+        ],
+        [
+          1210,
+          816
+        ],
+        [
+          1208,
+          1035
+        ],
+        [
+          1204,
+          848
+        ],
+        [
+          1846,
+          108
+        ]
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "hanya dipakai setelah template, pencari tombol X, dan pemeriksa layar kosong semuanya gagal"
+    },
+    {
+      "nama": "TUTUP_LUAS",
+      "nilai": [
+        2700,
+        11250
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "luas lingkaran tombol X"
+    },
+    {
+      "nama": "TUTUP_ROI",
+      "nilai": [
+        1700,
+        0,
+        587,
+        220
+      ],
+      "status": "terukur",
+      "modul": "flow",
+      "catatan": "area cari tombol X; nilai HP = ROI tutup_popup yang sudah lulus uji silang 136 frame"
+    },
+    {
+      "nama": "TUTUP_SISI",
+      "nilai": [
+        51,
+        120
+      ],
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "lebar/tinggi lingkaran tombol X"
+    },
+    {
+      "nama": "TUTUP_X_MIN",
+      "nilai": 1913,
+      "status": "dihitung",
+      "modul": "flow",
+      "catatan": "kiri dari ini = tombol '+' bar mata uang"
+    }
+  ],
+  "termsFallbackPortrait": {
+    "taps": [
+      [
+        996,
+        445
+      ],
+      [
+        996,
+        917
+      ],
+      [
+        996,
+        1127
+      ],
+      [
+        404,
+        1334
+      ]
+    ],
+    "status": "terukur"
+  }
+}

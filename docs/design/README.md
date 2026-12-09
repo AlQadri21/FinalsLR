@@ -2,7 +2,7 @@
 
 **Status:** Draft desain — menunggu persetujuan (AGENTS.md §Required workflow poin 3)
 **Dibuat:** 2026-12-08
-**Target:** Redmi Note 8 Pro · Android 13 · 1080×1920 · satu tangan · dipakai sambil game berjalan
+**Target:** Redmi Note 8 Pro · Android 13 · 1080×2340 · satu tangan · dipakai sambil game berjalan
 
 ---
 

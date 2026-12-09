@@ -1,5 +1,7 @@
 package com.finals.lr.domain.runner
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.graphics.Bitmap
 import android.graphics.Rect
 import com.finals.lr.automation.ocr.OcrEngine
@@ -38,7 +40,7 @@ class SafeDryRunSimulator(
     private val frameProvider: () -> Bitmap,
     private val boundsProvider: () -> Rect = { Rect(480, 900, 600, 1020) },
     private val templateProvider: (String) -> Template = { id ->
-        Template(id, "1080x1920", "/dry-run/$id.png")
+        Template(id, DisplayProfiles.PORTRAIT_PROFILE, "/dry-run/$id.png")
     },
     private val localDate: () -> LocalDate = { LocalDate.of(2026, 12, 6) },
 ) {

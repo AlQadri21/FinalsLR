@@ -1,0 +1,863 @@
+{
+  "schemaVersion": 1,
+  "displayProfile": "2340x1080",
+  "portraitProfile": "1080x2340",
+  "package": "com.linecorp.LGRGS",
+  "activity": ".LineRangersAdr",
+  "targets": [
+    "izuku",
+    "katsuki",
+    "shoto"
+  ],
+  "backupPolicy": {
+    "targetRemoteDir": "/sdcard/BackupLR",
+    "discardRemoteDir": "/sdcard/BackupLRS",
+    "keepRemoteBackup": true,
+    "folderFormat": "<USER_GAME_ID>-<ranger>-<DD-MM>"
+  },
+  "sessionReset": {
+    "prefFiles": [
+      "/data/data/com.linecorp.LGRGS/shared_prefs/_LINE_COCOS_PREF_KEY.xml",
+      "/data/data/com.linecorp.LGRGS/shared_prefs/trident.preferences.xml"
+    ],
+    "cocosFile": "/data/data/com.linecorp.LGRGS/shared_prefs/Cocos2dxPrefsFile.xml",
+    "cocosKeys": [
+      "LRTKEY",
+      "USER_GAME_ID",
+      "thirdPartyToken",
+      "thirdPartyRefreshToken",
+      "userType",
+      "PROFILE_CACHE_RESET_INTERVAL_KEY"
+    ]
+  },
+  "templates": [
+    {
+      "id": "arrow_up",
+      "file": "templates/2340x1080/arrow_up.png",
+      "sha256": "39498b8f0f8505b29d12168ae590126bc130de596c1a10e87dba238821787544",
+      "width": 117,
+      "height": 126,
+      "roi": [
+        128,
+        135,
+        2160,
+        390
+      ],
+      "threshold": 0.8,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "battle_hud",
+      "file": "templates/2340x1080/battle_hud.png",
+      "sha256": "f1bf2595f0b9d7b63bb4152e97bad635853b8771cd2201a4ee35bdb170699427",
+      "width": 57,
+      "height": 57,
+      "roi": [
+        2130,
+        20,
+        137,
+        137
+      ],
+      "threshold": 0.9,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "battle_skip",
+      "file": "templates/2340x1080/battle_skip.png",
+      "sha256": "62920fbabe32322b120205a53e175f7f17459b0fa83c6b045d71406ded7a6c40",
+      "width": 114,
+      "height": 48,
+      "roi": [
+        1819,
+        0,
+        194,
+        118
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "beginner_bonus",
+      "file": "templates/2340x1080/beginner_bonus.png",
+      "sha256": "33d0995bf605040eddfb35ff47e4a1f29a98b75a4f9734594a9e6178276ec287",
+      "width": 570,
+      "height": 90,
+      "roi": [
+        883,
+        395,
+        650,
+        170
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "clear_bonus",
+      "file": "templates/2340x1080/clear_bonus.png",
+      "sha256": "20a79312b31f607c05d5664c4263685a0b0a98bf2ff922c61e462514a674b00d",
+      "width": 420,
+      "height": 75,
+      "roi": [
+        942,
+        140,
+        532,
+        180
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "gacha_confirm",
+      "file": "templates/2340x1080/gacha_confirm.png",
+      "sha256": "14a5cd6f177c71cd730572ede3a0483352df0597075b16f5a5354772856e2819",
+      "width": 450,
+      "height": 72,
+      "roi": [
+        923,
+        265,
+        570,
+        100
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "gacha_header",
+      "file": "templates/2340x1080/gacha_header.png",
+      "sha256": "fdaf694c26eddae3f0814d6e1d150b2c998be611f95064b460b8e3a1bfff1233",
+      "width": 210,
+      "height": 69,
+      "roi": [
+        193,
+        24,
+        272,
+        97
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "gacha_skip",
+      "file": "templates/2340x1080/gacha_skip.png",
+      "sha256": "4eafdb72df597d325f1e5b3c7e8ee35179c7923990e71066afe34c9be1ece369",
+      "width": 200,
+      "height": 78,
+      "roi": [
+        1985,
+        910,
+        280,
+        158
+      ],
+      "threshold": 0.78,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "gacha_ticket_cost",
+      "file": "templates/2340x1080/gacha_ticket_cost.png",
+      "sha256": "fc6db7ba2fbeeadc844a58794d7188a9c4a0376b830eb15f21dfb4f2270a9426",
+      "width": 74,
+      "height": 65,
+      "roi": [
+        549,
+        388,
+        102,
+        91
+      ],
+      "threshold": 0.92,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "giftbox_accept_all",
+      "file": "templates/2340x1080/giftbox_accept_all.png",
+      "sha256": "4713adb8ca5fdc7d02081a44677730498a88ad820ecd2d46597754fe6d27304b",
+      "width": 308,
+      "height": 87,
+      "roi": [
+        1444,
+        876,
+        392,
+        119
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "giftbox_header",
+      "file": "templates/2340x1080/giftbox_header.png",
+      "sha256": "79490a04683b9012ea9908c75628cc2959cf02b4ca8d6d581fc8b7e09bbf5326",
+      "width": 338,
+      "height": 82,
+      "roi": [
+        517,
+        83,
+        430,
+        112
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "go_to_team",
+      "file": "templates/2340x1080/go_to_team.png",
+      "sha256": "d51dbeb70a128735a61c2f214f851297d08e465c7109d0ab05bce1bc3e037b5d",
+      "width": 300,
+      "height": 66,
+      "roi": [
+        1349,
+        820,
+        384,
+        195
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "guest_confirm",
+      "file": "templates/2340x1080/guest_confirm.png",
+      "sha256": "15fc03195b0660495b33081f0e067331248fd11607edf48f679d68b70c6ba1d8",
+      "width": 495,
+      "height": 78,
+      "roi": [
+        921,
+        575,
+        575,
+        158
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "home_7d",
+      "file": "templates/2340x1080/home_7d.png",
+      "sha256": "b4dd1bad03f09caa140780085e6116a688308c78c85c3bb03d8972eec26bd6dc",
+      "width": 84,
+      "height": 70,
+      "roi": [
+        2080,
+        180,
+        207,
+        560
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "home_gacha",
+      "file": "templates/2340x1080/home_gacha.png",
+      "sha256": "f7e6e3dab77da02a828880f518a0fdc620878cc72535a1930c2713fa2d8bd16a",
+      "width": 180,
+      "height": 69,
+      "roi": [
+        1456,
+        258,
+        234,
+        97
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "home_giftbox",
+      "file": "templates/2340x1080/home_giftbox.png",
+      "sha256": "ee3bfa7f800a92370d8ce55b040e063594e6208251c6c2f1aacee21709f63852",
+      "width": 150,
+      "height": 135,
+      "roi": [
+        1679,
+        833,
+        198,
+        179
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "home_level_3",
+      "file": "templates/2340x1080/home_level_3.png",
+      "sha256": "1fb224a30ba19340556991533d2e95f73ce413d57517ab82b8071591f7c211f4",
+      "width": 98,
+      "height": 98,
+      "roi": [
+        134,
+        27,
+        178,
+        178
+      ],
+      "threshold": 0.94,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "home_myteam",
+      "file": "templates/2340x1080/home_myteam.png",
+      "sha256": "3417f5ee64806a45cd86c547b3dbf5a5e18489587b39cb1b78db97a28b9af7b5",
+      "width": 180,
+      "height": 87,
+      "roi": [
+        504,
+        878,
+        234,
+        119
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "home_quest_2_3",
+      "file": "templates/2340x1080/home_quest_2_3.png",
+      "sha256": "d65c2b87531de33c3bb0550aa7c5c6a732c1d2bac3a3de52d1dba0fb6d06e288",
+      "width": 75,
+      "height": 42,
+      "roi": [
+        1979,
+        275,
+        155,
+        122
+      ],
+      "threshold": 0.95,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "item_free",
+      "file": "templates/2340x1080/item_free.png",
+      "sha256": "fe2e91a175fe661518e3f3100cbade76888b5698580d0abe64804ac79d770ba6",
+      "width": 174,
+      "height": 66,
+      "roi": [
+        451,
+        722,
+        254,
+        146
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "izin_notifikasi",
+      "file": "templates/2340x1080/izin_notifikasi.png",
+      "sha256": "b1287864bc2e31261786d90d6954c78d85e19eeec494920ea1e68043e2bd93b2",
+      "width": 766,
+      "height": 74,
+      "roi": [
+        560,
+        260,
+        1280,
+        420
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": true
+    },
+    {
+      "id": "level_up",
+      "file": "templates/2340x1080/level_up.png",
+      "sha256": "6aec5b42824a0d329eeeeafe5d4d5f9b9ba6b39bead2d98f9fc9dd38bde108a7",
+      "width": 480,
+      "height": 105,
+      "roi": [
+        905,
+        55,
+        606,
+        141
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "loading_12th",
+      "file": "templates/2340x1080/loading_12th.png",
+      "sha256": "3daf4de4d04b90fe464a3e82dc5ed54ca2022db15975f9d3e54587c678c7c7ab",
+      "width": 180,
+      "height": 176,
+      "roi": [
+        1091,
+        0,
+        234,
+        230
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "loading_data",
+      "file": "templates/2340x1080/loading_data.png",
+      "sha256": "303f4e85e04c83ca4bf8c279398aeaa56e73bb1eb4550d211abd1b3c442977e1",
+      "width": 312,
+      "height": 56,
+      "roi": [
+        1000,
+        880,
+        450,
+        100
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "loading_line_game",
+      "file": "templates/2340x1080/loading_line_game.png",
+      "sha256": "33845a452ec61011a7cd6471ea692e5d410695c72c7f1fd9416ca033c8fc4c47",
+      "width": 975,
+      "height": 172,
+      "roi": [
+        681,
+        215,
+        1055,
+        252
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "loading_user",
+      "file": "templates/2340x1080/loading_user.png",
+      "sha256": "8a9e80fe1b38d4a8d060ee05eba8ab52cf12754425bf7533e626fa6ddd7224e3",
+      "width": 495,
+      "height": 66,
+      "roi": [
+        920,
+        853,
+        575,
+        146
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "login_guest",
+      "file": "templates/2340x1080/login_guest.png",
+      "sha256": "4aa53754ad899f6223b6a8482f2b15ac1525d267f4d09785316e983e3fa2dc8b",
+      "width": 326,
+      "height": 84,
+      "roi": [
+        1000,
+        902,
+        416,
+        116
+      ],
+      "threshold": 0.75,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "new_players_glow",
+      "file": "templates/2340x1080/new_players_glow.png",
+      "sha256": "2a5ee83f65ebaaaf5e9e563f3220aa74418f480ca0016d0747e8e27a7c519358",
+      "width": 108,
+      "height": 108,
+      "roi": [
+        700,
+        760,
+        500,
+        230
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "nickname_input",
+      "file": "templates/2340x1080/nickname_input.png",
+      "sha256": "559cd218023399ef05512a2033f782bb544c7b3e6a8eb7ef0d74ee84542189d6",
+      "width": 510,
+      "height": 66,
+      "roi": [
+        913,
+        332,
+        590,
+        146
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "popup_ok",
+      "file": "templates/2340x1080/popup_ok.png",
+      "sha256": "1f4a5aece94e0df6a483a697cc7458ae3a4a880fcdf6c254508237e5ff3ee062",
+      "width": 140,
+      "height": 104,
+      "roi": [
+        1000,
+        600,
+        620,
+        330
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "quest_1_3",
+      "file": "templates/2340x1080/quest_1_3.png",
+      "sha256": "a7dcfb775c98474a7275958985cc0ed9215b0fd376af28a5cd27d22d23d905ba",
+      "width": 72,
+      "height": 42,
+      "roi": [
+        1994,
+        170,
+        152,
+        122
+      ],
+      "threshold": 0.95,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "quest_2_3",
+      "file": "templates/2340x1080/quest_2_3.png",
+      "sha256": "b3216a3823526ca34b58e9355c89d8b16562b89682f6e3228cf35115499e13e2",
+      "width": 72,
+      "height": 42,
+      "roi": [
+        1994,
+        170,
+        152,
+        122
+      ],
+      "threshold": 0.95,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "restart_check",
+      "file": "templates/2340x1080/restart_check.png",
+      "sha256": "4ae272bfc91b65706d3dff51130a6e3b4be15de9a33a056fd8a04a57f85c5e08",
+      "width": 510,
+      "height": 105,
+      "roi": [
+        881,
+        339,
+        644,
+        141
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "rewards_obtained",
+      "file": "templates/2340x1080/rewards_obtained.png",
+      "sha256": "67c6111bac9ea6557c56d052f35d0cb61b097ed9f0e4c131721508e0164e3dc7",
+      "width": 630,
+      "height": 142,
+      "roi": [
+        853,
+        298,
+        710,
+        222
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "select_language",
+      "file": "templates/2340x1080/select_language.png",
+      "sha256": "1c2d70ae97c408b9a9ddc861b7d07a019d4c7e47862ba7bca90043ea1f7a6449",
+      "width": 495,
+      "height": 72,
+      "roi": [
+        891,
+        171,
+        625,
+        100
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "set_nickname",
+      "file": "templates/2340x1080/set_nickname.png",
+      "sha256": "e06259f874dff02855a84f9acdea1a9a0faf476f711f73977c382cf2a1dd8742",
+      "width": 390,
+      "height": 69,
+      "roi": [
+        960,
+        190,
+        494,
+        97
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "setup_complete",
+      "file": "templates/2340x1080/setup_complete.png",
+      "sha256": "551dae5b52d7545ebbbeee382079ef5fbeb3e425b71e82d32e33968b1bcfef13",
+      "width": 510,
+      "height": 75,
+      "roi": [
+        886,
+        324,
+        644,
+        105
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "skip_tutorial",
+      "file": "templates/2340x1080/skip_tutorial.png",
+      "sha256": "de89f54430da1b5ec168eb3b2e411f0432b7818a02bc229e6671bf3876129306",
+      "width": 510,
+      "height": 96,
+      "roi": [
+        886,
+        371,
+        644,
+        130
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "stage_satu",
+      "file": "templates/2340x1080/stage_satu.png",
+      "sha256": "9c88e3b60fcc60e999751e20494a9ec85136df6395a198b288b0db1832a325aa",
+      "width": 66,
+      "height": 66,
+      "roi": [
+        128,
+        105,
+        2160,
+        855
+      ],
+      "threshold": 0.78,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "stage_start",
+      "file": "templates/2340x1080/stage_start.png",
+      "sha256": "78ac0037e4e96469c68612fc75041a452866ded30de3eb0cbe4df1add138cdb5",
+      "width": 285,
+      "height": 84,
+      "roi": [
+        1025,
+        869,
+        365,
+        164
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "tap_to_start",
+      "file": "templates/2340x1080/tap_to_start.png",
+      "sha256": "9adf0bd0377fa36643e6a03868aa15ec0ff07c48026c670f3d65225dd041462b",
+      "width": 375,
+      "height": 75,
+      "roi": [
+        980,
+        927,
+        455,
+        153
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "team_add_hint",
+      "file": "templates/2340x1080/team_add_hint.png",
+      "sha256": "a12e9a4f5f1557b711dc3dd69e4d1aa7b98ecad7c3be7d6eae23eb845b735ff8",
+      "width": 698,
+      "height": 63,
+      "roi": [
+        1108,
+        53,
+        778,
+        143
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "team_drag_hint",
+      "file": "templates/2340x1080/team_drag_hint.png",
+      "sha256": "68bf8b90971bb07426e3eeed4f382ba2dbbcf91bdda00a6b2d5fda2673397d68",
+      "width": 390,
+      "height": 69,
+      "roi": [
+        1498,
+        29,
+        470,
+        149
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "team_header",
+      "file": "templates/2340x1080/team_header.png",
+      "sha256": "868f2e8ed8cff9b6742157ef69946a782d4d31314181a9a7b2ae8d50e66bb2d3",
+      "width": 165,
+      "height": 66,
+      "roi": [
+        231,
+        14,
+        215,
+        92
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "team_leonard",
+      "file": "templates/2340x1080/team_leonard.png",
+      "sha256": "113e29896532ca171bb3aeb492fae09f306a8de0086582e68089cf488d6fdd5a",
+      "width": 210,
+      "height": 150,
+      "roi": [
+        427,
+        0,
+        290,
+        228
+      ],
+      "threshold": 0.88,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "team_sortby",
+      "file": "templates/2340x1080/team_sortby.png",
+      "sha256": "43689d5558eac3810353fd66b309d49a17b3f87575d21df5c4544c48a31b6dea",
+      "width": 195,
+      "height": 57,
+      "roi": [
+        1531,
+        596,
+        275,
+        137
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "terms_page",
+      "file": "templates/2340x1080/terms_page.png",
+      "sha256": "d011be8c7f39550d08ac89599f0856a2ae4c2663e374134c7663d82c2880491f",
+      "width": 278,
+      "height": 60,
+      "roi": [
+        0,
+        230,
+        420,
+        130
+      ],
+      "threshold": 0.85,
+      "orientation": "portrait",
+      "opsional": false
+    },
+    {
+      "id": "touch_screen",
+      "file": "templates/2340x1080/touch_screen.png",
+      "sha256": "11062d1769beeb83cb3faa12b07522ca556ae217d2f79d634b98baa007886ffb",
+      "width": 345,
+      "height": 57,
+      "roi": [
+        996,
+        900,
+        425,
+        137
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "touch_screen_bawah",
+      "file": "templates/2340x1080/touch_screen_bawah.png",
+      "sha256": "8dc17b3bd8975f8e0dee05029ae6f3c3ae15d9bdc40a72fe8dec9108a4d4bed2",
+      "width": 412,
+      "height": 45,
+      "roi": [
+        958,
+        972,
+        492,
+        108
+      ],
+      "threshold": 0.72,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "tutorial_arrow",
+      "file": "templates/2340x1080/tutorial_arrow.png",
+      "sha256": "accb4b21d63a45f571e5570c837f50a598f109e4c359e16b1b37f164b55d2616",
+      "width": 138,
+      "height": 135,
+      "roi": [
+        128,
+        460,
+        2160,
+        430
+      ],
+      "threshold": 0.8,
+      "orientation": "landscape",
+      "opsional": false
+    },
+    {
+      "id": "tutup_popup",
+      "file": "templates/2340x1080/tutup_popup.png",
+      "sha256": "c836759f01b1944451cdbf437bdf61b85d81e249d8e31c593813dcecf3aa1d17",
+      "width": 81,
+      "height": 81,
+      "roi": [
+        1700,
+        0,
+        587,
+        220
+      ],
+      "threshold": 0.85,
+      "orientation": "landscape",
+      "opsional": false
+    }
+  ],
+  "missingTemplates": [
+    "accept_all_confirm",
+    "all_gifts_accepted",
+    "apple_account",
+    "download_data",
+    "loading_collabo",
+    "network_retry",
+    "play_button",
+    "save_team",
+    "shop_header",
+    "tutup_popup_sorot"
+  ]
+}

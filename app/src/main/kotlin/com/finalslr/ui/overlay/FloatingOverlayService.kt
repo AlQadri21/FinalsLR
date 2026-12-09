@@ -782,6 +782,15 @@ class FloatingOverlayService : Service() {
         "GAME_BOOT_TIMEOUT" -> "Game terlalu lama terbuka"
         "POPUP_STUCK_TIMEOUT" -> "Popup tidak dikenal — dilewati"
         "GIFTBOX_OPEN_TIMEOUT" -> "Gift Box gagal terbuka"
+        "MID_TASK_LIST_NOT_CONFIGURED" -> "Mode MID belum siap: daftar tugas per hari belum diatur"
+        "PROGRES_FLOW_NOT_CALIBRATED" -> "Mode PROGRES belum siap: alur belum terkalibrasi"
+        "REROLL_TARGET_NOT_FOUND" -> "Reroll selesai tanpa target Izuku/Katsuki/Shoto"
+        "REROLL_SESSION_RESET_FAILED" -> "Reset sesi reroll gagal"
+        "REROLL_BACKUP_FAILED" -> "Backup akun reroll gagal"
+        "REROLL_PACK_EMPTY" -> "Pack reroll kosong"
+        "REROLL_FAILED" -> "Reroll gagal"
+        "ACCOUNT_LEVEL_UNKNOWN" -> "Indikator level akun tidak terbaca — akun dilewati"
+        "YELLOW_ACCOUNT_RESTRICTED" -> "Akun kuning hanya boleh mode NEW"
         else -> "Gagal: $code"
     }
 

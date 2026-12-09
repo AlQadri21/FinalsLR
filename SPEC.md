@@ -1,8 +1,9 @@
 # FinalsLR Technical Specification
 
-**Status:** Draft — pending implementation approval  
+**Status:** Implemented (v0.7.0) — mode `NEW` dan `REROLL` siap; `MID`/`PROGRES` fail-closed sampai terkalibrasi  
 **Created:** 2026-12-06  
-**Target:** Android 13, rooted Redmi Note 8 Pro, 1080x1920
+**Updated:** 2026-12-09  
+**Target:** Android 13, rooted Redmi Note 8 Pro, 1080x2340
 **Prepared profile source folder:** `C:\Bots\FinalsLR\account`
 
 ## 1. Summary
@@ -13,8 +14,29 @@ profiles. A profile consists of a user-provided folder containing a
 the game, performs configured daily login and event/mission actions through UI
 automation, records outcomes, and provides a floating control panel.
 
-The product does not create accounts. “Reroll” in this project means switching
-between already prepared profiles.
+Per the device owner's explicit decision (2026-12-09), `REROLL` creates a new
+guest session on the owner's own device using the bundled 2340x1080 template/
+rules pack, judges the TEAM screen by OCR for Izuku/Katsuki/Shoto, and backs up
+the target account pref to `/sdcard/BackupLR/<USER_GAME_ID>-<ranger>-<DD-MM>`.
+Profile switching for prepared profiles remains the `NEW` flow.
+
+### Bot modes
+
+| Mode | Scope | Status |
+|---|---|---|
+| `NEW` | Daily login + Gift Box claim, then done | Ready |
+| `MID` | Non-battle tasks following the server day (MON–FRI), no level-up | Not ready — per-day task list not configured |
+| `PROGRES` | New-account progression (tutorial, Special Quest, stages) | Not ready — flow not calibrated |
+| `REROLL` | New guest reroll hunting Izuku/Katsuki/Shoto (2340x1080 pack) | Ready — not yet device-tested |
+
+The mode is selected with `mode` in `bot-config.json` (OTA) and shown in
+**Kontrol → Auto Bot**. `MID`/`PROGRES` fail closed before the game is
+touched. `REROLL` runs `RerollEngine`, not the profile queue, and stops via
+the overlay stop control. Display profile is the owner's device:
+2340x1080 landscape / 1080x2340 portrait (`DisplayProfiles`, 13:6). Yellow-level accounts are
+only allowed on `NEW` (`BotModePolicy`); an unreadable level indicator means
+the account is skipped, never guessed. The indicator detector itself still
+needs calibration screenshots from the device.
 
 ## 2. Goals
 
@@ -29,7 +51,6 @@ between already prepared profiles.
 
 ## 3. Non-goals
 
-- Creating new game accounts.
 - Obtaining or extracting credentials from accounts or devices without
   authorization.
 - Bypassing CAPTCHA, anti-cheat, rate limits, or access controls.
@@ -44,7 +65,7 @@ between already prepared profiles.
 | Device | Redmi Note 8 Pro |
 | Android | 13 |
 | ABI | arm64-v8a |
-| Display | 1080x1920 active override |
+| Display | 1080x2340 portrait / 2340x1080 landscape (device native) |
 | Game package | `com.linecorp.LGRGS` |
 | Game version | `12.4.4` (version code `201244`) |
 | Launcher activity | `com.linecorp.LGRGS/.LineRangersAdr` |
@@ -171,7 +192,7 @@ Templates are organized by display profile:
 
 ```text
 templates/
-└── 1080x1920/
+└── 1080x2340/
     ├── home/
     ├── daily-login/
     ├── events/

@@ -2,14 +2,15 @@
 
 ## Current status
 
-**Phase:** Tasks 1–10 + **Premium Dark-Slate Modular UI (`v0.5.0`)** (`SetupActivity` Top App Bar + 4 per-feature segmented tabs `Overlay|Auto Bot|Jadwal|Kalibrasi` + card-based `Profil` Vault tab + grouped `Lainnya` Settings tab + 3-slot Bottom Bar `Profil|Start/Kontrol|Lainnya`) + **Simple Single-Window 2-Mode Overlay** (`v0.4.2`) + `CalibrationActivity` Verdant Polish + `LineRangersAutoBot` + `PassiveTermsWatcher`, folder replace-sync + nested subfolder scan, persistent root shell, Trident + Cocos session cleanup with stop/post-swap settle delays, anti-rate-limit pacing, Rust Update Server (`server/`), and Android Hybrid OTA Client (`v0.5.0`) complete & installed on `begonia` (`gyhmzldqo7huh6hu`)
-**Implementation:** Full app pipeline + Rust OTA update server implemented (`server/` with `axum`/`tokio`/`sha2`, dynamic `/manifest.json`, `/bot-config.json`, `/templates/*`, `/apk/latest.apk` synced at `0.5.0` / `packVersion 3`, optional Bearer auth; Android dark-slate `#121417`/`#1B1F24`/`#181C21` `colors.xml` + `bg_canvas.xml` + `Theme.FinalsLR.Dialog` + `UiKit` grouped cards/settingRows/dividers + `SetupNavigation` + `DashboardFormatter` + modular `SetupActivity` with `Profil`/`Kontrol` (`Overlay`/`Auto Bot`/`Jadwal`/`Kalibrasi`)/`Lainnya` & fixed Bottom Bar, `CalibrationActivity`, simplified 1-window `FloatingOverlayService` (`Mini Pill` ↔ `264dp` `Control Card`), `OverlayDensity`, `OverlayTaskProgress`, `RunPhase`, `DragHandler`, `OcclusionPolicy`/`OverlayOcclusion`/`OcclusionAwareTemplateMatcher`, `ProfileFolderSyncer` + nested `DocumentTreeProfileScanner` + `ProfileQueue.resetSelection()`, `TermsOfUseDetector`, `PassiveTermsWatcher`, `QueryFocusedWindow` + `OverlayVisibilityGate` re-entrant `forceHide`, `InputController` display-aware swipe, `RootGameProcessController` `postStopSettleMs`, `RootCommand` `.cocos.bak` + 6-key `Cocos2dxPrefsFile.xml` cleanup, `LineRangersAutoBot` Terms + `postSwapLaunchDelayMs`, `OverlayController` **Pakai** settle delay, `MinimalJson`, `UpdateUrlValidator`, `RemoteBotConfigStore`, `UpdateSettingsStore`, `HybridOtaUpdater`, hot-reload providers, `InstallApkUpdate` via `pm install -r`)
-**Device modifications:** Installed `app-debug.apk` (`com.finals.lr` v0.5.0 / `versionCode 10`) on Redmi Note 8 Pro (`begonia`, `gyhmzldqo7huh6hu`); no game or root configuration modified
-**Design:** "Verdant Overlay" design system (`docs/design/`) integrated onto `main` from `claude/ui-ux-dark-gradient-redesign-add9b3` per `docs/design/07-integrasi.md` and shipped in `v0.3.0`
-**Root changes:** None performed; existing Magisk root was only verified
-**Toolchain:** JDK 21, Android Studio 2026.2.2.11, SDK Platform 35, Build-Tools
-35.0.0, Platform-Tools, and Gradle 8.9 are installed. Gradle Wrapper is
-generated in the project.
+**Version:** `v0.7.0` / `versionCode 13` (belum diinstal ke `begonia`, belum di-push; rilis OTA disiapkan di `server/releases/` dengan `packVersion 6`)
+**Bot modes:** `NEW` (login harian + claim Gift Box) dan `REROLL` (pack template+rules 2340x1080 dari James, target Izuku/Katsuki/Shoto, backup `/sdcard/BackupLR/<USER_GAME_ID>-<ranger>-<DD-MM>`) boleh jalan. `MID`/`PROGRES` ditolak aman (*fail-closed*). Kebijakan akun kuning: hanya boleh `NEW`; indikator tidak terbaca = akun dilewati. Detektor indikator kuning masih menunggu screenshot kalibrasi HP.
+**Display:** keseluruhan automation di ukuran device James — landscape `2340x1080`, portrait `1080x2340` (`DisplayProfiles`, aspek 13:6; frame aspek sama dinormalisasi, aspek lain tidak diskalakan).
+**App:** Premium Dark-Slate Modular UI (`SetupActivity` Top App Bar + tab `Overlay|Auto Bot|Jadwal|Kalibrasi` + tab `Profil` + tab `Lainnya` + Bottom Bar `Profil|Start/Kontrol|Lainnya`), single-window overlay (Mini Pill ↔ Control Card), `CalibrationActivity`, `LineRangersAutoBot` + `PassiveTermsWatcher`, folder replace-sync + nested subfolder scan, persistent root shell, Trident + Cocos session cleanup dengan settle delay, anti-rate-limit pacing, Rust Update Server (`server/`), dan Android Hybrid OTA Client.
+**Device:** Redmi Note 8 Pro (`begonia`, `gyhmzldqo7huh6hu`), Android 13, Magisk root terverifikasi. Tidak ada perubahan root/game yang dilakukan oleh rilis ini.
+**Toolchain:** JDK 21, SDK Platform 35, Build-Tools 35.0.0 (sekarang dinyatakan eksplisit sebagai `buildToolsVersion` di `app/build.gradle.kts`), Gradle 8.9.
+
+> Bagian **Completed**, **Not started**, dan **Change log** di bawah adalah
+> riwayat per versi. Bila bertentangan dengan blok ini, blok ini yang berlaku.
 
 ## Completed
 
@@ -227,6 +228,15 @@ generated in the project.
 - What local time should the daily schedule use?
 
 ## Change log
+
+### 2026-12-09
+
+- **Mode bot `NEW|MID|PROGRES|REROLL` (`v0.6.0` / `versionCode 12`):** ditambah `BotMode` + `BotModePolicy` + `AccountLevelMark` (kuning hanya boleh `NEW`, indikator tak terbaca = lewati akun), field `mode` di `AutoBotConfig` dan `bot-config.json` OTA (nilai tak dikenal ditolak), gerbang fail-closed di `LineRangersAutoBot` untuk mode belum siap, baris **Mode Bot** di tab Auto Bot, dan pesan error overlay berbahasa Indonesia untuk kode mode/akun kuning. Unit test baru: `BotModePolicyTest`, penolakan mode belum siap di `LineRangersAutoBotTest`, parsing `mode` di `HybridOtaUpdaterTest`.
+- **Satu profil layar:** semua fitur disamakan ke layar James — portrait `1080x1920`, landscape `1920x1080` — lewat konstanta tunggal `DisplayProfiles`; frame tangkapan 16:9 berukuran lain (mis. `720x1280`/`1280x720`) dinormalisasi ke ukuran target di `RootScreenCapture` sebelum template matching/OCR/tap. Tidak ada lagi profil `720x1280` di kode aplikasi. Unit test baru: `DisplayProfilesTest`.
+- **Verifikasi `v0.6.0`:** `testDebugUnitTest lintDebug assembleDebug` sukses — 179/179 unit test lulus, lint 0 error (241 warning lama), `app-debug.apk` ±45 MB terbangun. Satu test lama (`authenticationFailedPhrasesMatchNetworkErrorAndRetryThenFailCleanly`) diperbaiki: frame Gift Box-nya kurang satu sehingga bot gagal sebelum fase klaim. Belum diuji/diinstal di `begonia`.
+- **Rilis OTA v0.6.0 disiapkan:** `packVersion 5`, APK di `server/releases/apk/latest.apk`, `manifest.json` statis dibuat `server/make-manifest.py` agar update bisa disajikan dari GitHub raw tanpa server Rust; belum di-push. James minta update berikutnya lewat server saja, bukan kirim APK berulang.
+- **v0.7.0 — device 2340x1080 + Reroll Account:** `DisplayProfiles` jadi 2340x1080/1080x2340 (13:6), ROI bot NEW diskalakan x*2340/1920, template bawaan+server pindah ke `2340x1080` (51 PNG pack James; ID NEW memakai tap_to_start/home_giftbox/giftbox_accept_all/popup_ok/tutup_popup). `RerollEngine` menjalankan 54 rules pack berurutan prioritas (cooldown/once/repeatable, ROI+threshold, fixedTap, aksi bernama dari geometri pack, Terms portrait detector+fallback, penilaian OCR ROI_KARTU1), reset sesi + backup lewat typed root commands baru (`ResetRerollSession`, `ReadRerollUserGameId`, `BackupRerollAccount`), batas 20 percobaan, stop overlay membatalkan. Mode REROLL runnable dan terhubung lewat `ModeRoutingTaskRunner` + jalur start overlay tanpa antrean profil; MID/PROGRES tetap fail-closed. Rilis OTA `packVersion 6`. Verifikasi: `testDebugUnitTest assembleDebug --offline` sukses, 188/188 unit test lulus, APK debug 0.7.0/code 13 (±46 MB) disalin ke `server/releases/apk/latest.apk`, manifest diregenerasi (51 template 2340x1080). Belum diuji di HP: klik asli, template match layar asli, root reset/backup.
+- **Perapian repo:** `gradlew` kini executable, `buildToolsVersion = "35.0.0"` dinyatakan eksplisit, bytecode Python (`__pycache__/*.pyc`) dikeluarkan dari Git dan masuk `.gitignore`, README/SPEC/PROGRESS/operations diselaraskan ke status `v0.6.0` (SPEC tidak lagi berstatus draft).
 
 ### 2026-12-08
 

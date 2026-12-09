@@ -1,5 +1,7 @@
 package com.finals.lr.platform.game
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.content.Context
 import android.os.Build
 import android.util.DisplayMetrics
@@ -28,8 +30,8 @@ data class DeviceDisplayProfile(
     }
 
     companion object {
-        const val TARGET_WIDTH = 1080
-        const val TARGET_HEIGHT = 1920
+        const val TARGET_WIDTH = DisplayProfiles.PORTRAIT_WIDTH
+        const val TARGET_HEIGHT = DisplayProfiles.PORTRAIT_HEIGHT
 
         fun from(context: Context): DeviceDisplayProfile {
             val metrics = context.resources.displayMetrics

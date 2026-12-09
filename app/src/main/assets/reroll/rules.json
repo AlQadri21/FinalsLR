@@ -1,0 +1,989 @@
+{
+  "schemaVersion": 1,
+  "displayProfile": "2340x1080",
+  "count": 54,
+  "rules": [
+    {
+      "index": 0,
+      "templateId": "shop_header",
+      "hasTemplate": false,
+      "actionName": "_keluar_shop",
+      "cooldownMs": 2000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": null,
+      "fixedTap": null
+    },
+    {
+      "index": 1,
+      "templateId": "izin_notifikasi",
+      "hasTemplate": true,
+      "actionName": "_allow_notifikasi",
+      "cooldownMs": 2000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        560,
+        260,
+        1280,
+        420
+      ],
+      "fixedTap": [
+        1207,
+        772
+      ]
+    },
+    {
+      "index": 2,
+      "templateId": "gacha_confirm",
+      "hasTemplate": true,
+      "actionName": "_gacha_confirm",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        923,
+        265,
+        570,
+        100
+      ],
+      "fixedTap": [
+        1356,
+        812
+      ]
+    },
+    {
+      "index": 3,
+      "templateId": "popup_ok",
+      "hasTemplate": true,
+      "actionName": "tap_match_center",
+      "cooldownMs": 1000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        1000,
+        600,
+        620,
+        330
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 4,
+      "templateId": "network_retry",
+      "hasTemplate": false,
+      "actionName": "_retry_network",
+      "cooldownMs": 12000,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": true,
+      "threshold": 0.88,
+      "roi": null,
+      "fixedTap": null
+    },
+    {
+      "index": 5,
+      "templateId": "apple_account",
+      "hasTemplate": false,
+      "actionName": "_close_oauth_webview",
+      "cooldownMs": 2000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": null,
+      "fixedTap": null
+    },
+    {
+      "index": 6,
+      "templateId": "terms_page",
+      "hasTemplate": true,
+      "actionName": "_accept_terms",
+      "cooldownMs": 2500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        0,
+        230,
+        420,
+        130
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 7,
+      "templateId": "guest_confirm",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        921,
+        575,
+        575,
+        158
+      ],
+      "fixedTap": [
+        1356,
+        812
+      ]
+    },
+    {
+      "index": 8,
+      "templateId": "login_guest",
+      "hasTemplate": true,
+      "actionName": "tap_match_center",
+      "cooldownMs": 2000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.75,
+      "roi": [
+        1000,
+        902,
+        416,
+        116
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 9,
+      "templateId": "select_language",
+      "hasTemplate": true,
+      "actionName": "_pick_language",
+      "cooldownMs": 2000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        891,
+        171,
+        625,
+        100
+      ],
+      "fixedTap": [
+        1397,
+        429
+      ]
+    },
+    {
+      "index": 10,
+      "templateId": "download_data",
+      "hasTemplate": false,
+      "actionName": "action",
+      "cooldownMs": 2000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": null,
+      "fixedTap": [
+        1356,
+        771
+      ]
+    },
+    {
+      "index": 11,
+      "templateId": "nickname_input",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        913,
+        332,
+        590,
+        146
+      ],
+      "fixedTap": [
+        1210,
+        816
+      ]
+    },
+    {
+      "index": 12,
+      "templateId": "setup_complete",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        886,
+        324,
+        644,
+        105
+      ],
+      "fixedTap": [
+        1208,
+        723
+      ]
+    },
+    {
+      "index": 13,
+      "templateId": "set_nickname",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        960,
+        190,
+        494,
+        97
+      ],
+      "fixedTap": [
+        1356,
+        812
+      ]
+    },
+    {
+      "index": 14,
+      "templateId": "restart_check",
+      "hasTemplate": true,
+      "actionName": "_restart_check",
+      "cooldownMs": 2000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        881,
+        339,
+        644,
+        141
+      ],
+      "fixedTap": [
+        1204,
+        722
+      ]
+    },
+    {
+      "index": 15,
+      "templateId": "beginner_bonus",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        883,
+        395,
+        650,
+        170
+      ],
+      "fixedTap": [
+        1208,
+        810
+      ]
+    },
+    {
+      "index": 16,
+      "templateId": "rewards_obtained",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        853,
+        298,
+        710,
+        222
+      ],
+      "fixedTap": [
+        1208,
+        810
+      ]
+    },
+    {
+      "index": 17,
+      "templateId": "accept_all_confirm",
+      "hasTemplate": false,
+      "actionName": "action",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": null,
+      "fixedTap": [
+        1356,
+        724
+      ]
+    },
+    {
+      "index": 18,
+      "templateId": "all_gifts_accepted",
+      "hasTemplate": false,
+      "actionName": "_all_gifts_accepted",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": null,
+      "fixedTap": [
+        1206,
+        724
+      ]
+    },
+    {
+      "index": 19,
+      "templateId": "save_team",
+      "hasTemplate": false,
+      "actionName": "action",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": null,
+      "fixedTap": [
+        1358,
+        722
+      ]
+    },
+    {
+      "index": 20,
+      "templateId": "skip_tutorial",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        886,
+        371,
+        644,
+        130
+      ],
+      "fixedTap": [
+        1356,
+        722
+      ]
+    },
+    {
+      "index": 21,
+      "templateId": "level_up",
+      "hasTemplate": true,
+      "actionName": "_level_up",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        905,
+        55,
+        606,
+        141
+      ],
+      "fixedTap": [
+        1208,
+        915
+      ]
+    },
+    {
+      "index": 22,
+      "templateId": "clear_bonus",
+      "hasTemplate": true,
+      "actionName": "_clear_bonus",
+      "cooldownMs": 700,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        942,
+        140,
+        532,
+        180
+      ],
+      "fixedTap": [
+        1208,
+        920
+      ]
+    },
+    {
+      "index": 23,
+      "templateId": "team_drag_hint",
+      "hasTemplate": true,
+      "actionName": "_drag_remove",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        1498,
+        29,
+        470,
+        149
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 24,
+      "templateId": "team_add_hint",
+      "hasTemplate": true,
+      "actionName": "_drag_add",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": true,
+      "threshold": 0.85,
+      "roi": [
+        1108,
+        53,
+        778,
+        143
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 25,
+      "templateId": "tutorial_arrow",
+      "hasTemplate": true,
+      "actionName": "_follow_arrow",
+      "cooldownMs": 600,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": true,
+      "threshold": 0.8,
+      "roi": [
+        128,
+        460,
+        2160,
+        430
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 26,
+      "templateId": "arrow_up",
+      "hasTemplate": true,
+      "actionName": "_follow_arrow_up",
+      "cooldownMs": 600,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": true,
+      "threshold": 0.8,
+      "roi": [
+        128,
+        135,
+        2160,
+        390
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 27,
+      "templateId": "go_to_team",
+      "hasTemplate": true,
+      "actionName": "_go_to_team",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1349,
+        820,
+        384,
+        195
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 28,
+      "templateId": "new_players_glow",
+      "hasTemplate": true,
+      "actionName": "_klaim_attendance",
+      "cooldownMs": 1200,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        700,
+        760,
+        500,
+        230
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 29,
+      "templateId": "giftbox_accept_all",
+      "hasTemplate": true,
+      "actionName": "_giftbox_accept_all",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1444,
+        876,
+        392,
+        119
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 30,
+      "templateId": "giftbox_header",
+      "hasTemplate": true,
+      "actionName": "_giftbox_header",
+      "cooldownMs": 1000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        517,
+        83,
+        430,
+        112
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 31,
+      "templateId": "gacha_header",
+      "hasTemplate": true,
+      "actionName": "_pull",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        193,
+        24,
+        272,
+        97
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 32,
+      "templateId": "home_7d",
+      "hasTemplate": true,
+      "actionName": "_open_7d",
+      "cooldownMs": 2000,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        2080,
+        180,
+        207,
+        560
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 33,
+      "templateId": "home_giftbox",
+      "hasTemplate": true,
+      "actionName": "_open_giftbox",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1679,
+        833,
+        198,
+        179
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 34,
+      "templateId": "home_gacha",
+      "hasTemplate": true,
+      "actionName": "_open_gacha",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1456,
+        258,
+        234,
+        97
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 35,
+      "templateId": "team_leonard",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.88,
+      "roi": [
+        427,
+        0,
+        290,
+        228
+      ],
+      "fixedTap": [
+        1208,
+        600
+      ]
+    },
+    {
+      "index": 36,
+      "templateId": "team_header",
+      "hasTemplate": true,
+      "actionName": "_leave_team",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        231,
+        14,
+        215,
+        92
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 37,
+      "templateId": "gacha_skip",
+      "hasTemplate": true,
+      "actionName": "_gacha_skip",
+      "cooldownMs": 600,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.78,
+      "roi": [
+        1985,
+        910,
+        280,
+        158
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 38,
+      "templateId": "item_free",
+      "hasTemplate": true,
+      "actionName": "tap_match_center",
+      "cooldownMs": 1200,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        451,
+        722,
+        254,
+        146
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 39,
+      "templateId": "stage_satu",
+      "hasTemplate": true,
+      "actionName": "_pilih_stage_satu",
+      "cooldownMs": 1200,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.78,
+      "roi": [
+        128,
+        105,
+        2160,
+        855
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 40,
+      "templateId": "stage_start",
+      "hasTemplate": true,
+      "actionName": "tap_match_center",
+      "cooldownMs": 1200,
+      "once": false,
+      "repeatable": false,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1025,
+        869,
+        365,
+        164
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 41,
+      "templateId": "touch_screen",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 400,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        996,
+        900,
+        425,
+        137
+      ],
+      "fixedTap": [
+        1208,
+        600
+      ]
+    },
+    {
+      "index": 42,
+      "templateId": "touch_screen_bawah",
+      "hasTemplate": true,
+      "actionName": "action",
+      "cooldownMs": 400,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.72,
+      "roi": [
+        958,
+        972,
+        492,
+        108
+      ],
+      "fixedTap": [
+        1208,
+        1035
+      ]
+    },
+    {
+      "index": 43,
+      "templateId": "tap_to_start",
+      "hasTemplate": true,
+      "actionName": "tap_match_center",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        980,
+        927,
+        455,
+        153
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 44,
+      "templateId": "play_button",
+      "hasTemplate": false,
+      "actionName": "tap_match_center",
+      "cooldownMs": 1200,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": null,
+      "fixedTap": null
+    },
+    {
+      "index": 45,
+      "templateId": "battle_skip",
+      "hasTemplate": true,
+      "actionName": "tap_match_center",
+      "cooldownMs": 1500,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1819,
+        0,
+        194,
+        118
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 46,
+      "templateId": "tutup_popup_sorot",
+      "hasTemplate": false,
+      "actionName": "tap_match_center",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.95,
+      "roi": null,
+      "fixedTap": null
+    },
+    {
+      "index": 47,
+      "templateId": "tutup_popup",
+      "hasTemplate": true,
+      "actionName": "tap_match_center",
+      "cooldownMs": 800,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1700,
+        0,
+        587,
+        220
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 48,
+      "templateId": "battle_hud",
+      "hasTemplate": true,
+      "actionName": "_deploy",
+      "cooldownMs": 450,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.9,
+      "roi": [
+        2130,
+        20,
+        137,
+        137
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 49,
+      "templateId": "loading_collabo",
+      "hasTemplate": false,
+      "actionName": "_waiting",
+      "cooldownMs": 1000,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": null,
+      "fixedTap": null
+    },
+    {
+      "index": 50,
+      "templateId": "loading_line_game",
+      "hasTemplate": true,
+      "actionName": "_waiting",
+      "cooldownMs": 1000,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        681,
+        215,
+        1055,
+        252
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 51,
+      "templateId": "loading_12th",
+      "hasTemplate": true,
+      "actionName": "_waiting",
+      "cooldownMs": 1000,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1091,
+        0,
+        234,
+        230
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 52,
+      "templateId": "loading_user",
+      "hasTemplate": true,
+      "actionName": "_waiting",
+      "cooldownMs": 1000,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        920,
+        853,
+        575,
+        146
+      ],
+      "fixedTap": null
+    },
+    {
+      "index": 53,
+      "templateId": "loading_data",
+      "hasTemplate": true,
+      "actionName": "_waiting",
+      "cooldownMs": 1000,
+      "once": false,
+      "repeatable": true,
+      "aboveOverlay": false,
+      "threshold": 0.85,
+      "roi": [
+        1000,
+        880,
+        450,
+        100
+      ],
+      "fixedTap": null
+    }
+  ]
+}

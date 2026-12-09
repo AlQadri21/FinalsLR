@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.finals.lr.platform.root.CaptureScreen
 import com.finals.lr.platform.root.CaptureScreenRaw
+import com.finals.lr.domain.model.DisplayProfiles
 import com.finals.lr.platform.root.RootShell
 import java.io.File
 import java.nio.ByteBuffer
@@ -77,10 +78,10 @@ class RootScreenCapture(
             "Could not create app-specific capture directory"
         }
         if (preferRawCapture && rawSupported) {
-            captureRawOrNull()?.let { return it }
+            captureRawOrNull()?.let { return normalizeToDisplayProfile(it) }
             rawSupported = false
         }
-        return capturePng()
+        return normalizeToDisplayProfile(capturePng())
     }
 
     private suspend fun captureRawOrNull(): Bitmap? {
@@ -122,6 +123,20 @@ class RootScreenCapture(
         } finally {
             screenshot.delete()
         }
+    }
+
+    /**
+     * Samakan semua frame aspek 13:6 ke layar target (1080x2340 / 2340x1080)
+     * supaya template, ROI, OCR, dan koordinat tap selalu satu bahasa.
+     * Frame aspek lain dibiarkan apa adanya dan akan ditolak matcher.
+     */
+    private fun normalizeToDisplayProfile(frame: Bitmap): Bitmap {
+        if (DisplayProfiles.isTargetSize(frame.width, frame.height)) return frame
+        val (targetWidth, targetHeight) =
+            DisplayProfiles.targetSize(frame.width, frame.height) ?: return frame
+        val scaled = Bitmap.createScaledBitmap(frame, targetWidth, targetHeight, true)
+        if (scaled !== frame) frame.recycle()
+        return scaled
     }
 
     private companion object {

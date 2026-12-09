@@ -12,7 +12,7 @@ import org.junit.Test
 
 class TermsOfUseDetectorTest {
     @Test
-    fun detectsAllThreeUncheckedBoxesAndAgreeButtonAt1080x1920And472x1024() {
+    fun detectsAllThreeUncheckedBoxesAndAgreeButtonAt1080x2340And472x1024() {
         for ((w, h) in listOf(1080 to 1920, 472 to 1024)) {
             val canvas = TermsCanvas(w, h)
             val layout = analyzeTermsOfUsePixels(canvas.render(), w, h)

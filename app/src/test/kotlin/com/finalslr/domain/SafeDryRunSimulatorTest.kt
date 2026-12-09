@@ -94,7 +94,7 @@ class SafeDryRunSimulatorTest {
                         if (count++ % 2 == 0) OcrResult(OcrStatus.SUCCESS, "HOME")
                         else OcrResult(OcrStatus.SUCCESS, "CONFIRMED")
                 },
-                templateResolver = TemplateResolver { id -> Template(id, "1080x1920", "/dummy/$id.png") },
+                templateResolver = TemplateResolver { id -> Template(id, "1080x2340", "/dummy/$id.png") },
                 ledger = object : RunLedger {
                     override suspend fun isComplete(profileId: ProfileId, localDate: LocalDate, taskType: TaskType) =
                         (profileId.value to taskType) in completed

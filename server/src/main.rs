@@ -495,7 +495,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let dir = env::temp_dir().join(format!("finalslr-{prefix}-{nanos}"));
-        fs::create_dir_all(dir.join("templates").join("1920x1080")).unwrap();
+        fs::create_dir_all(dir.join("templates").join("2340x1080")).unwrap();
         fs::create_dir_all(dir.join("apk")).unwrap();
         fs::write(
             dir.join("release.json"),
@@ -504,7 +504,7 @@ mod tests {
         .unwrap();
         fs::write(dir.join("bot-config.json"), r#"{"pollIntervalMs":150}"#).unwrap();
         fs::write(
-            dir.join("templates").join("1920x1080").join("sample-btn.png"),
+            dir.join("templates").join("2340x1080").join("sample-btn.png"),
             b"PNG_DUMMY_BYTES",
         )
         .unwrap();
@@ -537,7 +537,7 @@ mod tests {
         assert_eq!(manifest.templates[0].id, "sample-btn");
         assert_eq!(
             manifest.templates[0].sha256,
-            sha256_file(&dir.join("templates/1920x1080/sample-btn.png"))
+            sha256_file(&dir.join("templates/2340x1080/sample-btn.png"))
                 .unwrap()
                 .0
         );
@@ -566,10 +566,10 @@ mod tests {
         }));
 
         for bad_uri in [
-            "/templates/1080x1920/notpng.txt",
+            "/templates/1080x2340/notpng.txt",
             "/templates/abc/sample-btn.png",
-            "/templates/1920x1080/..%2F..%2Fsecret.png",
-            "/templates/1920x1080/a..b.png",
+            "/templates/2340x1080/..%2F..%2Fsecret.png",
+            "/templates/2340x1080/a..b.png",
         ] {
             let resp = app
                 .clone()

@@ -1,9 +1,15 @@
 package com.finals.lr
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.content.Context
 import android.provider.Settings
 import androidx.room.Room
 import com.finals.lr.automation.bot.LineRangersAutoBot
+import com.finals.lr.automation.bot.ModeRoutingTaskRunner
+import com.finals.lr.automation.bot.RerollEngine
+import com.finals.lr.automation.bot.RerollPack
+import com.finals.lr.automation.bot.RootRerollSessionGateway
 import com.finals.lr.automation.bot.PassiveTermsWatcher
 import com.finals.lr.automation.ocr.MlKitOcrEngine
 import com.finals.lr.automation.recovery.SafeRecoveryManager
@@ -180,7 +186,7 @@ class AppContainer(context: Context) {
 
     private val ocrEngine: MlKitOcrEngine by lazy { MlKitOcrEngine() }
 
-    val taskRunner: TaskRunner by lazy {
+    private val newModeRunner: TaskRunner by lazy {
         LineRangersAutoBot(
             preflight = RootAndPermissionPreflight(
                 rootStatusChecker = rootStatusChecker,
@@ -225,6 +231,37 @@ class AppContainer(context: Context) {
         )
     }
 
+    private val rerollRunner: TaskRunner by lazy {
+        RerollEngine(
+            preflight = RootAndPermissionPreflight(
+                rootStatusChecker = rootStatusChecker,
+                permissionsGranted = { Settings.canDrawOverlays(appContext) },
+            ),
+            gameController = gameController,
+            frameSource = screenCapture,
+            inputController = inputController,
+            matcher = OcclusionAwareTemplateMatcher(OpenCvTemplateMatcher()),
+            ocr = ocrEngine,
+            templateResolver = TemplateResolver { templateId ->
+                templateRepository.find(templateId, LANDSCAPE_DISPLAY_PROFILE)
+            },
+            sessionGateway = RootRerollSessionGateway(rootShell),
+            packProvider = { RerollPack.loadBundled(appContext) },
+            ensureTemplatesInstalled = {
+                BundledTemplateInstaller.ensureInstalled(appContext, templateRepository)
+            },
+        )
+    }
+
+    /** Start overlay/setup: REROLL ke RerollEngine, mode lain ke bot NEW. */
+    val taskRunner: TaskRunner by lazy {
+        ModeRoutingTaskRunner(
+            newRunner = newModeRunner,
+            rerollRunner = rerollRunner,
+            modeProvider = { currentAutoBotConfig().mode },
+        )
+    }
+
     fun currentRemoteBotConfig(): RemoteBotConfig? = remoteBotConfigStore.load()
 
     fun currentAutoBotConfig() = currentRemoteBotConfig()?.autoBot ?: com.finals.lr.automation.bot.AutoBotConfig()
@@ -256,6 +293,7 @@ class AppContainer(context: Context) {
             pacing = BotPacingConfig.DEFAULT,
             pacingProvider = ::currentBotPacingConfig,
             postSwapLaunchDelayMsProvider = { currentAutoBotConfig().postSwapLaunchDelayMs },
+            modeProvider = { currentAutoBotConfig().mode },
             passiveTermsWatcherFactory = { isBusy ->
                 PassiveTermsWatcher(
                     isTermsWindowFocused = {
@@ -281,7 +319,7 @@ class AppContainer(context: Context) {
         )
 
     private companion object {
-        const val DISPLAY_PROFILE = "1080x1920"
-        const val LANDSCAPE_DISPLAY_PROFILE = "1920x1080"
+        const val DISPLAY_PROFILE = DisplayProfiles.PORTRAIT_PROFILE
+        const val LANDSCAPE_DISPLAY_PROFILE = DisplayProfiles.LANDSCAPE_PROFILE
     }
 }

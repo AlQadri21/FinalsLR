@@ -1,5 +1,7 @@
 package com.finals.lr.ui.setup
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -12,6 +14,7 @@ import android.provider.Settings
 import com.finals.lr.FinalsLRApplication
 import com.finals.lr.data.db.ProfileEntity
 import com.finals.lr.data.db.TaskRunEntity
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.runner.DryRunReport
 import com.finals.lr.domain.runner.SafeDryRunSimulator
@@ -47,6 +50,7 @@ data class SetupStatus(
     val installedPackVersion: Int = 0,
     val appVersionName: String = "0.1.0",
     val appVersionCode: Long = 1L,
+    val botMode: BotMode = BotMode.NEW,
 )
 
 enum class OverlayStartStatus {
@@ -79,8 +83,8 @@ class SetupViewModel(context: Context) {
         val templatesCount = withContext(Dispatchers.IO) {
             runCatching {
                 container?.ensureBundledTemplatesInstalled()
-                val landscape = container?.templateRepository?.list("1920x1080")?.size ?: 0
-                val portrait = container?.templateRepository?.list("1080x1920")?.size ?: 0
+                val landscape = container?.templateRepository?.list(DisplayProfiles.LANDSCAPE_PROFILE)?.size ?: 0
+                val portrait = container?.templateRepository?.list(DisplayProfiles.PORTRAIT_PROFILE)?.size ?: 0
                 landscape + portrait
             }.getOrDefault(0)
         }
@@ -120,6 +124,7 @@ class SetupViewModel(context: Context) {
             installedPackVersion = otaSettings.installedPackVersion,
             appVersionName = pkgInfo?.versionName ?: "0.1.0",
             appVersionCode = pkgInfo?.longVersionCode ?: 1L,
+            botMode = runCatching { container?.currentAutoBotConfig()?.mode }.getOrNull() ?: BotMode.NEW,
         )
     }
 
@@ -251,7 +256,7 @@ class SetupViewModel(context: Context) {
 
     suspend fun runSafeDryRun(): DryRunReport = withContext(Dispatchers.Default) {
         SafeDryRunSimulator(
-            frameProvider = { Bitmap.createBitmap(1080, 1920, Bitmap.Config.ARGB_8888) },
+            frameProvider = { Bitmap.createBitmap(DisplayProfiles.PORTRAIT_WIDTH, DisplayProfiles.PORTRAIT_HEIGHT, Bitmap.Config.ARGB_8888) },
         ).simulate()
     }
 

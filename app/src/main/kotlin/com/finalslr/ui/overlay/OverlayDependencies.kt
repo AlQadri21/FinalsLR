@@ -3,6 +3,7 @@ package com.finals.lr.ui.overlay
 import com.finals.lr.automation.bot.PassiveTermsWatcher
 import com.finals.lr.domain.runner.BotPacingConfig
 import com.finals.lr.domain.runner.TaskDefinition
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.runner.TaskRunner
 import com.finals.lr.platform.game.GameProcessController
 import com.finals.lr.platform.game.ProfileSwitcher
@@ -19,6 +20,7 @@ data class OverlayDependencies(
     val pacing: BotPacingConfig = BotPacingConfig.NONE,
     val pacingProvider: () -> BotPacingConfig = { pacing },
     val postSwapLaunchDelayMsProvider: () -> Long = { 0L },
+    val modeProvider: () -> BotMode = { BotMode.NEW },
     val passiveTermsWatcherFactory: ((isBusy: () -> Boolean) -> PassiveTermsWatcher)? = null,
 )
 

@@ -20,6 +20,7 @@ import com.finals.lr.automation.template.TemplateMatcher
 import com.finals.lr.data.db.RunLedger
 import com.finals.lr.data.vault.Sha256Hasher
 import com.finals.lr.domain.model.AutomationState
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.model.RunResult
 import com.finals.lr.domain.model.ScreenPoint
@@ -104,6 +105,19 @@ class LineRangersAutoBotTest {
         val events = harness.bot.run(ProfileId("Sally-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
 
         assertTrue(events.any { (it as? RunEvent.Failed)?.errorCode == "ROOT_DENIED" })
+        assertTrue(harness.input.taps.isEmpty())
+    }
+
+    @Test
+    fun unreadyModeFailsClosedBeforeTouchingGameOrProfiles() = runBlocking {
+        val harness = BotHarness(ArrayDeque(), mode = BotMode.MID)
+
+        val events = harness.bot.run(ProfileId("Mid-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+
+        assertTrue(events.any { (it as? RunEvent.Failed)?.errorCode == "MID_TASK_LIST_NOT_CONFIGURED" })
+        assertEquals(0, harness.stopCalls)
+        assertEquals(0, harness.swapCalls)
+        assertEquals(0, harness.launchCalls)
         assertTrue(harness.input.taps.isEmpty())
     }
 
@@ -226,6 +240,7 @@ class LineRangersAutoBotTest {
 
         val giftBoxAuthFrames = ArrayDeque(
             listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
@@ -481,6 +496,7 @@ class LineRangersAutoBotTest {
         private val extraKeywords: List<String> = emptyList(),
         private val termsFrames: ArrayDeque<TermsOfUseLayout?> = ArrayDeque(),
         private val autoAcceptTerms: Boolean = true,
+        private val mode: BotMode = BotMode.NEW,
         bootTimeoutMs: Long = 2_000L,
         postSwapLaunchDelayMs: Long = 0L,
         networkRetryDelayMs: Long = 1L,
@@ -541,10 +557,11 @@ class LineRangersAutoBotTest {
                 override suspend fun read(frame: Bitmap, region: Rect?) =
                     OcrResult(OcrStatus.SUCCESS, ocrText)
             },
-            templateResolver = TemplateResolver { id -> Template(id, "1920x1080", "/dummy/$id.png") },
+            templateResolver = TemplateResolver { id -> Template(id, "2340x1080", "/dummy/$id.png") },
             ledger = ledger,
             recovery = recovery,
             config = AutoBotConfig(
+                mode = mode,
                 bootTimeoutMs = bootTimeoutMs,
                 popupTimeoutMs = 2_000L,
                 giftBoxTimeoutMs = 2_000L,

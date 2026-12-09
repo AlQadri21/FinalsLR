@@ -1,5 +1,7 @@
 package com.finals.lr.automation.bot
 
+import com.finals.lr.domain.model.DisplayProfiles
+
 import android.graphics.Bitmap
 import android.graphics.Rect
 import com.finals.lr.automation.ocr.OcrEngine
@@ -12,6 +14,7 @@ import com.finals.lr.automation.template.TemplateAction
 import com.finals.lr.automation.template.TemplateMatcher
 import com.finals.lr.data.db.RunLedger
 import com.finals.lr.domain.model.AutomationState
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.model.RunResult
 import com.finals.lr.domain.model.ScreenPoint
@@ -39,6 +42,7 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 data class AutoBotConfig(
+    val mode: BotMode = BotMode.NEW,
     val bootTimeoutMs: Long = 45_000L,
     val popupTimeoutMs: Long = 90_000L,
     val giftBoxTimeoutMs: Long = 30_000L,
@@ -93,6 +97,14 @@ class LineRangersAutoBot(
         }
 
         try {
+            if (!activeConfig.mode.runnable) {
+                fail(activeConfig.mode.blockedReasonCode ?: "MODE_NOT_READY")
+            }
+            if (activeConfig.mode != BotMode.NEW) {
+                // REROLL dijalankan RerollEngine lewat ModeRoutingTaskRunner;
+                // bot NEW tidak boleh diam-diam menggantikannya.
+                fail("MODE_NOT_NEW")
+            }
             ensureTemplatesInstalled()
             if (!preflight.checkRoot()) fail("ROOT_DENIED")
             transitionTo(AutomationState.CHECK_PERMISSIONS)
@@ -561,7 +573,7 @@ class LineRangersAutoBot(
 
     private fun modalRoiIfLandscape(frame: Bitmap): Rect? =
         if (frame.width == LANDSCAPE_WIDTH && frame.height == LANDSCAPE_HEIGHT) {
-            Rect(520, 240, 1400, 720)
+            Rect(634, 240, 1706, 720)
         } else {
             null
         }
@@ -572,7 +584,7 @@ class LineRangersAutoBot(
             template = template,
             minConfidence = activeConfig.tapToStartConfidence,
             fallbackToFull = true,
-        ) { Rect(420, 520, 1500, 1060) }
+        ) { Rect(512, 520, 1828, 1060) }
 
     private fun findCloseX(frame: Bitmap, template: Template, activeConfig: AutoBotConfig): MatchResult =
         findInLandscapeRoi(
@@ -580,28 +592,28 @@ class LineRangersAutoBot(
             template = template,
             minConfidence = activeConfig.popupCloseConfidence,
             fallbackToFull = true,
-        ) { Rect(1000, 0, 1920, 520) }
+        ) { Rect(1219, 0, 2340, 520) }
 
     private fun findGreenOk(frame: Bitmap, template: Template, activeConfig: AutoBotConfig): MatchResult =
         findInLandscapeRoi(
             frame = frame,
             template = template,
             minConfidence = activeConfig.okButtonConfidence,
-        ) { Rect(340, 340, 1580, 1050) }
+        ) { Rect(415, 340, 1926, 1050) }
 
     private fun findGiftBox(frame: Bitmap, template: Template, activeConfig: AutoBotConfig): MatchResult =
         findInLandscapeRoi(
             frame = frame,
             template = template,
             minConfidence = activeConfig.giftBoxConfidence,
-        ) { Rect(1280, 800, 1780, 1080) }
+        ) { Rect(1560, 800, 2169, 1080) }
 
     private fun findAcceptAll(frame: Bitmap, template: Template, activeConfig: AutoBotConfig): MatchResult =
         findInLandscapeRoi(
             frame = frame,
             template = template,
             minConfidence = activeConfig.acceptAllConfidence,
-        ) { Rect(1080, 740, 1760, 1060) }
+        ) { Rect(1316, 740, 2145, 1060) }
 
     private inline fun findInLandscapeRoi(
         frame: Bitmap,
@@ -718,15 +730,15 @@ class LineRangersAutoBot(
     }
 
     companion object {
-        const val PORTRAIT_WIDTH = 1080
-        const val PORTRAIT_HEIGHT = 1920
-        const val LANDSCAPE_WIDTH = 1920
-        const val LANDSCAPE_HEIGHT = 1080
-        const val TEMPLATE_TAP_TO_START = "tap-to-start"
-        const val TEMPLATE_YELLOW_CLOSE_X = "yellow-close-x"
-        const val TEMPLATE_GREEN_OK = "green-ok-btn"
-        const val TEMPLATE_GIFTBOX = "giftbox-btn"
-        const val TEMPLATE_ACCEPT_ALL = "accept-all-btn"
+        const val PORTRAIT_WIDTH = DisplayProfiles.PORTRAIT_WIDTH
+        const val PORTRAIT_HEIGHT = DisplayProfiles.PORTRAIT_HEIGHT
+        const val LANDSCAPE_WIDTH = DisplayProfiles.LANDSCAPE_WIDTH
+        const val LANDSCAPE_HEIGHT = DisplayProfiles.LANDSCAPE_HEIGHT
+        const val TEMPLATE_TAP_TO_START = "tap_to_start"
+        const val TEMPLATE_YELLOW_CLOSE_X = "tutup_popup"
+        const val TEMPLATE_GREEN_OK = "popup_ok"
+        const val TEMPLATE_GIFTBOX = "home_giftbox"
+        const val TEMPLATE_ACCEPT_ALL = "giftbox_accept_all"
         private const val NETWORK_OCR_POLL_INTERVAL = 4
         private const val MAX_TERMS_ACTIONS = 16
         private const val MAX_CHECKBOX_RETRIES = 2
