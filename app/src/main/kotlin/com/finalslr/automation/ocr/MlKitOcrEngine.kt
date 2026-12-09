@@ -35,7 +35,7 @@ class MlKitOcrEngine : OcrEngine, AutoCloseable {
                     .addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
                     .addOnFailureListener { if (continuation.isActive) continuation.resume(null) }
             }
-            recognized?.toOcrResult() ?: OcrResult(OcrStatus.FAILED, null)
+            recognized?.toOcrResult(region?.left ?: 0, region?.top ?: 0) ?: OcrResult(OcrStatus.FAILED, null)
         } finally {
             if (ownsBitmap) inputBitmap.recycle()
         }
@@ -45,9 +45,19 @@ class MlKitOcrEngine : OcrEngine, AutoCloseable {
         recognizer.close()
     }
 
-    private fun Text.toOcrResult(): OcrResult {
+    private fun Text.toOcrResult(offsetX: Int, offsetY: Int): OcrResult {
         val textValue = text.trim()
         if (textValue.isEmpty()) return OcrResult(OcrStatus.EMPTY, null)
+        val ocrLines = textBlocks.flatMap { block -> block.lines }.mapNotNull { line ->
+            val box = line.boundingBox ?: return@mapNotNull null
+            OcrTextLine(
+                text = line.text,
+                left = box.left + offsetX,
+                top = box.top + offsetY,
+                right = box.right + offsetX,
+                bottom = box.bottom + offsetY,
+            )
+        }
         val elements = textBlocks.flatMap { block -> block.lines.flatMap { it.elements } }
         val lowConfidence = elements.filter { it.confidence < MIN_ELEMENT_CONFIDENCE }
         return if (lowConfidence.isNotEmpty()) {
@@ -56,9 +66,10 @@ class MlKitOcrEngine : OcrEngine, AutoCloseable {
                 text = null,
                 candidates = lowConfidence.map { it.text }.filter { it.isNotBlank() }.distinct()
                     .ifEmpty { listOf(textValue) },
+                lines = ocrLines,
             )
         } else {
-            OcrResult(OcrStatus.SUCCESS, textValue)
+            OcrResult(OcrStatus.SUCCESS, textValue, lines = ocrLines)
         }
     }
 

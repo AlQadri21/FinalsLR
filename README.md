@@ -7,7 +7,7 @@ verifikasi SHA-256 dan rollback otomatis, menjalankan tugas harian
 terkalibrasi lewat template matching OpenCV + OCR ML Kit, dan menyediakan
 kontrol mengambang (overlay).
 
-Versi saat ini: **0.7.1** (`versionCode 14`).
+Versi saat ini: **0.7.2** (`versionCode 15`).
 
 Semua fitur memakai satu profil layar device James: portrait **1080×2340**
 dan landscape **2340×1080** (`DisplayProfiles`, aspek 13:6). Frame tangkapan

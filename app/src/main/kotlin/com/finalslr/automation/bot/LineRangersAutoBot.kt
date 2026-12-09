@@ -59,6 +59,8 @@ data class AutoBotConfig(
     val autoAcceptTerms: Boolean = true,
     val termsCheckboxDelayMs: Long = 350L,
     val postSwapLaunchDelayMs: Long = 1_500L,
+    val dontShowTodayEnabled: Boolean = true,
+    val dontShowTodayCheckboxOffsetX: Int = 48,
 )
 
 class LineRangersAutoBot(
@@ -310,11 +312,13 @@ class LineRangersAutoBot(
         val deadline = clockMillis() + activeConfig.popupTimeoutMs
         var popupTaps = 0
         var consecutiveIdle = 0
+        var dontShowCheckedForPopup = false
 
         while (clockMillis() < deadline && popupTaps <= activeConfig.maxPopupTaps) {
             val frame = frameSource.capture()
             var lobbyGiftPoint: ScreenPoint? = null
             var tappedPopup = false
+            var tappedDontShow = false
             var retriedNetworkError = false
             var termsAction = TermsAction.NONE
             try {
@@ -339,7 +343,31 @@ class LineRangersAutoBot(
                         null
                     }
 
+                    if (activeConfig.dontShowTodayEnabled && !dontShowCheckedForPopup &&
+                        (okMatch.isUsable() || closeMatch?.isUsable() == true)
+                    ) {
+                        val points = DontShowToday.findCheckboxPoints(
+                            ocr.read(frame),
+                            activeConfig.dontShowTodayCheckboxOffsetX,
+                            frame.width,
+                            frame.height,
+                        )
+                        if (points.isNotEmpty()) {
+                            for (point in points) {
+                                BotLog.log(
+                                    "NEW",
+                                    "Centang don't-show checkbox di (${point.x},${point.y})",
+                                )
+                                tapPoint(point, frame)
+                                delay(activeConfig.postTapDelayMs)
+                            }
+                            dontShowCheckedForPopup = true
+                            tappedDontShow = true
+                        }
+                    }
+
                     when {
+                        tappedDontShow -> Unit
                         okMatch.isUsable() -> {
                             if (handleNetworkErrorModal(frame, okMatch, extraKeywords, networkErrorHits)) {
                                 retriedNetworkError = true
@@ -386,10 +414,14 @@ class LineRangersAutoBot(
 
             if (lobbyGiftPoint != null) return lobbyGiftPoint
 
-            if (retriedNetworkError) {
+            if (tappedDontShow) {
+                consecutiveIdle = 0
+                delay(activeConfig.postTapDelayMs)
+            } else if (retriedNetworkError) {
                 consecutiveIdle = 0
                 delay(activeConfig.networkRetryDelayMs)
             } else if (tappedPopup) {
+                dontShowCheckedForPopup = false
                 popupTaps++
                 consecutiveIdle = 0
                 delay(activeConfig.postTapDelayMs)

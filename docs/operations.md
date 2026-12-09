@@ -47,3 +47,19 @@ Mode aktif tampil di **Kontrol → Auto Bot → Mode Bot** dan dipilih lewat
 - View recent task runs and error codes under **Riwayat & log error**.
 - When a failure occurs after profile swap, `SafeRecoveryManager` captures and stores a diagnostic PNG under app-private `files/failure-captures/`, stops the game, and restores the backed-up previous profile.
 - Never force-kill `com.linecorp.LGRGS` manually during a swap; if an unexpected reboot occurs, `FileSwapJournal` recovers the unfinished swap on the next run.
+
+## 7. Tanda Tangan APK Permanen
+
+APK FinalsLR ditandatangani kunci permanen yang sama untuk semua rilis agar
+update lewat server (OTA) selalu diterima Android tanpa uninstall. Keystore
+berada **di luar repo** di `~/workspace/.finalslr-signing/finalslr.keystore`
+(chmod 600) dan dikonfigurasi di `app/build.gradle.kts` (`signingConfigs.finalslr`,
+fallback debug bawaan bila file tidak ada). Sertifikatnya sama dengan APK v0.7.1 dan seterusnya
+(v0.7.0 sempat memakai kunci debug lama yang sudah tidak ada) (SHA-256
+`fc6ec4d7851e2c7004adaf3a27d5dcb96d21a14e858451270f2f54cfbcbc4ca7`).
+
+Kunci ini **tidak boleh diganti** (APK bertanda tangan lain akan ditolak
+sebagai update) dan **tidak boleh diunggah/commit** ke repo atau dibagikan;
+`.gitignore` menutup `*.keystore`/`*.jks`. Cadangkan file keystore secara
+pribadi; bila hilang, update OTA berikutnya tidak bisa dipasang di atas
+aplikasi yang ada.

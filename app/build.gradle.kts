@@ -22,19 +22,44 @@ android {
         applicationId = "com.finals.lr"
         minSdk = 29
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.7.1"
+        versionCode = 15
+        versionName = "0.7.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += "arm64-v8a"
         }
     }
 
+    signingConfigs {
+        // Kunci permanen FinalsLR di luar repo agar tanda tangan APK tidak
+        // pernah berubah antar build/mesin; fallback debug bila file absen.
+        create("finalslr") {
+            val keystore = file("/home/hatch/workspace/.finalslr-signing/finalslr.keystore")
+            if (keystore.exists()) {
+                storeFile = keystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            val keystore = file("/home/hatch/workspace/.finalslr-signing/finalslr.keystore")
+            if (keystore.exists()) {
+                signingConfig = signingConfigs.getByName("finalslr")
+            }
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            val keystore = file("/home/hatch/workspace/.finalslr-signing/finalslr.keystore")
+            signingConfig = if (keystore.exists()) {
+                signingConfigs.getByName("finalslr")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",

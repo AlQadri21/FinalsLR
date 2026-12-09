@@ -86,6 +86,11 @@ class RemoteBotConfigStore(
             ?: defaultsBot.termsCheckboxDelayMs
         val postSwapLaunchDelayMs = obj.longOrNull("postSwapLaunchDelayMs")
             ?: defaultsBot.postSwapLaunchDelayMs
+        val dontShowTodayEnabled = obj["dontShowTodayEnabled"]?.let { raw ->
+            raw as? Boolean ?: throw IllegalArgumentException("dontShowTodayEnabled harus berupa boolean")
+        } ?: defaultsBot.dontShowTodayEnabled
+        val dontShowTodayCheckboxOffsetX = obj.intOrNull("dontShowTodayCheckboxOffsetX")
+            ?: defaultsBot.dontShowTodayCheckboxOffsetX
 
         require(bootTimeoutMs in 5_000L..180_000L) { "bootTimeoutMs di luar batas aman" }
         require(popupTimeoutMs in 5_000L..300_000L) { "popupTimeoutMs di luar batas aman" }
@@ -96,6 +101,9 @@ class RemoteBotConfigStore(
         require(termsCheckboxDelayMs in 100L..5_000L) { "termsCheckboxDelayMs di luar batas aman" }
         require(postSwapLaunchDelayMs in 0L..15_000L) { "postSwapLaunchDelayMs di luar batas aman" }
         require(maxPopupTaps in 1..100) { "maxPopupTaps di luar batas aman" }
+        require(dontShowTodayCheckboxOffsetX in 16..160) {
+            "dontShowTodayCheckboxOffsetX di luar batas aman"
+        }
         require(maxConsecutiveIdlePolls in 3..200) { "maxConsecutiveIdlePolls di luar batas aman" }
         requireConfidence(tapToStartConfidence, "tapToStartConfidence")
         requireConfidence(popupCloseConfidence, "popupCloseConfidence")
@@ -148,6 +156,8 @@ class RemoteBotConfigStore(
                 autoAcceptTerms = autoAcceptTerms,
                 termsCheckboxDelayMs = termsCheckboxDelayMs,
                 postSwapLaunchDelayMs = postSwapLaunchDelayMs,
+                dontShowTodayEnabled = dontShowTodayEnabled,
+                dontShowTodayCheckboxOffsetX = dontShowTodayCheckboxOffsetX,
             ),
             pacing = BotPacingConfig(
                 interProfileDelayMs = interProfileDelayMs,

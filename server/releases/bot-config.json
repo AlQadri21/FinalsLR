@@ -25,5 +25,7 @@
     "authentication failed",
     "login failed",
     "auth failed"
-  ]
+  ],
+  "dontShowTodayEnabled": true,
+  "dontShowTodayCheckboxOffsetX": 48
 }

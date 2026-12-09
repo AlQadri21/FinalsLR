@@ -14,10 +14,21 @@ enum class OcrStatus {
     FAILED,
 }
 
+data class OcrTextLine(
+    val text: String,
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int,
+) {
+    val centerY: Int get() = (top + bottom) / 2
+}
+
 data class OcrResult(
     val status: OcrStatus,
     val text: String?,
     val candidates: List<String> = emptyList(),
+    val lines: List<OcrTextLine> = emptyList(),
 ) {
     val isSuccess: Boolean
         get() = status == OcrStatus.SUCCESS && !text.isNullOrBlank()

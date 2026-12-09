@@ -67,6 +67,8 @@ data class RerollConfig(
     val attemptTimeoutMs: Long = 15 * 60_000L,
     val pollIntervalMs: Long = 350L,
     val postTapDelayMs: Long = 450L,
+    val dontShowTodayEnabled: Boolean = true,
+    val dontShowTodayCheckboxOffsetX: Int = 48,
 )
 
 /** Keadaan rule selama satu percobaan reroll. */
@@ -78,6 +80,7 @@ class RerollRuleState {
     var pulled: Boolean = false
     val skippedMissingTemplates = mutableSetOf<String>()
     var pendingFixedTapRuleIndex: Int? = null
+    var dontShowCheckedForPopup: Boolean = false
 
     fun canFire(rule: RerollRule, nowMs: Long): Boolean {
         if (rule.once && (firedCount[rule.index] ?: 0) > 0) return false
@@ -113,6 +116,8 @@ fun selectRerollRule(
 }
 
 /** Rule tanpa template yang fixedTap-nya jelas dari pack, dipicu pendahulunya. */
+val DONT_SHOW_POPUP_TEMPLATES: Set<String> = setOf("tutup_popup", "tutup_popup_sorot", "popup_ok")
+
 val PENDING_FIXED_TAP_TRIGGERS: Map<String, String> = mapOf(
     // templateId pendahulu -> templateId rule tanpa template
     "login_guest" to "download_data",
@@ -299,7 +304,33 @@ class RerollEngine(
                     continue
                 }
 
+                if (config.dontShowTodayEnabled && !ruleState.dontShowCheckedForPopup &&
+                    rule.templateId in DONT_SHOW_POPUP_TEMPLATES
+                ) {
+                    val points = DontShowToday.findCheckboxPoints(
+                        ocr.read(frame),
+                        config.dontShowTodayCheckboxOffsetX,
+                        frame.width,
+                        frame.height,
+                    )
+                    if (points.isNotEmpty()) {
+                        for (point in points) {
+                            BotLog.log(
+                                "REROLL",
+                                "Centang don't-show checkbox di (${point.x},${point.y})",
+                            )
+                            tap(point, frame)
+                            sleeper(config.postTapDelayMs)
+                        }
+                        ruleState.dontShowCheckedForPopup = true
+                        continue
+                    }
+                }
+
                 executeRule(rule, matches[rule.index], frame, pack, ruleState)
+                if (rule.templateId in DONT_SHOW_POPUP_TEMPLATES) {
+                    ruleState.dontShowCheckedForPopup = false
+                }
                 ruleState.recordFired(rule, clockMillis())
                 queuePendingFixedTap(rule, pack, ruleState)
                 sleeper(
