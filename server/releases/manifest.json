@@ -1,10 +1,10 @@
 {
-  "packVersion": 6,
+  "packVersion": 7,
   "releaseNotes": "v0.7.0: keseluruhan automation ke device 2340x1080/1080x2340; mode REROLL runnable dengan pack 51 template + 54 rules (target Izuku/Katsuki/Shoto, backup /sdcard/BackupLR); MID/PROGRES tetap fail-closed.",
   "botConfig": {
     "path": "/bot-config.json",
-    "sha256": "58a4d17eb0c8925495235523b0400a4f0f1d2d46091cbb1ebde7b3d9bb766c44",
-    "sizeBytes": 730
+    "sha256": "feaa120266dc8e12718894eaa691d2f4b651ce8265244a36ead34129f1d4f015",
+    "sizeBytes": 746
   },
   "templates": [
     {

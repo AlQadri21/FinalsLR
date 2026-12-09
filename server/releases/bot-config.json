@@ -1,5 +1,5 @@
 {
-  "mode": "NEW",
+  "mode": "REROLL",
   "bootTimeoutMs": 45000,
   "popupTimeoutMs": 90000,
   "giftBoxTimeoutMs": 30000,
@@ -9,10 +9,10 @@
   "maxPopupTaps": 24,
   "maxConsecutiveIdlePolls": 36,
   "tapToStartConfidence": 0.78,
-  "popupCloseConfidence": 0.80,
+  "popupCloseConfidence": 0.8,
   "okButtonConfidence": 0.84,
-  "giftBoxConfidence": 0.80,
-  "acceptAllConfidence": 0.80,
+  "giftBoxConfidence": 0.8,
+  "acceptAllConfidence": 0.8,
   "autoAcceptTerms": true,
   "termsCheckboxDelayMs": 350,
   "postSwapLaunchDelayMs": 1500,
@@ -21,5 +21,9 @@
   "batchCooldownMs": 20000,
   "networkErrorCooldownMs": 12000,
   "maxConsecutiveNetworkErrors": 3,
-  "extraNetworkErrorKeywords": ["authentication failed", "login failed", "auth failed"]
+  "extraNetworkErrorKeywords": [
+    "authentication failed",
+    "login failed",
+    "auth failed"
+  ]
 }

@@ -1,5 +1,5 @@
 {
-  "packVersion": 6,
+  "packVersion": 7,
   "apkVersionCode": 13,
   "apkVersionName": "0.7.0",
   "releaseNotes": "v0.7.0: keseluruhan automation ke device 2340x1080/1080x2340; mode REROLL runnable dengan pack 51 template + 54 rules (target Izuku/Katsuki/Shoto, backup /sdcard/BackupLR); MID/PROGRES tetap fail-closed."
