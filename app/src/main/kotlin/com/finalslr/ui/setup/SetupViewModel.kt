@@ -21,7 +21,9 @@ import com.finals.lr.domain.runner.SafeDryRunSimulator
 import com.finals.lr.platform.root.MagiskRootShell
 import com.finals.lr.platform.root.RootAccessResult
 import com.finals.lr.platform.root.RootStatusChecker
+import com.finals.lr.automation.bot.BotActivity
 import com.finals.lr.scheduler.ScheduleConfig
+import kotlinx.coroutines.flow.StateFlow
 import com.finals.lr.ui.overlay.FloatingOverlayService
 import com.finals.lr.ui.overlay.OverlayRuntime
 import com.finals.lr.update.ApkInstallResult
@@ -182,6 +184,150 @@ class SetupViewModel(context: Context) {
         return com.finals.lr.automation.bot.BotLog.readTail()
     }
 
+    /**
+     * Zip log keseluruhan: applog.txt + script-log.txt + settings.txt.
+     * Settings hanya pengaturan diagnosis; tanpa token/kredensial/isi profil.
+     */
+    suspend fun exportLogZipBytes(): ByteArray {
+        com.finals.lr.automation.bot.BotLog.log("LOG", "Ekspor log keseluruhan (zip) dari menu Kontrol")
+        com.finals.lr.automation.bot.BotLog.flushBlocking()
+        val pkgInfo = runCatching {
+            appContext.packageManager.getPackageInfo(appContext.packageName, 0)
+        }.getOrNull()
+        val cfg = runCatching { container?.currentAutoBotConfig() }.getOrNull()
+        val schedule = runCatching { container?.dailyScheduler?.currentConfig() }.getOrNull()
+        val ota = runCatching { container?.updateSettingsStore?.load() }.getOrNull()
+        val settings = listOf(
+            "appVersionName" to (pkgInfo?.versionName ?: "?"),
+            "appVersionCode" to (pkgInfo?.longVersionCode?.toString() ?: "?"),
+            "botMode" to (cfg?.mode?.name ?: "?"),
+            "overlayEnabled" to (runCatching { container?.overlayEnabled() }.getOrNull()?.toString() ?: "?"),
+            "botRunning" to BotActivity.isRunning.value.toString(),
+            "scheduleEnabled" to (schedule?.enabled?.toString() ?: "tidak-ada"),
+            "scheduleTime" to (schedule?.let { "%02d:%02d %s".format(it.hour, it.minute, it.timezone) } ?: "tidak-ada"),
+            "installedPackVersion" to (ota?.installedPackVersion?.toString() ?: "?"),
+            "displayProfileLandscape" to DisplayProfiles.LANDSCAPE_PROFILE,
+            "displayProfilePortrait" to DisplayProfiles.PORTRAIT_PROFILE,
+            "bootTimeoutMs" to (cfg?.bootTimeoutMs?.toString() ?: "?"),
+            "popupTimeoutMs" to (cfg?.popupTimeoutMs?.toString() ?: "?"),
+            "loadingTimeoutMs" to (cfg?.loadingTimeoutMs?.toString() ?: "?"),
+            "giftBoxTimeoutMs" to (cfg?.giftBoxTimeoutMs?.toString() ?: "?"),
+            "pollIntervalMs" to (cfg?.pollIntervalMs?.toString() ?: "?"),
+            "postTapDelayMs" to (cfg?.postTapDelayMs?.toString() ?: "?"),
+            "maxPopupTaps" to (cfg?.maxPopupTaps?.toString() ?: "?"),
+            "dontShowTodayEnabled" to (cfg?.dontShowTodayEnabled?.toString() ?: "?"),
+            "dontShowTodayCheckboxOffsetX" to (cfg?.dontShowTodayCheckboxOffsetX?.toString() ?: "?"),
+        )
+        val logText = com.finals.lr.automation.bot.BotLog.readAll()
+        // Screenshot gagal terakhir dari mekanisme recovery yang sudah ada
+        // (nama file berisi waktu+state+error; layar game, tanpa kredensial).
+        val failureShot = runCatching {
+            container?.failureCaptureDirectory?.listFiles()
+                ?.filter { it.isFile && it.name.startsWith("failure-") && it.name.endsWith(".png") }
+                ?.maxByOrNull { it.lastModified() }
+        }.getOrNull()
+        val settingsWithShot = settings + listOf(
+            "failureScreenshotIncluded" to (failureShot != null).toString(),
+            "failureScreenshotName" to (failureShot?.name ?: "tidak-ada"),
+        )
+        return com.finals.lr.automation.bot.LogExport.zipBytes(
+            logText,
+            settingsWithShot,
+            extraTextEntries = mapOf(
+                com.finals.lr.automation.bot.LogExport.DEVICE_ENTRY to deviceText(),
+                com.finals.lr.automation.bot.LogExport.TEMPLATES_ENTRY to
+                    templatesText(logText, ota?.installedPackVersion),
+            ),
+            binaryEntries = failureShot?.let {
+                mapOf("screenshots/${it.name}" to it.readBytes())
+            } ?: emptyMap(),
+        )
+    }
+
+
+    private suspend fun deviceText(): String {
+        val metrics = appContext.resources.displayMetrics
+        val root = runCatching {
+            container?.rootStatusChecker?.check()?.javaClass?.simpleName
+        }.getOrNull() ?: "tidak-terdeteksi"
+        val gameInfo = runCatching {
+            appContext.packageManager.getPackageInfo("com.linecorp.LGRGS", 0)
+        }.getOrNull()
+        return buildString {
+            appendLine("# Perangkat FinalsLR")
+            appendLine("manufacturer=${Build.MANUFACTURER}")
+            appendLine("model=${Build.MODEL}")
+            appendLine("device=${Build.DEVICE}")
+            appendLine("androidRelease=${Build.VERSION.RELEASE}")
+            appendLine("androidSdk=${Build.VERSION.SDK_INT}")
+            appendLine("displayPixels=${metrics.widthPixels}x${metrics.heightPixels}")
+            appendLine("orientation=${if (metrics.widthPixels > metrics.heightPixels) "landscape" else "portrait"}")
+            appendLine("displayProfileLandscape=${DisplayProfiles.LANDSCAPE_PROFILE}")
+            appendLine("displayProfilePortrait=${DisplayProfiles.PORTRAIT_PROFILE}")
+            appendLine("rootStatus=$root")
+            appendLine("overlayPermission=${Settings.canDrawOverlays(appContext)}")
+            appendLine(
+                "notificationPermission=" + (
+                    Build.VERSION.SDK_INT < 33 ||
+                        appContext.checkSelfPermission(
+                            android.Manifest.permission.POST_NOTIFICATIONS,
+                        ) == PackageManager.PERMISSION_GRANTED
+                    ),
+            )
+            appendLine("gamePackage=com.linecorp.LGRGS")
+            appendLine("gameVersionName=${gameInfo?.versionName ?: "tidak-terbaca"}")
+            appendLine("gameVersionCode=${gameInfo?.longVersionCode?.toString() ?: "tidak-terbaca"}")
+        }
+    }
+
+    private fun templatesText(logText: String, packVersion: Int?): String {
+        val important = listOf(
+            "login_guest", "guest_confirm", "tap_to_start", "tutup_popup",
+            "popup_ok", "home_giftbox", "giftbox_accept_all", "home_7d", "home_gacha",
+        )
+        val best = com.finals.lr.automation.bot.LogExport.bestScores(logText)
+        return buildString {
+            appendLine("# Template aktif FinalsLR")
+            appendLine("installedPackVersion=${packVersion ?: "?"}")
+            appendLine()
+            appendLine("## Skor match terbaik terakhir (dari log)")
+            for (id in important) {
+                appendLine("$id=${best[id]?.toString() ?: "belum-terlihat-di-log"}")
+            }
+            appendLine()
+            appendLine("## Daftar template terpasang (id profil ukuran sha256-12)")
+            var total = 0
+            for (profile in listOf(
+                DisplayProfiles.LANDSCAPE_PROFILE,
+                DisplayProfiles.PORTRAIT_PROFILE,
+            )) {
+                val templates = runCatching {
+                    container?.ensureBundledTemplatesInstalled()
+                    container?.templateRepository?.list(profile).orEmpty()
+                }.getOrDefault(emptyList())
+                for (template in templates.sortedBy { it.id }) {
+                    total++
+                    val file = java.io.File(template.imagePath)
+                    val hash = runCatching {
+                        java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(file.readBytes())
+                            .joinToString("") { "%02x".format(it) }
+                            .take(12)
+                    }.getOrDefault("gagal-dibaca")
+                    appendLine(
+                        "${template.id} $profile ${file.length()}B sha256:$hash",
+                    )
+                }
+                val missing = important.filter { id ->
+                    profile == DisplayProfiles.LANDSCAPE_PROFILE &&
+                        templates.none { it.id == id }
+                }
+                for (id in missing) appendLine("$id $profile GAGAL-DIMUAT/tidak-ada")
+            }
+            appendLine("totalTemplate=$total")
+        }
+    }
+
     fun clearBotLog() {
         com.finals.lr.automation.bot.BotLog.clear()
         com.finals.lr.automation.bot.BotLog.log("LOG", "Log dibersihkan dari menu Kontrol")
@@ -318,6 +464,15 @@ class SetupViewModel(context: Context) {
         return runCatching {
             appContext.startForegroundService(intent)
         }.isSuccess
+    }
+
+    /** State bot berjalan sebenarnya, lintas overlay/background/jadwal. */
+    val botRunning: StateFlow<Boolean> = BotActivity.isRunning
+
+    /** Stop keseluruhan aktivitas bot; overlay dan aplikasi tetap hidup. */
+    fun stopAllBot() {
+        BotActivity.requestStop("halaman-kontrol")
+        stopBackgroundBot()
     }
 
     fun stopBackgroundBot(): Boolean {

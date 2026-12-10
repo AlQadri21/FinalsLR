@@ -10,6 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import com.finals.lr.FinalsLRApplication
+import com.finals.lr.automation.bot.BotActivity
+import com.finals.lr.automation.bot.BotLog
+import com.finals.lr.automation.bot.StateLog
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.runner.BotPacingConfig
 import com.finals.lr.domain.runner.RunEvent
@@ -160,10 +163,15 @@ class ScheduledTaskService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        BotActivity.registerStopHandler(SOURCE) { stopBatch("stop-keseluruhan") }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, buildNotification("Menjalankan antrean jadwal harian…"))
+        if (intent?.action == ACTION_STOP_BOT) {
+            BotActivity.requestStop("notifikasi-jadwal")
+            return START_NOT_STICKY
+        }
         if (batchJob?.isActive == true) return START_NOT_STICKY
 
         val app = application as? FinalsLRApplication
@@ -173,6 +181,7 @@ class ScheduledTaskService : Service() {
             return START_NOT_STICKY
         }
 
+        BotActivity.setRunning(SOURCE, true)
         batchJob = serviceScope.launch {
             try {
                 worker.runScheduledBatch()
@@ -181,6 +190,7 @@ class ScheduledTaskService : Service() {
             } catch (_: Throwable) {
                 // Errors are recorded in RunLedger by DailyTaskRunner; always release foreground state.
             } finally {
+                BotActivity.setRunning(SOURCE, false)
                 releaseForegroundAndStop(startId)
             }
         }
@@ -190,10 +200,23 @@ class ScheduledTaskService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        BotActivity.unregisterStopHandler(SOURCE)
         batchJob?.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun stopBatch(reason: String) {
+        if (batchJob?.isActive != true) return
+        BotLog.log(
+            "BOT",
+            StateLog.summary(mode = "JADWAL", done = emptyList(), failed = null, reason = reason),
+        )
+        batchJob?.cancel()
+        BotActivity.setRunning(SOURCE, false)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun releaseForegroundAndStop(startId: Int) {
@@ -203,6 +226,21 @@ class ScheduledTaskService : Service() {
 
     private fun buildNotification(content: String): Notification =
         Notification.Builder(this, CHANNEL_ID)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        this,
+                        com.finals.lr.R.drawable.ic_stop,
+                    ),
+                    "Stop",
+                    PendingIntent.getService(
+                        this,
+                        1,
+                        Intent(this, ScheduledTaskService::class.java).setAction(ACTION_STOP_BOT),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                ).build(),
+            )
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("FinalsLR Jadwal Harian")
             .setContentText(content)
@@ -227,6 +265,8 @@ class ScheduledTaskService : Service() {
     private companion object {
         const val CHANNEL_ID = "finalslr_scheduler"
         const val NOTIFICATION_ID = 9403
+        const val SOURCE = "jadwal"
+        const val ACTION_STOP_BOT = "com.finals.lr.scheduler.STOP_BOT"
     }
 }
 

@@ -119,17 +119,17 @@ data class RerollConfig(
     val maxAttempts: Int = 20,
     val maxStepsPerAttempt: Int = 2_500,
     val attemptTimeoutMs: Long = 30 * 60_000L,
-    val noRuleTimeoutMs: Long = 300_000L,
-    val loadingBudgetMs: Long = 300_000L,
+    val noRuleTimeoutMs: Long = 90_000L,
+    val loadingBudgetMs: Long = 120_000L,
     val pollIntervalMs: Long = 60L,
     val postTapDelayMs: Long = 120L,
     val fastPostTapDelayMs: Long = 40L,
     val requireVpn: Boolean = true,
     val vpnWaitTimeoutMs: Long = 10_000L,
-    val vpnPollIntervalMs: Long = 1_000L,
+    val vpnPollIntervalMs: Long = 300L,
     val continueAfterTargetFound: Boolean = true,
     val backupNonTargetAccounts: Boolean = true,
-    val noRuleRepairMs: Long = 12_000L,
+    val noRuleRepairMs: Long = 4_000L,
     val gachaRevealTapIntervalMs: Long = 200L,
     val gachaRevealMaxTaps: Int = 45,
     val dontShowTodayEnabled: Boolean = true,
@@ -141,6 +141,7 @@ data class CarriedAttemptState(
     val rubiGachaSelesai: Boolean = false,
     val ticketsClaimed: Boolean = false,
     val sevenDayOpened: Boolean = false,
+    val sevenDayStatus: SevenDayTicketStatus = SevenDayTicketStatus.BELUM_DICEK,
     val tiketDitarik: Boolean = false,
 )
 
@@ -162,6 +163,18 @@ class RerollRuleState(carried: CarriedAttemptState = CarriedAttemptState()) {
     var tiketDitarik: Boolean = carried.tiketDitarik
     var gachaDone: Boolean = false
     var sevenDayOpened: Boolean = carried.sevenDayOpened
+    var sevenDayStatus: SevenDayTicketStatus = carried.sevenDayStatus
+    var sevenDayInside: Boolean = false
+    var sevenDayClaimTapCount: Int = 0
+    var sevenDayRecheckCycles: Int = 0
+    var sevenDayOcrLastAtMs: Long = 0L
+    var sevenDayUnverifiedLogged: Boolean = false
+    var giftboxChecked: Boolean = false
+    val awareness = RerollAwareness().apply {
+        markVerified(RerollStage.RESET)
+        markInProgress(RerollStage.LOGIN)
+        if (carried.sevenDayStatus.terverifikasi) markVerified(RerollStage.EVENT_7D)
+    }
     var sevenDayAttempts: Int = 0
     var sevenDayHomeFirstSeenAtMs: Long? = null
     var sevenDayGaveUpLogged: Boolean = false
@@ -222,6 +235,7 @@ class RerollRuleState(carried: CarriedAttemptState = CarriedAttemptState()) {
         rubiGachaSelesai = rubiGachaSelesai,
         ticketsClaimed = ticketsClaimed,
         sevenDayOpened = sevenDayOpened,
+        sevenDayStatus = sevenDayStatus,
         tiketDitarik = tiketDitarik,
     )
 }
@@ -522,6 +536,7 @@ class RerollEngine(
         val startedAt = clockMillis()
         var lastActionAt = startedAt
         var lastProgressAt = startedAt
+        var lastIdleLogAt = 0L
         var steps = 0
 
         val templateCache = HashMap<String, Template?>()
@@ -649,6 +664,39 @@ class RerollEngine(
                         sleeper(config.pollIntervalMs)
                     }
                     continue
+                }
+
+                // 1b. Di dalam layar 7D tanpa glow/popup hadiah: baca teksnya
+                // agar bot tahu tiket bisa/sudah/belum bisa di-claim. Tanpa
+                // bukti teks, status tetap TIDAK_TERBACA (belum terverifikasi).
+                if (ruleState.sevenDayInside && !ruleState.sevenDayStatus.terverifikasi &&
+                    now - ruleState.sevenDayOcrLastAtMs >= SEVEN_DAY_OCR_INTERVAL_MS &&
+                    !seesTemplate(frame, pack, "new_players_glow", ::resolveTemplateCached) &&
+                    !seesTemplate(frame, pack, "rewards_obtained", ::resolveTemplateCached)
+                ) {
+                    ruleState.sevenDayOcrLastAtMs = now
+                    val ocrText = extractOcrStrings(ocr.read(frame, null)).joinToString(" ")
+                    val ocrStatus = SevenDayTicketChecklist.classifyOcrText(ocrText)
+                    if (ocrStatus != null && ocrStatus != ruleState.sevenDayStatus) {
+                        ruleState.sevenDayStatus = ocrStatus
+                        if (ocrStatus.terverifikasi) {
+                            ruleState.awareness.markVerified(RerollStage.EVENT_7D)
+                        }
+                        BotLog.log(
+                            "REROLL",
+                            "7D status=${ocrStatus.name} dari teks layar; " +
+                                "terverifikasi=${ocrStatus.terverifikasi}",
+                        )
+                    } else if (ocrStatus == null &&
+                        ruleState.sevenDayStatus == SevenDayTicketStatus.BELUM_DICEK
+                    ) {
+                        ruleState.sevenDayStatus = SevenDayTicketStatus.TIDAK_TERBACA
+                        BotLog.log(
+                            "REROLL",
+                            "7D BELUM TERVERIFIKASI: tidak ada glow claim dan teks " +
+                                "claim/terkunci tidak terbaca; cek ulang terbatas",
+                        )
+                    }
                 }
 
                 // 2. Spinner loading aktif -> tunggu tanpa memicu repair / sorot palsu
@@ -797,6 +845,20 @@ class RerollEngine(
 
                 recordSkippedMissing(pack, ruleState)
 
+                // Heartbeat idle: titik diam terlihat di bot.log, bukan senyap.
+                if (now - lastActionAt >= IDLE_LOG_INTERVAL_MS &&
+                    now - lastIdleLogAt >= IDLE_LOG_INTERVAL_MS
+                ) {
+                    lastIdleLogAt = now
+                    BotLog.log(
+                        "REROLL",
+                        "Idle ${(now - lastActionAt) / 1000}s tanpa rule cocok " +
+                            "(terakhir=${ruleState.lastFiredTemplateId ?: "-"}, " +
+                            "repair=${ruleState.repairCount}) " +
+                            ruleState.awareness.decisionLog("idle", event = "heartbeat"),
+                    )
+                }
+
                 // 7. Penjaga no-match timeout & auto-repair setelah noRuleRepairMs
                 if (now - lastProgressAt > config.noRuleTimeoutMs) {
                     return AttemptOutcome.TimedOut
@@ -815,9 +877,8 @@ class RerollEngine(
                         loginGuestRule = loginGuestRule,
                     )
                     lastActionAt = clockMillis()
-                    if (!ruleState.cycleAborted) {
-                        lastProgressAt = lastActionAt
-                    }
+                    // Repair tidak menggeser lastProgressAt: layar tak dikenal
+                    // tetap dibatasi noRuleTimeoutMs, bukan berputar selamanya.
                     sleeper(config.postTapDelayMs)
                     continue
                 }
@@ -941,9 +1002,14 @@ class RerollEngine(
         rule: RerollRule,
         state: RerollRuleState,
     ): Boolean = when (rule.templateId) {
-        "home_7d" -> !state.gachaDone && !state.ticketsClaimed && !state.sevenDayOpened
-        "home_giftbox" -> !state.ticketsClaimed && !state.gachaDone
-        "home_gacha" -> state.gachaDone || state.ticketsClaimed || !state.rubiGachaSelesai
+        // Kondisi di isRuleConditionMet yang menegakkan gerbang checklist;
+        // fase di sini sengaja longgar agar evaluasi/abort tetap tercapai.
+        "home_7d" -> !state.gachaDone && !state.sevenDayStatus.terverifikasi
+        "home_giftbox" -> !state.giftboxChecked && !state.gachaDone
+        "home_gacha" -> state.gachaDone || !state.rubiGachaSelesai ||
+            SevenDayTicketChecklist.canProceedToTicketGacha(
+                state.sevenDayStatus, state.giftboxChecked, state.ticketsClaimed,
+            )
         "team_header" -> !state.gachaDone
         else -> true
     }
@@ -961,31 +1027,82 @@ class RerollEngine(
         return when (rule.templateId) {
             "home_7d" -> {
                 if (!hasPostTutorialHome(frame, pack, state, templateLookup) ||
-                    state.gachaDone || state.ticketsClaimed || state.sevenDayOpened
+                    state.gachaDone || state.sevenDayStatus.terverifikasi
                 ) {
                     return false
                 }
                 val center = match.bounds?.centerPointSafe()
-                state.sevenDayAttempts < 3 || sevenDayBadgeDetector(frame, center)
+                val badge = sevenDayBadgeDetector(frame, center)
+                if (state.sevenDayInside) {
+                    // Baru kembali ke Home dari layar 7D: nilai hasilnya.
+                    state.sevenDayInside = false
+                    val status = SevenDayTicketChecklist.classify(
+                        SevenDayEvidence(
+                            home7dVisible = true,
+                            newBadgeVisible = badge,
+                            claimTapDone = state.sevenDayClaimTapCount > 0,
+                            returnedHomeAfterClaimTap = state.sevenDayClaimTapCount > 0,
+                        ),
+                    )
+                    state.sevenDayStatus = status
+                    BotLog.log(
+                        "REROLL",
+                        "7D kembali ke Home: badge=${if (badge) "masih ada" else "hilang"} " +
+                            "claimTap=${state.sevenDayClaimTapCount} status=${status.name} " +
+                            "terverifikasi=${status.terverifikasi}",
+                    )
+                    if (status.terverifikasi) {
+                        state.awareness.markVerified(RerollStage.EVENT_7D)
+                        state.awareness.markInProgress(RerollStage.TIKET)
+                        return false
+                    }
+                }
+                if (!SevenDayTicketChecklist.shouldCheckSevenDayAgain(
+                        state.sevenDayAttempts, state.sevenDayStatus,
+                    )
+                ) {
+                    abortAttempt(
+                        state,
+                        "7d_belum_terverifikasi",
+                        "status tiket 7D ${state.sevenDayStatus.name} setelah " +
+                            "${state.sevenDayAttempts}x cek; berhenti aman, tidak lanjut Gift Box/gacha",
+                    )
+                    return false
+                }
+                if (badge) state.sevenDayStatus = SevenDayTicketStatus.BISA_DI_CLAIM
+                true
             }
             "home_giftbox" -> {
                 if (!hasPostTutorialHome(frame, pack, state, templateLookup) ||
-                    state.ticketsClaimed || state.gachaDone
+                    state.giftboxChecked || state.gachaDone
                 ) {
                     return false
                 }
-                if (state.sevenDayOpened) return true
-                if (state.sevenDayAttempts >= 3) {
-                    val home7dRule = pack.rules.firstOrNull { it.templateId == "home_7d" }
-                    val home7dCenter = home7dRule?.let { r ->
-                        matchLookup(r)?.bounds?.centerPointSafe()
-                    }
-                    if (!sevenDayBadgeDetector(frame, home7dCenter)) return true
+                if (SevenDayTicketChecklist.canProceedToGiftBox(state.sevenDayStatus)) {
+                    BotLog.log(
+                        "REROLL",
+                        "Gift Box dibuka: 7D terverifikasi status=${state.sevenDayStatus.name}",
+                    )
+                    return true
+                }
+                // 7D belum terverifikasi: Gift Box TIDAK boleh jadi jalan pintas.
+                if (!state.sevenDayUnverifiedLogged) {
+                    state.sevenDayUnverifiedLogged = true
+                    BotLog.log(
+                        "REROLL",
+                        "Gift Box ditahan: 7D BELUM TERVERIFIKASI " +
+                            "status=${state.sevenDayStatus.name} cek=${state.sevenDayAttempts}x; " +
+                            "wajib cek 7D dulu",
+                    )
                 }
                 hasSevenDayTimedOut(homeGiftboxMatched = true, state = state, nowMs = nowMs)
+                false
             }
             "home_gacha" -> {
-                state.gachaDone || state.ticketsClaimed || !state.rubiGachaSelesai
+                state.gachaDone || !state.rubiGachaSelesai ||
+                    SevenDayTicketChecklist.canProceedToTicketGacha(
+                        state.sevenDayStatus, state.giftboxChecked, state.ticketsClaimed,
+                    )
             }
             "team_header" -> !state.gachaDone
             else -> true
@@ -998,7 +1115,12 @@ class RerollEngine(
         state: RerollRuleState,
         templateLookup: (String) -> Template?,
     ): Boolean {
-        if (state.postStageCleared) return true
+        if (state.postStageCleared) {
+            state.awareness.markVerified(RerollStage.LOGIN)
+            state.awareness.markVerified(RerollStage.TUTORIAL)
+            state.awareness.markVerified(RerollStage.STAGE)
+            return true
+        }
         if (seesTemplate(frame, pack, "home_quest_2_3", templateLookup) ||
             seesTemplate(frame, pack, "home_level_3", templateLookup)
         ) {
@@ -1014,14 +1136,22 @@ class RerollEngine(
         state: RerollRuleState,
         nowMs: Long,
     ): Boolean {
-        if (state.sevenDayOpened || !homeGiftboxMatched) return false
+        if (state.sevenDayStatus.terverifikasi || !homeGiftboxMatched) return false
         val firstSeen = state.sevenDayHomeFirstSeenAtMs ?: nowMs.also { state.sevenDayHomeFirstSeenAtMs = it }
         if (nowMs - firstSeen < SEVEN_DAY_WAIT_MS) return false
         if (!state.sevenDayGaveUpLogged) {
             state.sevenDayGaveUpLogged = true
-            BotLog.log("REROLL", "7D tidak cocok setelah ${(nowMs - firstSeen) / 1000}s di Home -> lanjut Gift Box")
+            if (state.sevenDayAttempts == 0) {
+                state.sevenDayStatus = SevenDayTicketStatus.TIDAK_DITEMUKAN
+            }
+            abortAttempt(
+                state,
+                "7d_belum_terverifikasi",
+                "ikon/status 7D tidak terverifikasi setelah ${(nowMs - firstSeen) / 1000}s di Home " +
+                    "(status=${state.sevenDayStatus.name}); berhenti aman, tidak lanjut Gift Box/gacha",
+            )
         }
-        return true
+        return false
     }
 
     private fun seesTemplate(
@@ -1081,7 +1211,7 @@ class RerollEngine(
                                 BotLog.log("REROLL", "Terms portrait fallback (${pack.termsFallbackTaps.size} tap)")
                                 for (point in pack.termsFallbackTaps) {
                                     tap(point, frame)
-                                    sleeper(300L)
+                                    sleeper(150L)
                                 }
                                 state.termsAgreeTappedAtMs = clockMillis()
                                 return true
@@ -1103,12 +1233,12 @@ class RerollEngine(
                 )
                 for (box in unchecked) {
                     tap(box.center, frame)
-                    sleeper(300L)
+                    sleeper(150L)
                 }
                 val agree = layout.agreeCenter
                 if (agree != null) {
                     if (unchecked.isNotEmpty()) {
-                        sleeper(350L)
+                        sleeper(150L)
                     }
                     BotLog.log("REROLL", "Tekan Agree di (${agree.x},${agree.y})")
                     tap(agree, frame)
@@ -1125,7 +1255,7 @@ class RerollEngine(
                     frame = frame,
                     durationMs = 350L,
                 )
-                sleeper(500L)
+                sleeper(300L)
                 val next = captureCleanFrame()
                 if (ownsFrame && !frame.isRecycled) frame.recycle()
                 frame = next
@@ -1146,10 +1276,45 @@ class RerollEngine(
         matchLookup: (RerollRule) -> MatchResult?,
         templateLookup: (String) -> Template?,
     ) {
+        val previousScreen = state.awareness.observeScreen(
+            RerollAwareness.classifyScreen(rule.templateId),
+        )
         BotLog.log(
             "REROLL",
-            "Rule ${rule.templateId} aksi=${rule.actionName} match=${match?.found} skor=${match?.confidence}",
+            state.awareness.decisionLog(
+                action = "${rule.templateId}/${rule.actionName}",
+                evidence = "${rule.templateId}:${match?.confidence}",
+                transition = if (previousScreen != state.awareness.screen) {
+                    "${previousScreen.name}->${state.awareness.screen.name}"
+                } else {
+                    null
+                },
+            ),
         )
+        when (rule.templateId) {
+            "tap_to_start", "home_quest_2_3", "home_level_3" -> {
+                state.awareness.markVerified(RerollStage.LOGIN)
+            }
+            "tutorial_arrow", "arrow_up", "skip_tutorial" ->
+                state.awareness.markInProgress(RerollStage.TUTORIAL)
+            "stage_satu", "stage_start", "battle_hud" -> {
+                state.awareness.markVerified(RerollStage.TUTORIAL)
+                state.awareness.markInProgress(RerollStage.STAGE)
+            }
+            "rewards_obtained", "beginner_bonus" -> {
+                if (state.sevenDayInside || state.sevenDayClaimTapCount > 0) {
+                    state.sevenDayStatus = SevenDayTicketStatus.SUDAH_DI_CLAIM
+                    state.awareness.markVerified(RerollStage.EVENT_7D)
+                    state.awareness.markInProgress(RerollStage.TIKET)
+                    BotLog.log(
+                        "REROLL",
+                        state.awareness.decisionLog(
+                            "verifikasi-7D", "popup hadiah -> status=SUDAH_DI_CLAIM",
+                        ),
+                    )
+                }
+            }
+        }
         val center = match?.bounds?.centerPointSafe()
         suspend fun tapFixedOrCenter() {
             val point = rule.fixedTap ?: center ?: return
@@ -1172,7 +1337,7 @@ class RerollEngine(
             "_drag_add" -> {
                 val from = pack.point("TEAM_CARD_FROM")
                 val to = pack.point("TEAM_SLOT_TO")
-                if (from != null && to != null) swipe(from, to, frame, durationMs = 800L)
+                if (from != null && to != null) swipe(from, to, frame, durationMs = 550L)
             }
             "_drag_remove" -> {
                 val arrowRule = pack.rules.firstOrNull { it.templateId == "tutorial_arrow" }
@@ -1180,7 +1345,7 @@ class RerollEngine(
                 val fromX = arrowX ?: pack.point("TEAM_CARD_FROM")?.x ?: (frame.width / 2).takeIf { it > 0 } ?: 1208
                 val rowY = pack.value("TEAM_ROW_Y") ?: return
                 val dropY = pack.value("TEAM_DROP_Y") ?: return
-                swipe(ScreenPoint(fromX, rowY), ScreenPoint(fromX, dropY), frame, durationMs = 800L)
+                swipe(ScreenPoint(fromX, rowY), ScreenPoint(fromX, dropY), frame, durationMs = 550L)
             }
             "_follow_arrow" -> {
                 val pt = center ?: return
@@ -1218,13 +1383,18 @@ class RerollEngine(
                     state.tiketDitarik = true
                     state.ticketsClaimed = true
                     state.postStageCleared = true
+                    state.sevenDayStatus = SevenDayTicketStatus.TIKET_SUDAH_ADA
+                    state.awareness.markVerified(RerollStage.EVENT_7D)
+                    state.awareness.markVerified(RerollStage.TIKET)
+                    state.awareness.markVerified(RerollStage.GIFT_BOX)
+                    state.awareness.markInProgress(RerollStage.GACHA)
                 }
                 state.inGachaReveal = true
                 state.revealTapCount = 0
                 state.lastRevealTapAtMs = 0L
                 val point = rule.fixedTap ?: center ?: return
                 tap(point, frame)
-                sleeper(800L)
+                sleeper(250L)
             }
             "_pull" -> handlePullGacha(frame, pack, state)
             "_go_to_team" -> {
@@ -1232,6 +1402,8 @@ class RerollEngine(
                 val target = center ?: rule.fixedTap ?: return
                 if (state.tiketDitarik) {
                     state.gachaDone = true
+                    state.awareness.markVerified(RerollStage.GACHA)
+                    state.awareness.markInProgress(RerollStage.CEK_TEAM)
                     BotLog.log("REROLL", "Hasil gacha TIKET -> menuju TEAM untuk dinilai")
                     tap(target, frame)
                 } else {
@@ -1252,8 +1424,20 @@ class RerollEngine(
                 state.inGachaReveal = false
                 if (state.gachaDone) {
                     pack.point("HOME_MYTEAM")?.let { tap(it, frame) }
-                } else if (state.rubiGachaSelesai && !state.ticketsClaimed) {
-                    BotLog.log("REROLL", "Gacha rubi sudah dipakai — menunggu klaim tiket 7D/Gift Box")
+                } else if (state.rubiGachaSelesai &&
+                    !SevenDayTicketChecklist.canProceedToTicketGacha(
+                        state.sevenDayStatus, state.giftboxChecked, state.ticketsClaimed,
+                    )
+                ) {
+                    val missed = state.awareness.detectMissedBefore(RerollStage.GACHA)
+                    BotLog.log(
+                        "REROLL",
+                        state.awareness.decisionLog(
+                            "tahan-gacha",
+                            "terlewat=${missed.joinToString(",") { it.label }} " +
+                                "status7D=${state.sevenDayStatus.name}; kembali cek tahap itu",
+                        ),
+                    )
                 } else {
                     tapCenterOrFixed()
                 }
@@ -1261,33 +1445,94 @@ class RerollEngine(
             "_open_7d" -> {
                 state.postRestartDone = true
                 state.postStageCleared = true
+                state.awareness.markVerified(RerollStage.LOGIN)
+                state.awareness.markVerified(RerollStage.TUTORIAL)
+                state.awareness.markVerified(RerollStage.STAGE)
+                state.awareness.markInProgress(RerollStage.EVENT_7D)
                 state.sevenDayAttempts++
+                state.sevenDayInside = true
+                state.sevenDayOpened = true
+                state.sevenDayHomeFirstSeenAtMs = null
+                BotLog.log(
+                    "REROLL",
+                    state.awareness.decisionLog(
+                        "buka-7D", "cek ke-${state.sevenDayAttempts} status=${state.sevenDayStatus.name}",
+                    ),
+                )
                 tapCenterOrFixed()
             }
             "_klaim_attendance" -> {
+                // Glow = tiket/hadiah bisa di-claim. Tap saja belum verifikasi:
+                // verifikasi dari popup hadiah / badge hilang / tiket terbukti.
                 state.sevenDayOpened = true
+                state.sevenDayInside = true
+                state.sevenDayStatus = SevenDayTicketStatus.BISA_DI_CLAIM
+                state.sevenDayClaimTapCount++
+                state.awareness.markInProgress(RerollStage.EVENT_7D)
+                state.awareness.markInProgress(RerollStage.TIKET)
+                BotLog.log(
+                    "REROLL",
+                    state.awareness.decisionLog(
+                        "claim-7D", "glow terlihat -> BISA_DI_CLAIM tap#${state.sevenDayClaimTapCount}",
+                    ),
+                )
                 tapCenterOrFixed()
             }
             "_open_giftbox" -> {
+                if (!SevenDayTicketChecklist.canProceedToGiftBox(state.sevenDayStatus)) {
+                    val missed = state.awareness.detectMissedBefore(RerollStage.GIFT_BOX)
+                    BotLog.log(
+                        "REROLL",
+                        state.awareness.decisionLog(
+                            "tahan-giftbox",
+                            "TERLEWAT ${missed.joinToString(",") { it.label }} " +
+                                "status7D=${state.sevenDayStatus.name}; kembali cek 7D",
+                        ),
+                    )
+                    return
+                }
                 state.postRestartDone = true
                 state.postStageCleared = true
+                state.awareness.markInProgress(RerollStage.GIFT_BOX)
                 tapCenterOrFixed()
             }
             "_giftbox_accept_all" -> {
                 state.giftboxAccepted = true
+                state.awareness.markInProgress(RerollStage.GIFT_BOX)
+                BotLog.log(
+                    "REROLL",
+                    state.awareness.decisionLog("giftbox-accept-all", "menunggu konfirmasi"),
+                )
                 tapCenterOrFixed()
             }
             "_all_gifts_accepted" -> {
-                state.ticketsClaimed = true
-                state.giftboxAccepted = true
+                if (state.giftboxAccepted) state.ticketsClaimed = true
+                state.giftboxChecked = true
                 state.postRestartDone = true
                 state.postStageCleared = true
+                state.awareness.markVerified(RerollStage.GIFT_BOX)
+                BotLog.log(
+                    "REROLL",
+                    state.awareness.decisionLog(
+                        "giftbox-selesai", "acceptAll=${state.giftboxAccepted}",
+                    ),
+                )
                 tapFixedOrCenter()
             }
             "_giftbox_header" -> {
-                state.ticketsClaimed = true
+                // Menutup Gift Box bukan bukti tiket didapat.
+                state.giftboxChecked = true
+                if (state.giftboxAccepted) state.ticketsClaimed = true
                 state.postRestartDone = true
                 state.postStageCleared = true
+                state.awareness.markVerified(RerollStage.GIFT_BOX)
+                BotLog.log(
+                    "REROLL",
+                    state.awareness.decisionLog(
+                        "tutup-giftbox",
+                        "acceptAll=${state.giftboxAccepted} ticketsClaimed=${state.ticketsClaimed}",
+                    ),
+                )
                 val point = pack.point("GIFTBOX_CLOSE") ?: rule.fixedTap ?: center ?: return
                 tap(point, frame)
             }
@@ -1317,7 +1562,7 @@ class RerollEngine(
             "_pick_language" -> {
                 state.relaunchCount = 0
                 (pack.point("LANG_ENGLISH") ?: rule.fixedTap)?.let { tap(it, frame) }
-                sleeper(400L)
+                sleeper(200L)
                 pack.point("LANG_OK")?.let { tap(it, frame) }
             }
             "_accept_terms" -> {
@@ -1384,6 +1629,11 @@ class RerollEngine(
             state.tiketDitarik = true
             state.ticketsClaimed = true
             state.postStageCleared = true
+            state.sevenDayStatus = SevenDayTicketStatus.TIKET_SUDAH_ADA
+            state.awareness.markVerified(RerollStage.EVENT_7D)
+            state.awareness.markVerified(RerollStage.TIKET)
+            state.awareness.markVerified(RerollStage.GIFT_BOX)
+            state.awareness.markInProgress(RerollStage.GACHA)
             val single = pack.point("PULL_SINGLE") ?: pack.point("PULL_MULTI") ?: return
             BotLog.log("REROLL", "Tarik gacha TIKET di (${single.x},${single.y})")
             tap(single, frame)
@@ -1391,19 +1641,45 @@ class RerollEngine(
         }
         if (state.pakaiTiket) {
             state.gachaDone = true
+            state.awareness.markVerified(RerollStage.GACHA)
+            state.awareness.markInProgress(RerollStage.CEK_TEAM)
             BotLog.log("REROLL", "Tiket gacha habis dipakai -> kembali ke Home menuju TEAM")
             tap(backPoint, frame)
             return
         }
         if (state.rubiGachaSelesai) {
-            if (state.postStageCleared && state.ticketsClaimed) {
-                state.emptyGachaExits++
-                if (state.emptyGachaExits == 1) {
-                    state.ticketsClaimed = false
-                    BotLog.log("REROLL", "Tiket belum terlihat di GACHA -> cek 7D/Gift Box lagi")
-                } else {
-                    abortAttempt(state, "tanpa_tiket", "gacha tiket tidak tersedia setelah 2x cek")
-                }
+            // Tiket tidak terbukti ada di gacha: bot sadar ada tahap terlewat.
+            // Wajib kembali mengecek 7D dulu (bukan Gift Box saja), terbatas.
+            state.emptyGachaExits++
+            if (SevenDayTicketChecklist.shouldRecheckSevenDay(state.sevenDayRecheckCycles)) {
+                state.sevenDayRecheckCycles++
+                state.ticketsClaimed = false
+                state.giftboxChecked = false
+                state.giftboxAccepted = false
+                state.sevenDayStatus = SevenDayTicketStatus.BELUM_DICEK
+                state.sevenDayInside = false
+                state.sevenDayClaimTapCount = 0
+                state.sevenDayAttempts = 0
+                state.sevenDayHomeFirstSeenAtMs = null
+                state.sevenDayUnverifiedLogged = false
+                state.sevenDayGaveUpLogged = false
+                state.awareness.reopen(RerollStage.EVENT_7D)
+                state.awareness.reopen(RerollStage.TIKET)
+                state.awareness.reopen(RerollStage.GIFT_BOX)
+                BotLog.log(
+                    "REROLL",
+                    state.awareness.decisionLog(
+                        "cek-ulang-7D",
+                        "tiket tidak terlihat di gacha; siklus ${state.sevenDayRecheckCycles}/" +
+                            "${SevenDayTicketChecklist.MAX_TICKET_RECHECK_CYCLES}",
+                    ),
+                )
+            } else {
+                abortAttempt(
+                    state, "tanpa_tiket",
+                    "tiket tidak tersedia setelah cek ulang 7D " +
+                        "${state.sevenDayRecheckCycles}x; berhenti aman",
+                )
             }
             tap(backPoint, frame)
             return
@@ -1475,7 +1751,7 @@ class RerollEngine(
                     val h = currentFrame.height.takeIf { it > 0 } ?: DisplayProfiles.LANDSCAPE_HEIGHT
                     val y = (h * 0.78f).toInt()
                     swipe(ScreenPoint((w * 0.80f).toInt(), y), ScreenPoint((w * 0.25f).toInt(), y), currentFrame, 350L)
-                    sleeper(900L)
+                    sleeper(500L)
                     val captured = captureCleanFrame()
                     if (ownsCurrentFrame && !currentFrame.isRecycled) currentFrame.recycle()
                     currentFrame = captured
@@ -1684,10 +1960,12 @@ class RerollEngine(
         state.cycleAborted = true
         state.abortReason = reason
         BotLog.log("REROLL", "Putaran diakhiri ($reason): $message")
+        BotLog.log("REROLL", state.awareness.summaryLog(reason = reason))
     }
 
     private fun isResumableAbort(reason: String?): Boolean = when (reason) {
-        "tanpa_tiket", "tanpa_guest", "bahasa_belum_terukur", "batas_waktu" -> false
+        "tanpa_tiket", "tanpa_guest", "bahasa_belum_terukur", "batas_waktu",
+        "7d_belum_terverifikasi" -> false
         else -> true
     }
 
@@ -1763,18 +2041,20 @@ class RerollEngine(
         const val MAX_TERMS_SCROLL_ROUNDS = 4
         const val PORTRAIT_FALLBACK_NULL_STREAK = 3
         const val PORTRAIT_FALLBACK_COOLDOWN_AFTER_AGREE_MS = 4_000L
-        const val PENDING_FIXED_TAP_DELAY_MS = 500L
+        const val PENDING_FIXED_TAP_DELAY_MS = 250L
         const val MAX_RULE_REPEAT = 12
         const val MAX_TEAM_SWIPES = 6
-        const val KARTU_STABIL_TRIES = 6
-        const val KARTU_STABIL_DELAY_MS = 600L
-        const val SOROT_COOLDOWN_MS = 350L
+        const val KARTU_STABIL_TRIES = 4
+        const val KARTU_STABIL_DELAY_MS = 350L
+        const val SOROT_COOLDOWN_MS = 200L
         const val SOROT_MAX_JITTER = 25
-        const val SEVEN_DAY_WAIT_MS = 25_000L
+        const val SEVEN_DAY_WAIT_MS = 6_000L
+        const val SEVEN_DAY_OCR_INTERVAL_MS = 1_500L
         const val BLANK_RELAUNCH_THRESHOLD = 5
         const val NETWORK_STREAK_MIN_MS = 90_000L
         const val NETWORK_STREAK_RESET_MS = 120_000L
         const val NETWORK_MAX_HITS = 4
+        const val IDLE_LOG_INTERVAL_MS = 2_000L
     }
 }
 

@@ -1,21 +1,21 @@
 {
   "mode": "NEW",
-  "bootTimeoutMs": 45000,
-  "popupTimeoutMs": 90000,
+  "bootTimeoutMs": 90000,
+  "popupTimeoutMs": 120000,
   "giftBoxTimeoutMs": 30000,
-  "pollIntervalMs": 180,
-  "postTapDelayMs": 500,
-  "networkRetryDelayMs": 2500,
-  "maxPopupTaps": 24,
-  "maxConsecutiveIdlePolls": 36,
+  "pollIntervalMs": 80,
+  "postTapDelayMs": 200,
+  "networkRetryDelayMs": 1200,
+  "maxPopupTaps": 40,
+  "maxConsecutiveIdlePolls": 90,
   "tapToStartConfidence": 0.78,
   "popupCloseConfidence": 0.8,
   "okButtonConfidence": 0.84,
   "giftBoxConfidence": 0.8,
   "acceptAllConfidence": 0.8,
   "autoAcceptTerms": true,
-  "termsCheckboxDelayMs": 350,
-  "postSwapLaunchDelayMs": 1500,
+  "termsCheckboxDelayMs": 150,
+  "postSwapLaunchDelayMs": 600,
   "interProfileDelayMs": 4000,
   "batchCooldownEvery": 10,
   "batchCooldownMs": 20000,
@@ -27,5 +27,6 @@
     "auth failed"
   ],
   "dontShowTodayEnabled": true,
-  "dontShowTodayCheckboxOffsetX": 48
+  "dontShowTodayCheckboxOffsetX": 48,
+  "loadingTimeoutMs": 180000
 }

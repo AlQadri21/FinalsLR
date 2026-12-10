@@ -37,6 +37,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import com.finals.lr.R
+import com.finals.lr.automation.bot.BotActivity
 import com.finals.lr.automation.bot.BotLog
 import com.finals.lr.domain.model.AutomationState
 import com.finals.lr.ui.common.UiKit
@@ -80,6 +81,7 @@ class FloatingOverlayService : Service() {
     private var userHidden = false
     private var wasBotActive = false
     private var wasRunActive = false
+    private var lastRenderedState: OverlayState? = null
     private var runStartedAtMs = 0L
 
     private val timerTick = object : Runnable {
@@ -107,6 +109,9 @@ class FloatingOverlayService : Service() {
             val deps = OverlayRuntime.create(serviceScope)
             overlayDependencies = deps
             controller = OverlayController(deps)
+            BotActivity.registerStopHandler("overlay") {
+                serviceScope.launch { controller?.dispatch(OverlayAction.Stop) }
+            }
         } catch (_: IllegalStateException) {
             stopSelf()
             return
@@ -114,6 +119,10 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_BOT) {
+            BotActivity.requestStop("notifikasi")
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_HIDE -> {
                 userHidden = true
@@ -151,6 +160,7 @@ class FloatingOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder = LocalBinder()
 
     override fun onDestroy() {
+        BotActivity.unregisterStopHandler("overlay")
         isRunning = false
         BotLog.log("OVERLAY", "Layanan overlay berhenti")
         OverlayVisibilityGate.unregister()
@@ -578,11 +588,12 @@ class FloatingOverlayService : Service() {
             controller?.state?.collect { state ->
                 renderOverlayState(state)
                 val notification = buildNotification(
-                    when {
+                    content = when {
                         state.isBotActive -> "Bot ON · ${readableState(state)}"
                         state.isRunning -> "Proses aktif · ${readableState(state)}"
                         else -> "Kontrol mengambang siap"
                     },
+                    botRunning = state.isRunning || state.isBotActive,
                 )
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
             }
@@ -602,6 +613,10 @@ class FloatingOverlayService : Service() {
     }
 
     private fun renderOverlayState(state: OverlayState) {
+        // State sama tidak di-render ulang: hindari relayout/redraw
+        // berulang yang ikut membuat overlay terasa kedip.
+        if (state == lastRenderedState) return
+        lastRenderedState = state
         val rawName = state.profileId?.value ?: getString(R.string.profile_none)
         val numberedTitle = if (state.queuePosition > 0) {
             "#${state.queuePosition} · $rawName"
@@ -1079,8 +1094,11 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun buildNotification(content: String = "Kontrol otomatisasi FinalsLR"): Notification {
-        return Notification.Builder(this, CHANNEL_ID)
+    private fun buildNotification(
+        content: String = "Kontrol otomatisasi FinalsLR",
+        botRunning: Boolean = false,
+    ): Notification {
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("FinalsLR")
             .setContentText(content)
@@ -1094,7 +1112,21 @@ class FloatingOverlayService : Service() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
-            .build()
+        if (botRunning) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stop),
+                    "Stop",
+                    PendingIntent.getService(
+                        this,
+                        1,
+                        Intent(this, FloatingOverlayService::class.java).setAction(ACTION_STOP_BOT),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                ).build(),
+            )
+        }
+        return builder.build()
     }
 
     private fun createNotificationChannel() {
@@ -1109,6 +1141,7 @@ class FloatingOverlayService : Service() {
     companion object {
         const val ACTION_HIDE = "com.finals.lr.overlay.HIDE"
         const val ACTION_SHOW = "com.finals.lr.overlay.SHOW"
+        const val ACTION_STOP_BOT = "com.finals.lr.overlay.STOP_BOT"
 
         @Volatile
         var isRunning: Boolean = false

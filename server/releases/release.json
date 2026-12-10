@@ -1,6 +1,6 @@
 {
-  "packVersion": 8,
-  "apkVersionCode": 15,
-  "apkVersionName": "0.7.2",
-  "releaseNotes": "v0.7.2: bot mencentang checkbox \"Don't show today\" dan \"Don't show again\" (termasuk gabungan dan varian Indonesia) via OCR sebelum menutup popup, kedua checkbox bila muncul bersamaan; tanda tangan APK permanen sama untuk update server berikutnya."
+  "packVersion": 15,
+  "apkVersionCode": 26,
+  "apkVersionName": "0.7.13",
+  "releaseNotes": "v0.7.13: NEW bedakan panel 7D NEW PLAYERS (Attendance) vs COMEBACK PLAYERS (Login streak+GET kuning) via OCR; tiket attendance claimable dideteksi scan warna biru slot strip bawah (template glow terukur cocok juga ke tiket abu 0.973, ROI lama tidak mencakup slot Day3+); GET kuning comeback template baru comeback_get_yellow terukur 1.0 vs <=0.52 di layar lain, GO tidak ditekan; rewards OK ditekan di tombolnya; Gift Box Accept All->OK->All gifts accepted/unclaimed OK. Tanda tangan permanen sama."
 }

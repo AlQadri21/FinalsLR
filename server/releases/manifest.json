@@ -1,12 +1,47 @@
 {
-  "packVersion": 8,
-  "releaseNotes": "v0.7.2: bot mencentang checkbox \"Don't show today\" dan \"Don't show again\" (termasuk gabungan dan varian Indonesia) via OCR sebelum menutup popup, kedua checkbox bila muncul bersamaan; tanda tangan APK permanen sama untuk update server berikutnya.",
+  "packVersion": 15,
+  "releaseNotes": "v0.7.13: NEW bedakan panel 7D NEW PLAYERS (Attendance) vs COMEBACK PLAYERS (Login streak+GET kuning) via OCR; tiket attendance claimable dideteksi scan warna biru slot strip bawah (template glow terukur cocok juga ke tiket abu 0.973, ROI lama tidak mencakup slot Day3+); GET kuning comeback template baru comeback_get_yellow terukur 1.0 vs <=0.52 di layar lain, GO tidak ditekan; rewards OK ditekan di tombolnya; Gift Box Accept All->OK->All gifts accepted/unclaimed OK. Tanda tangan permanen sama.",
   "botConfig": {
     "path": "/bot-config.json",
-    "sha256": "d58a2db2199c2ad45885bc3ab038ef595be06e30c80a979c1b217689377dcddd",
-    "sizeBytes": 813
+    "sha256": "c081c98b5064083e6ae85e028c0456abae36da9105e6a27ee562ad4013c01e02",
+    "sizeBytes": 842
   },
   "templates": [
+    {
+      "id": "accept-all-btn",
+      "displayProfile": "1920x1080",
+      "path": "/templates/1920x1080/accept-all-btn.png",
+      "sha256": "8db72c43568afa22f72b93bdc8e973306af86ab2bbb679dbe8b0f6e055e94023",
+      "sizeBytes": 12122
+    },
+    {
+      "id": "giftbox-btn",
+      "displayProfile": "1920x1080",
+      "path": "/templates/1920x1080/giftbox-btn.png",
+      "sha256": "9bf7471e6679b601b737839a96cf3854da87ac11f34ff6c4f868c4600f2118fe",
+      "sizeBytes": 14911
+    },
+    {
+      "id": "green-ok-btn",
+      "displayProfile": "1920x1080",
+      "path": "/templates/1920x1080/green-ok-btn.png",
+      "sha256": "62f159233556dc85fa37cc2672f037706560df1413a1655e2ab96dabb0bad54b",
+      "sizeBytes": 6375
+    },
+    {
+      "id": "tap-to-start",
+      "displayProfile": "1920x1080",
+      "path": "/templates/1920x1080/tap-to-start.png",
+      "sha256": "ce217e45f60123beda77c6cdd000e7887c1a9233be826992acc5dc0d8ed8cf18",
+      "sizeBytes": 23208
+    },
+    {
+      "id": "yellow-close-x",
+      "displayProfile": "1920x1080",
+      "path": "/templates/1920x1080/yellow-close-x.png",
+      "sha256": "5822d5c83695efd6ac87bcaffba31c285bbf05323b2d4806f81adb2f09012b7c",
+      "sizeBytes": 4300
+    },
     {
       "id": "arrow_up",
       "displayProfile": "2340x1080",
@@ -41,6 +76,13 @@
       "path": "/templates/2340x1080/clear_bonus.png",
       "sha256": "20a79312b31f607c05d5664c4263685a0b0a98bf2ff922c61e462514a674b00d",
       "sizeBytes": 19110
+    },
+    {
+      "id": "comeback_get_yellow",
+      "displayProfile": "2340x1080",
+      "path": "/templates/2340x1080/comeback_get_yellow.png",
+      "sha256": "95dd86c5bfe1f177f424621e2e04f3171bb0071d030360fe85d60d6589fe7558",
+      "sizeBytes": 11534
     },
     {
       "id": "gacha_confirm",
@@ -366,10 +408,10 @@
     }
   ],
   "apk": {
-    "versionCode": 15,
-    "versionName": "0.7.2",
+    "versionCode": 26,
+    "versionName": "0.7.13",
     "path": "/apk/latest.apk",
-    "sha256": "226aa85d33ee3ba6b6ac683943939d1aaa54a18c937df2ebee70c43b0ead8899",
-    "sizeBytes": 18382048
+    "sha256": "f399681afa12d451a05f8e4f991e25916a5cf6acb45593fcc965ff8b04104e96",
+    "sizeBytes": 18629737
   }
 }

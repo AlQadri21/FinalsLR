@@ -56,6 +56,12 @@ class SetupActivity : Activity() {
             viewModel.setOverlayEnabled(true)
         }
         refreshStatus()
+        // Tombol tengah mengikuti state bot sebenarnya: jalan -> Stop.
+        screenScope.launch {
+            viewModel.botRunning.collect {
+                if (::bottomNavRow.isInitialized) renderBottomNav()
+            }
+        }
     }
 
     override fun onResume() {
@@ -82,6 +88,8 @@ class SetupActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PROFILE_FOLDER && resultCode == RESULT_OK) {
             data?.data?.let(::showSelectedProfileFolder)
+        } else if (requestCode == REQUEST_LOG_EXPORT && resultCode == RESULT_OK) {
+            data?.data?.let(::writeLogExportZip)
         } else {
             refreshStatus()
         }
@@ -557,6 +565,18 @@ class SetupActivity : Activity() {
             addView(
                 UiKit.settingRow(
                     this@SetupActivity,
+                    title = "Download Log Keseluruhan",
+                    subtitle = "Satu zip: applog, script-log, dan settings.txt",
+                    trailingText = "Download",
+                    trailingColor = UiKit.ACCENT_PRIMARY,
+                ) {
+                    requestLogExport()
+                },
+            )
+            addView(UiKit.rowDivider(this@SetupActivity))
+            addView(
+                UiKit.settingRow(
+                    this@SetupActivity,
                     title = "Hapus Log Bot",
                     subtitle = "Bersihkan file log bot",
                     trailingText = "Hapus",
@@ -616,6 +636,31 @@ class SetupActivity : Activity() {
             )
         }
         pageBody.addView(quickGroup)
+    }
+
+    private fun requestLogExport() {
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+            .format(java.util.Date())
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "finalslr-log-$stamp.zip")
+        }
+        runCatching { startActivityForResult(intent, REQUEST_LOG_EXPORT) }
+            .onFailure { toast("Tidak bisa membuka penyimpanan") }
+    }
+
+    private fun writeLogExportZip(uri: Uri) {
+        screenScope.launch(Dispatchers.IO) {
+            val ok = runCatching {
+                val bytes = viewModel.exportLogZipBytes()
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    ?: error("stream kosong")
+            }.isSuccess
+            launch(Dispatchers.Main) {
+                toast(if (ok) "Log keseluruhan tersimpan" else "Gagal menyimpan log")
+            }
+        }
     }
 
     private fun copyBotLog() {
@@ -989,23 +1034,38 @@ class SetupActivity : Activity() {
             }
         }
         if (SetupNavigation.centerActionShowsStart(navState.mainTab)) {
+            val botRunning = viewModel.botRunning.value
             val startBtn = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 minimumHeight = dp(44)
                 background = UiKit.rippleDrawable(
                     this@SetupActivity,
-                    UiKit.ACCENT_PRIMARY,
+                    if (botRunning) UiKit.DANGER_BG else UiKit.ACCENT_PRIMARY,
                     999,
                     rippleColor = Color.argb(56, 4, 21, 12),
                 )
                 setPadding(dp(22), dp(10), dp(24), dp(10))
-                setOnClickListener { launchFloatingOverlay() }
+                contentDescription = if (botRunning) {
+                    "Stop, hentikan keseluruhan aktivitas bot"
+                } else {
+                    "Start, tampilkan kontrol mengambang"
+                }
+                setOnClickListener {
+                    if (botRunning) {
+                        viewModel.stopAllBot()
+                        toast("Bot dihentikan")
+                    } else {
+                        launchFloatingOverlay()
+                    }
+                }
             }
             startBtn.addView(
                 ImageView(this).apply {
-                    setImageResource(R.drawable.ic_play)
-                    imageTintList = ColorStateList.valueOf(UiKit.ACCENT_ON_PRIMARY)
+                    setImageResource(if (botRunning) R.drawable.ic_stop else R.drawable.ic_play)
+                    imageTintList = ColorStateList.valueOf(
+                        if (botRunning) UiKit.DANGER_TEXT else UiKit.ACCENT_ON_PRIMARY,
+                    )
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
                         marginEnd = dp(8)
@@ -1014,10 +1074,10 @@ class SetupActivity : Activity() {
             )
             startBtn.addView(
                 TextView(this).apply {
-                    text = "Start"
+                    text = if (botRunning) "Stop" else "Start"
                     textSize = 14f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                    setTextColor(UiKit.ACCENT_ON_PRIMARY)
+                    setTextColor(if (botRunning) UiKit.DANGER_TEXT else UiKit.ACCENT_ON_PRIMARY)
                 },
             )
             centerWrapper.addView(startBtn)
@@ -1386,5 +1446,6 @@ class SetupActivity : Activity() {
     private companion object {
         const val REQUEST_NOTIFICATIONS = 1001
         const val REQUEST_PROFILE_FOLDER = 1002
+        const val REQUEST_LOG_EXPORT = 1003
     }
 }

@@ -59,7 +59,6 @@ import com.finals.lr.scheduler.ProfileQueue
 import com.finals.lr.scheduler.SharedPreferencesScheduleStore
 import com.finals.lr.scheduler.TaskWorker
 import com.finals.lr.ui.overlay.OverlayDependencies
-import com.finals.lr.ui.overlay.OverlayVisibilityGate
 import com.finals.lr.update.HybridOtaUpdater
 import com.finals.lr.update.RemoteBotConfig
 import com.finals.lr.update.RemoteBotConfigStore
@@ -183,9 +182,12 @@ class AppContainer(context: Context) {
 
     private val screenCapture: ScreenCapture by lazy {
         object : ScreenCapture {
-            override suspend fun capture() = OverlayVisibilityGate.withOverlayHidden {
-                rawScreenCapture.capture()
-            }
+            // Tanpa hide/show overlay tiap capture: poll 80ms + hide 45ms
+            // membuat overlay kedip-kedip selama bot jalan (laporan HP
+            // James). Template matching sudah OcclusionAware (match di
+            // bawah overlay ditolak), pill mini parkir di zona aman
+            // kiri-atas, jadi capture langsung tanpa blackout.
+            override suspend fun capture() = rawScreenCapture.capture()
         }
     }
 

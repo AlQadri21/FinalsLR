@@ -161,6 +161,17 @@ class RerollEngineTest {
     }
 
     @Test
+    fun defaultConfigBoundsIdleAndLoadingWaits() {
+        val config = RerollConfig()
+        // Layar tak dikenal harus direpair cepat dan dibatasi, bukan diam menit-menitan.
+        assertTrue(config.noRuleRepairMs <= 4_000L)
+        assertTrue(config.noRuleTimeoutMs <= 90_000L)
+        assertTrue(config.loadingBudgetMs <= 120_000L)
+        assertTrue(config.vpnPollIntervalMs <= 300L)
+        assertTrue(config.pollIntervalMs <= 60L)
+    }
+
+    @Test
     fun missingTemplateRulesAreNeverSelectedDirectly() {
         val missing = rule(0, "shop_header", action = "_keluar_shop", hasTemplate = false)
         assertNull(

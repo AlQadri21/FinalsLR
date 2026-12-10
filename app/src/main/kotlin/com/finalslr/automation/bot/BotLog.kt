@@ -98,6 +98,9 @@ object BotLog {
         }.getOrDefault("")
     }
 
+    /** Seluruh log (rotasi + aktif) untuk ekspor keseluruhan. */
+    fun readAll(): String = readTail(Int.MAX_VALUE)
+
     fun clear() {
         val dir = logDir ?: return
         runCatching {

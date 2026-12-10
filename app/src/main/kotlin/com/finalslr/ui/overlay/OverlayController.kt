@@ -1,5 +1,8 @@
 package com.finals.lr.ui.overlay
 
+import com.finals.lr.automation.bot.BotActivity
+import com.finals.lr.automation.bot.BotLog
+import com.finals.lr.automation.bot.StateLog
 import com.finals.lr.domain.model.AutomationState
 import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
@@ -401,12 +404,24 @@ class OverlayController(
             update { it.copy(isRunning = false, isBotActive = false) }
             return
         }
+        // Batalkan coroutine bot (NEW/REROLL/antrean akun). Aksi root yang
+        // sedang berjalan dibiarkan selesai satu langkah aman, tidak ada
+        // aksi baru sesudah pembatalan.
         activeJob.cancelAndJoin()
         runJob = null
+        BotLog.log(
+            "BOT",
+            StateLog.summary(
+                mode = dependencies.modeProvider().label,
+                done = emptyList(),
+                failed = null,
+                reason = "dihentikan-pengguna",
+            ),
+        )
         update {
             it.copy(
-                state = if (botToggledOff) AutomationState.CHECK_ROOT else AutomationState.FAILED,
-                lastError = if (botToggledOff) null else RUN_CANCELLED_ERROR,
+                state = AutomationState.CHECK_ROOT,
+                lastError = null,
                 isRunning = false,
                 isBotActive = false,
             )
@@ -440,15 +455,19 @@ class OverlayController(
 
     private inline fun update(transform: (OverlayState) -> OverlayState) {
         mutableState.value = transform(mutableState.value)
+        BotActivity.setRunning(
+            SOURCE,
+            mutableState.value.isRunning || mutableState.value.isBotActive,
+        )
     }
 
     private companion object {
+        const val SOURCE = "overlay"
         const val TASK_RUNNING_ERROR = "TASK_RUNNING"
         const val NO_PROFILE_ERROR = "NO_PROFILE_SELECTED"
         const val TASKS_NOT_CONFIGURED_ERROR = "TASKS_NOT_CONFIGURED"
         const val SWITCHER_UNAVAILABLE_ERROR = "SWITCHER_UNAVAILABLE"
         const val RUN_FAILED_ERROR = "RUN_FAILED"
-        const val RUN_CANCELLED_ERROR = "RUN_CANCELLED"
         val FATAL_BOT_ERRORS = setOf("ROOT_DENIED", "PERMISSION_DENIED", "PROFILE_ROLLBACK_REQUIRED")
     }
 }

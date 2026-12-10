@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import com.finals.lr.automation.bot.AutoBotConfig
 import com.finals.lr.automation.bot.LineRangersAutoBot
+import com.finals.lr.automation.bot.NewAwareness
+import com.finals.lr.automation.bot.NewStage
 import com.finals.lr.automation.bot.PixelBox
 import com.finals.lr.automation.bot.TermsCheckbox
 import com.finals.lr.automation.bot.TermsOfUseLayout
@@ -12,6 +14,7 @@ import com.finals.lr.automation.bot.isVividButtonPixel
 import com.finals.lr.automation.ocr.OcrEngine
 import com.finals.lr.automation.ocr.OcrResult
 import com.finals.lr.automation.ocr.OcrStatus
+import com.finals.lr.automation.ocr.OcrTextLine
 import com.finals.lr.automation.recovery.RecoveryManager
 import com.finals.lr.automation.recovery.RecoveryResult
 import com.finals.lr.automation.template.MatchResult
@@ -61,6 +64,10 @@ class LineRangersAutoBotTest {
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
                 setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
                 setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
@@ -73,8 +80,133 @@ class LineRangersAutoBotTest {
         assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Brown-1")) })
         assertTrue(TaskType.DAILY_LOGIN in harness.ledger.completed)
         assertTrue(TaskType.EVENTS in harness.ledger.completed)
-        assertEquals(8, harness.input.taps.size)
+        assertEquals(11, harness.input.taps.size)
         assertFalse(harness.recovery.called)
+    }
+
+
+    @Test
+    fun pressesGuestLoginAndConfirmThenPopupsLobbyGiftClaim() = runBlocking {
+        val frames = ArrayDeque(
+            listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_LOGIN_GUEST),
+                setOf(LineRangersAutoBot.TEMPLATE_GUEST_CONFIRM),
+                setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+                setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+                setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+            ),
+        )
+        val harness = BotHarness(frames)
+        val events = harness.bot.run(ProfileId("Guest-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Guest-1")) })
+        assertEquals(10, harness.input.taps.size)
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun guestLoginStuckFailsInsteadOfClaimingGift() = runBlocking {
+        // Layar login tidak berubah walau ditekan berulang: fail, bukan lanjut gift.
+        val frames = ArrayDeque(List(20) { setOf(LineRangersAutoBot.TEMPLATE_LOGIN_GUEST) })
+        val harness = BotHarness(frames)
+        val events = harness.bot.run(ProfileId("Guest-2"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { (it as? RunEvent.Failed)?.errorCode == "GUEST_LOGIN_STUCK" })
+        assertFalse(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun giftClaimWithoutConfirmationFailsAndIsNotMarkedComplete() = runBlocking {
+        val frames = ArrayDeque(
+            listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            ),
+        )
+        val harness = BotHarness(frames = frames, giftBoxTimeoutMs = 300L)
+        val events = harness.bot.run(ProfileId("Guest-3"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { (it as? RunEvent.Failed)?.errorCode == "GIFTBOX_CLAIM_TIMEOUT" })
+        assertFalse(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun newAwarenessBlocksGiftAndAccountSwitchBeforeClaimVerified() {
+        val awareness = NewAwareness()
+        assertFalse(awareness.canEnter(NewStage.GIFT_BOX))
+        assertEquals(
+            listOf(NewStage.LOGIN, NewStage.POPUP, NewStage.LOBBY, NewStage.EVENT_7D, NewStage.TIKET),
+            awareness.detectMissedBefore(NewStage.GIFT_BOX),
+        )
+        awareness.markVerified(NewStage.LOGIN)
+        awareness.markVerified(NewStage.POPUP)
+        awareness.markVerified(NewStage.LOBBY)
+        assertFalse(awareness.canEnter(NewStage.GIFT_BOX))
+        awareness.markVerified(NewStage.EVENT_7D)
+        awareness.markVerified(NewStage.TIKET)
+        assertTrue(awareness.canEnter(NewStage.GIFT_BOX))
+        assertFalse(awareness.canEnter(NewStage.GANTI_AKUN))
+        awareness.markVerified(NewStage.GIFT_BOX)
+        awareness.markVerified(NewStage.CLAIM)
+        assertTrue(awareness.canEnter(NewStage.GANTI_AKUN))
+    }
+
+
+    @Test
+    fun samePopupCheckboxTappedOnceThenCloseFailureIsExplicit() = runBlocking {
+        // Log HP: popup sama berputar centang don't-show + tutup sampai timeout.
+        // Sekarang checkbox sekali, tutup maks 3x, lalu POPUP_CLOSE_FAILED.
+        val frames = ArrayDeque(
+            listOf(setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX)) +
+                List(12) { setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X) },
+        )
+        val harness = BotHarness(
+            frames = frames,
+            ocrText = "Don't show today",
+            ocrLines = listOf(OcrTextLine("Don't show today", 547, 970, 900, 1018)),
+        )
+        val events = harness.bot.run(ProfileId("Popup-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { (it as? RunEvent.Failed)?.errorCode == "POPUP_CLOSE_FAILED" })
+        assertFalse(TaskType.EVENTS in harness.ledger.completed)
+        // 1 checkbox + 3 tutup; checkbox tidak diulang.
+        assertEquals(4, harness.input.taps.size)
+    }
+
+    @Test
+    fun loadingWaitDoesNotEatPopupBudget() = runBlocking {
+        // Banyak frame loading kosong sebelum popup: budget popup kecil tetap
+        // cukup karena loading punya budget sendiri.
+        val frames = ArrayDeque(
+            listOf(setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START)) +
+                List(120) { emptySet<String>() } +
+                listOf(
+                    setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+                    setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                    setOf("home_7d"),
+                    setOf("new_players_glow"),
+                    setOf("rewards_obtained"),
+                    setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                    setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+                    setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+                    setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+                ),
+        )
+        val harness = BotHarness(
+            frames = frames,
+            popupTimeoutMs = 50L,
+            loadingTimeoutMs = 5_000L,
+        )
+        val events = harness.bot.run(ProfileId("Popup-2"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Popup-2")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
     }
 
     @Test
@@ -82,6 +214,10 @@ class LineRangersAutoBotTest {
         val frames = ArrayDeque(
             listOf(
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
             ),
@@ -139,6 +275,10 @@ class LineRangersAutoBotTest {
         val frames = ArrayDeque(
             listOf(
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
@@ -242,6 +382,10 @@ class LineRangersAutoBotTest {
             listOf(
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
@@ -256,7 +400,7 @@ class LineRangersAutoBotTest {
         assertTrue("events=$giftBoxEvents", giftBoxEvents.any { (it as? RunEvent.Failed)?.errorCode == "NETWORK_ERROR" })
         assertFalse(TaskType.EVENTS in giftBoxHarness.ledger.completed)
         // Taps: giftbox -> accept-all -> first auth-failed OK retry (2nd hit fails before tapping OK).
-        assertEquals(3, giftBoxHarness.input.taps.size)
+        assertEquals(6, giftBoxHarness.input.taps.size)
     }
 
     @Test
@@ -277,6 +421,10 @@ class LineRangersAutoBotTest {
                 emptySet(),
                 setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
                 setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
@@ -301,7 +449,7 @@ class LineRangersAutoBotTest {
             ),
             harness.input.taps.take(4),
         )
-        assertEquals(10, harness.input.taps.size)
+        assertEquals(13, harness.input.taps.size)
     }
 
     @Test
@@ -320,6 +468,10 @@ class LineRangersAutoBotTest {
                 emptySet(),
                 emptySet(),
                 emptySet(),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
@@ -360,6 +512,10 @@ class LineRangersAutoBotTest {
                 emptySet(),
                 setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
                 setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
@@ -385,6 +541,10 @@ class LineRangersAutoBotTest {
                 listOf(
                     setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
                     setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                    setOf("home_7d"),
+                    setOf("new_players_glow"),
+                    setOf("rewards_obtained"),
+                    setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                     setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                     setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
                     setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
@@ -405,6 +565,10 @@ class LineRangersAutoBotTest {
             frames = ArrayDeque(
                 listOf(
                     setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+                    setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                    setOf("home_7d"),
+                    setOf("new_players_glow"),
+                    setOf("rewards_obtained"),
                     setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                     setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                     setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
@@ -452,6 +616,10 @@ class LineRangersAutoBotTest {
             listOf(
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf("home_7d"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
                 setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
                 setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
                 setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
@@ -467,6 +635,383 @@ class LineRangersAutoBotTest {
         assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Brown-Settle-1")) })
         val gapMs = (harness.launchTimestampNs - harness.swapTimestampNs) / 1_000_000L
         assertTrue("Expected >= 35ms settle gap between switchTo and launch, got ${gapMs}ms", gapMs >= 35L)
+    }
+
+    // --- Simulasi replay bot.log HP James v0.7.9 (2026-12-11 02:21) ---
+    // Guest login -> popup_ok -> idle/loading -> popup_ok -> idle ->
+    // banner tutup_popup beruntun -> lobby -> Gift Box -> claim -> ganti akun.
+    @Test
+    fun simulationReplayLogV079ReachesGiftBoxClaim() = runBlocking {
+        val ok = setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK)
+        val banner = setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X)
+        val frames = ArrayDeque(
+            listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_LOGIN_GUEST),
+                setOf(LineRangersAutoBot.TEMPLATE_GUEST_CONFIRM),
+                ok,
+            ) + List(5) { emptySet<String>() } + listOf(ok) +
+                List(5) { emptySet<String>() } +
+                // 12 banner event beruntun seperti cleared=3..14 di log:
+                // frame centang, frame tutup, frame bersih (terverifikasi hilang).
+                List(12) { listOf(banner, banner, emptySet<String>()) }.flatten() +
+                listOf(
+                    setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                    setOf("home_7d"),
+                    setOf("new_players_glow"),
+                    setOf("rewards_obtained"),
+                    setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                    setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+                    ok,
+                    banner,
+                ),
+        )
+        val harness = BotHarness(frames, ocrText = "Don't show today",
+            ocrLines = listOf(OcrTextLine("Don't show today", 547, 970, 900, 1018)))
+        val events = harness.bot.run(ProfileId("Sim-Log-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-Log-1")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationLobbyVisibleBehindEndlessBannersStillReachesGiftBox() = runBlocking {
+        // Titik gagal log: banner terus datang (cleared 20+) walau lobby/ikon
+        // Gift Box sudah terlihat; bot tidak boleh menunggu banner habis.
+        val bannerLobby = setOf(
+            LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X,
+            LineRangersAutoBot.TEMPLATE_GIFTBOX,
+        )
+        val frames = ArrayDeque(
+            listOf(setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START)) +
+                List(3) { bannerLobby } +
+                listOf(
+                    setOf("home_7d"), setOf("new_players_glow"),
+                    setOf("rewards_obtained"),
+                    setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                    setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+                    setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+                    setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+                ),
+        )
+        val harness = BotHarness(frames)
+        val events = harness.bot.run(ProfileId("Sim-Log-2"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-Log-2")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationLateBannerAfterIdleAndPopupAfterLobbyClaim() = runBlocking {
+        val ok = setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK)
+        val banner = setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X)
+        val frames = ArrayDeque(
+            listOf(setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START)) +
+                List(8) { emptySet<String>() } + // idle/loading
+                listOf(banner, banner) + // banner datang terlambat (2 frame: tap + verifikasi)
+                listOf(setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX)) + // lobby
+                listOf(setOf("home_7d"), setOf("new_players_glow"),
+                    setOf("rewards_obtained"),
+                    setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX)) +
+                listOf(banner) + // popup muncul lagi sesudah tap Gift Box
+                listOf(setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX)) + // tap gift lagi
+                listOf(
+                    setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+                    ok,
+                    banner,
+                ),
+        )
+        val harness = BotHarness(frames)
+        val events = harness.bot.run(ProfileId("Sim-Log-3"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-Log-3")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationSevenDayClaimableThenTicketThenGiftClaim() = runBlocking {
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX), // lobby
+            setOf("home_7d"), setOf("new_players_glow"), setOf("rewards_obtained"),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX), // balik lobby
+            setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+        ))
+        val harness = BotHarness(frames)
+        val events = harness.bot.run(ProfileId("Sim-7D-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-7D-1")) })
+        // start, buka 7D, klaim glow, tutup rewards, gift, accept, ok, tutup
+        assertEquals(8, harness.input.taps.size)
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationSevenDayAlreadyClaimedThenGiftClaim() = runBlocking {
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf("home_7d"),
+            setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X), // tutup layar 7D (OCR: claimed)
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+        ))
+        val harness = BotHarness(frames, ocrText = "Already claimed")
+        val events = harness.bot.run(ProfileId("Sim-7D-2"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-7D-2")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationSevenDayLockedWithEvidenceThenGiftClaim() = runBlocking {
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf("home_7d"),
+            setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+        ))
+        val harness = BotHarness(frames, ocrText = "Locked, come back tomorrow")
+        val events = harness.bot.run(ProfileId("Sim-7D-3"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-7D-3")) })
+    }
+
+    @Test
+    fun simulationSevenDayUnreadableDoesNotSilentlyContinueToGift() = runBlocking {
+        val frames = ArrayDeque(
+            listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            ) + List(3) {
+                listOf(setOf("home_7d"), setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X))
+            }.flatten() + listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+                setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            ),
+        )
+        val harness = BotHarness(frames, ocrText = "Event")
+        val events = harness.bot.run(ProfileId("Sim-7D-4"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any {
+            (it as? RunEvent.Failed)?.errorCode == "SEVEN_DAY_UNVERIFIED"
+        })
+        assertFalse(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+
+    @Test
+    fun simulationLobbyProvenBy7dAndGachaWhenGiftIconBelowThreshold() = runBlocking {
+        // Laporan HP v0.7.10: popup selesai lalu diam, tidak buka 7D/Gift Box.
+        // Ikon gift di bawah threshold, tapi home_7d+home_gacha membuktikan lobby.
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf("home_7d", "home_gacha"),
+            setOf("home_7d", "home_gacha"),
+            setOf("new_players_glow"),
+            setOf("rewards_obtained"),
+        ) + List(12) { setOf("home_gacha") } + listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+        ))
+        val harness = BotHarness(frames, scores = mapOf(LineRangersAutoBot.TEMPLATE_GIFTBOX to 0.74177206f))
+        val events = harness.bot.run(ProfileId("Sim-Idle-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-Idle-1")) })
+    }
+
+    @Test
+    fun simulationGiftScoreNearThresholdUsesPackPointAfter7dVerified() = runBlocking {
+        val frames = ArrayDeque(
+            listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+                setOf("home_7d", "home_gacha"),
+                setOf("home_7d", "home_gacha"),
+                setOf("new_players_glow"),
+                setOf("rewards_obtained"),
+            ) + List(15) { setOf("home_gacha") } + listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+                setOf(LineRangersAutoBot.TEMPLATE_GREEN_OK),
+                setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+            ),
+        )
+        val harness = BotHarness(frames, scores = mapOf(LineRangersAutoBot.TEMPLATE_GIFTBOX to 0.74177206f))
+        val events = harness.bot.run(ProfileId("Sim-Idle-2"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-Idle-2")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationIdleAfterPopupFailsClearLobbyNotDetected() = runBlocking {
+        val banner = setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X)
+        val frames = ArrayDeque(
+            listOf(setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START), banner, banner) +
+                List(200) { emptySet<String>() },
+        )
+        val harness = BotHarness(frames, clockStepMs = 1_000L)
+        val events = harness.bot.run(ProfileId("Sim-Idle-3"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any {
+            (it as? RunEvent.Failed)?.errorCode == "LOBBY_NOT_DETECTED"
+        })
+    }
+
+    // --- Simulasi replay zip log HP v0.7.11 (2026-12-11 04:06) ---
+    // Lobby terdeteksi, buka-7d tap, tapi home_7d tetap match berulang
+    // (idle-7d polls 10..130), lalu rewards_obtained match berulang dan
+    // bot gagal SEVEN_DAY_RETURN_TIMEOUT tanpa pernah ke Gift Box.
+    // Screenshot gagal: Gift Box terbuka, dialog "Accept all gifts?"
+    // CANCEL/OK, ACCEPT ALL di belakang.
+    @Test
+    fun simulationReplayV0711Home7dPersistsRewardsThenGiftAcceptDialog() = runBlocking {
+        val frames = ArrayDeque(
+            listOf(
+                setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+                setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX, "home_7d"), // lobby
+            ) + List(20) { setOf("home_7d") } + // tap 7D tidak membuka / ikon tetap terlihat
+                List(6) { setOf("home_7d", "rewards_obtained") } +
+                listOf(
+                    // Gift Box terbuka + dialog Accept all gifts? (screenshot gagal)
+                    setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL,
+                        LineRangersAutoBot.TEMPLATE_GREEN_OK, LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+                    setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+                ),
+        )
+        val harness = BotHarness(frames, sevenDayTimeoutMs = 5_000L, clockStepMs = 100L)
+        val events = harness.bot.run(ProfileId("Sim-0711-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-0711-1")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationSevenDayPanelCloseVisibleAlongsideHome7d() = runBlocking {
+        // Panel 7D terbuka tapi ikon home_7d lobby tetap match di sekitar
+        // panel: tombol X panel tidak boleh terblokir cek home_7d.
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX, "home_7d"),
+            setOf("home_7d", LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+            setOf("home_7d", LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL,
+                LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            setOf("rewards_obtained", "giftbox_header",
+                LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+        ))
+        val harness = BotHarness(frames, ocrText = "Already claimed", sevenDayTimeoutMs = 5_000L)
+        val events = harness.bot.run(ProfileId("Sim-0711-2"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-0711-2")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationGiftBoxAcceptAllDialogOkRewardsClose() = runBlocking {
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf("home_7d"), setOf("new_players_glow"), setOf("rewards_obtained"),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            // Dialog konfirmasi: ACCEPT ALL masih terlihat di belakang.
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL,
+                LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            setOf("rewards_obtained"),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+        ))
+        val harness = BotHarness(frames)
+        val events = harness.bot.run(ProfileId("Sim-0711-3"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-0711-3")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    // --- Screenshot James 2026-12-11: panel NEW PLAYERS vs COMEBACK ---
+    @Test
+    fun simulationNewPlayersAttendanceGlowRewardsGiftAcceptAllAccepted() = runBlocking {
+        val banner = setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X)
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX, "home_7d"), // lobby
+            // Panel NEW PLAYERS Attendance Day 5: X + tiket glow slot 5.
+            setOf("home_7d", LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X, "new_players_glow"),
+            // "You got rewards. Check your Gift Box!" OK.
+            setOf("rewards_obtained", LineRangersAutoBot.TEMPLATE_GREEN_OK,
+                LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+            setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X), // tutup panel
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX), // lobby
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL,
+                LineRangersAutoBot.TEMPLATE_GREEN_OK), // Accept all gifts? OK
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_GREEN_OK,
+                LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X), // All gifts accepted. OK
+            banner,
+        ))
+        val harness = BotHarness(frames, ocrText = "NEW PLAYERS Attendance Day 5")
+        val events = harness.bot.run(ProfileId("Sim-NEW-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-NEW-1")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun simulationNewPlayersAlreadyClaimedNoGlowThenGift() = runBlocking {
+        val banner = setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X)
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX, "home_7d"),
+            // Attendance Day 3: slot 1-3 centang, sisanya abu, tanpa glow.
+            banner, banner, banner, // 2 poll bukti + tap tutup X
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL,
+                LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            banner,
+        ))
+        val harness = BotHarness(frames, ocrText = "NEW PLAYERS Attendance Day 3")
+        val events = harness.bot.run(ProfileId("Sim-NEW-2"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-NEW-2")) })
+    }
+
+    @Test
+    fun simulationComebackPlayersGetYellowNotGlowThenGiftUnclaimedDialog() = runBlocking {
+        val banner = setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X)
+        val frames = ArrayDeque(listOf(
+            setOf(LineRangersAutoBot.TEMPLATE_TAP_TO_START),
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX, "home_7d"),
+            // Panel COMEBACK: GET kuning aktif; template glow ikut match
+            // tiket streak abu (0.901 terukur) dan tidak boleh ditekan.
+            setOf(LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X, "new_players_glow",
+                "comeback_get_yellow"),
+            setOf("rewards_obtained", LineRangersAutoBot.TEMPLATE_GREEN_OK,
+                LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+            banner, banner, banner, // panel lagi: tidak ada GET -> tutup
+            setOf(LineRangersAutoBot.TEMPLATE_GIFTBOX),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL),
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_ACCEPT_ALL,
+                LineRangersAutoBot.TEMPLATE_GREEN_OK),
+            // Dialog unclaimed gift OK.
+            setOf("giftbox_header", LineRangersAutoBot.TEMPLATE_GREEN_OK,
+                LineRangersAutoBot.TEMPLATE_YELLOW_CLOSE_X),
+            banner,
+        ))
+        val harness = BotHarness(frames, ocrText = "COMEBACK PLAYERS Login streak 1 Days")
+        val events = harness.bot.run(ProfileId("Sim-CB-1"), LineRangersAutoBot.defaultTaskDefinitions()).toList()
+        assertTrue("events=$events", events.any { it == RunEvent.Completed(ProfileId("Sim-CB-1")) })
+        assertTrue(TaskType.EVENTS in harness.ledger.completed)
+    }
+
+    @Test
+    fun classifySevenDayPanelDistinguishesNewAndComeback() {
+        assertEquals(
+            com.finals.lr.automation.bot.SevenDayPanel.NEW_PLAYERS,
+            com.finals.lr.automation.bot.classifySevenDayPanel("NEW PLAYERS Attendance Day 5"),
+        )
+        assertEquals(
+            com.finals.lr.automation.bot.SevenDayPanel.COMEBACK_PLAYERS,
+            com.finals.lr.automation.bot.classifySevenDayPanel("COMEBACK PLAYERS Login streak"),
+        )
+        assertEquals(
+            com.finals.lr.automation.bot.SevenDayPanel.UNKNOWN,
+            com.finals.lr.automation.bot.classifySevenDayPanel("Event"),
+        )
     }
 
     private fun sampleTermsLayout(
@@ -500,6 +1045,13 @@ class LineRangersAutoBotTest {
         bootTimeoutMs: Long = 2_000L,
         postSwapLaunchDelayMs: Long = 0L,
         networkRetryDelayMs: Long = 1L,
+        giftBoxTimeoutMs: Long = 2_000L,
+        popupTimeoutMs: Long = 2_000L,
+        loadingTimeoutMs: Long = 2_000L,
+        private val ocrLines: List<OcrTextLine> = emptyList(),
+        private val scores: Map<String, Float> = emptyMap(),
+        private val clockStepMs: Long = 0L,
+        sevenDayTimeoutMs: Long = 60_000L,
     ) {
         val input = RecordingInput()
         val ledger = MemoryLedger()
@@ -510,6 +1062,7 @@ class LineRangersAutoBotTest {
         var swapTimestampNs = 0L
         var launchTimestampNs = 0L
         private var currentVisible: Set<String> = emptySet()
+        private var fakeClockMs = 0L
 
         val bot = LineRangersAutoBot(
             preflight = object : RunnerPreflight {
@@ -539,6 +1092,7 @@ class LineRangersAutoBotTest {
             },
             frameSource = object : ScreenCapture {
                 override suspend fun capture(): Bitmap {
+                    fakeClockMs += clockStepMs
                     currentVisible = if (frames.isEmpty()) emptySet() else frames.removeFirst()
                     return allocateStub(Bitmap::class.java) as Bitmap
                 }
@@ -546,16 +1100,18 @@ class LineRangersAutoBotTest {
             inputController = input,
             matcher = object : TemplateMatcher {
                 override fun find(frame: Bitmap, template: Template, minConfidence: Float): MatchResult {
-                    return if (template.id in currentVisible) {
-                        MatchResult(true, 0.96f, allocateStub(Rect::class.java) as Rect)
+                    val score = scores[template.id]
+                        ?: if (template.id in currentVisible) 0.96f else 0.10f
+                    return if (score >= minConfidence) {
+                        MatchResult(true, score, allocateStub(Rect::class.java) as Rect)
                     } else {
-                        MatchResult(false, 0.10f, null)
+                        MatchResult(false, score, null)
                     }
                 }
             },
             ocr = object : OcrEngine {
                 override suspend fun read(frame: Bitmap, region: Rect?) =
-                    OcrResult(OcrStatus.SUCCESS, ocrText)
+                    OcrResult(OcrStatus.SUCCESS, ocrText, lines = ocrLines)
             },
             templateResolver = TemplateResolver { id -> Template(id, "2340x1080", "/dummy/$id.png") },
             ledger = ledger,
@@ -563,8 +1119,10 @@ class LineRangersAutoBotTest {
             config = AutoBotConfig(
                 mode = mode,
                 bootTimeoutMs = bootTimeoutMs,
-                popupTimeoutMs = 2_000L,
-                giftBoxTimeoutMs = 2_000L,
+                popupTimeoutMs = popupTimeoutMs,
+                loadingTimeoutMs = loadingTimeoutMs,
+                giftBoxTimeoutMs = giftBoxTimeoutMs,
+                sevenDayTimeoutMs = sevenDayTimeoutMs,
                 pollIntervalMs = 1L,
                 postTapDelayMs = 1L,
                 networkRetryDelayMs = networkRetryDelayMs,
@@ -575,6 +1133,7 @@ class LineRangersAutoBotTest {
             localDate = { LocalDate.of(2026, 12, 7) },
             isProfileAlreadyRunning = { alreadyRunning },
             extraNetworkErrorKeywordsProvider = { extraKeywords },
+            clockMillis = { System.currentTimeMillis() + fakeClockMs },
             termsDetector = {
                 if (termsFrames.isEmpty()) null else termsFrames.removeFirst()
             },
