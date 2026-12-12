@@ -1,0 +1,32 @@
+{
+  "mode": "NEW",
+  "bootTimeoutMs": 90000,
+  "popupTimeoutMs": 120000,
+  "giftBoxTimeoutMs": 30000,
+  "pollIntervalMs": 80,
+  "postTapDelayMs": 200,
+  "networkRetryDelayMs": 1200,
+  "maxPopupTaps": 40,
+  "maxConsecutiveIdlePolls": 90,
+  "tapToStartConfidence": 0.78,
+  "popupCloseConfidence": 0.8,
+  "okButtonConfidence": 0.84,
+  "giftBoxConfidence": 0.8,
+  "acceptAllConfidence": 0.8,
+  "autoAcceptTerms": true,
+  "termsCheckboxDelayMs": 900,
+  "postSwapLaunchDelayMs": 600,
+  "interProfileDelayMs": 4000,
+  "batchCooldownEvery": 10,
+  "batchCooldownMs": 20000,
+  "networkErrorCooldownMs": 12000,
+  "maxConsecutiveNetworkErrors": 3,
+  "extraNetworkErrorKeywords": [
+    "authentication failed",
+    "login failed",
+    "auth failed"
+  ],
+  "dontShowTodayEnabled": true,
+  "dontShowTodayCheckboxOffsetX": 48,
+  "loadingTimeoutMs": 180000
+}
