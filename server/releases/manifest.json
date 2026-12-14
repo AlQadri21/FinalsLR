@@ -1,6 +1,6 @@
 {
-  "packVersion": 23,
-  "releaseNotes": "v0.7.21: overlay hilang sepanjang layar Terms of Use (seperti PassiveTermsWatcher) dan muncul lagi sesudahnya; audit NEW/Gift Box: Gift Box kosong = sudah di-claim = selesai sekali jalan tanpa keluar-masuk, sisa isi sesudah Accept All + OK dicatat untuk claim manual lalu lanjut, buka ulang hanya untuk popup penghalang maks 2x. 7D tidak diubah. Tanda tangan permanen sama.",
+  "packVersion": 26,
+  "releaseNotes": "v0.7.24 audit penuh fokus HP 2340x1080: NEW hanya akun dicentang urut centang (skipDoneToday ditaati), jadwal memaksa NEW, Mulai REROLL benar-benar jalan dengan konfirmasi reset sesi, label overlay menyebut mode, setting REROLL (pull/backup/reset/maks/VPN/target satu sumber) dibaca per-run, Terms REROLL disiplin NEW, TEAM cek semua kandidat, backup stop game+hash, VPN cek berkala wajib UP, root HP berhenti di su -t 0 (fallback hanya emulator), status hub/overlay nyata, signing release gagal keras tanpa keystore permanen. Backup tetap plaintext di /sdcard/BackupLR (folder James) - jaga folder itu. Belum teruji HP, belum push/merge, OTA lokal saja.",
   "botConfig": {
     "path": "/bot-config.json",
     "sha256": "f199d56edf1361831a36912fbf4f3e700532d9c3fee77124de67891378636e86",
@@ -408,10 +408,10 @@
     }
   ],
   "apk": {
-    "versionCode": 34,
-    "versionName": "0.7.21",
+    "versionCode": 37,
+    "versionName": "0.7.24",
     "path": "/apk/latest.apk",
-    "sha256": "3619176b42b3bd35425faf34be92d427da96093d23067e20f09a4590cb4b735b",
-    "sizeBytes": 18716921
+    "sha256": "3c818443fdcd4f3c1200ff43745b4fe16b3d1b245fa748ffa84690532d1553ab",
+    "sizeBytes": 18751017
   }
 }
