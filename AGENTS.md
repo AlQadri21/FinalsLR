@@ -50,6 +50,11 @@ diagnostics only; it must not be required during normal runtime.
 6. Use a dummy profile fixture before testing real account files.
 7. Run verification before claiming a task is complete.
 8. Update `PROGRESS.md` after meaningful work.
+9. Every new release version must add a `CHANGELOG.md` entry (newest on
+   top) before its APK/zip is handed over, with: date, versionCode,
+   packVersion, and sections Update/Fitur, Perbaikan, Bug yang
+   diperbaiki, and Diketahui/belum teruji — including HP test status and
+   push/merge/OTA status. No version ships without its changelog entry.
 
 ## Security and data handling
 

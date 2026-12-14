@@ -7,7 +7,7 @@ verifikasi SHA-256 dan rollback otomatis, menjalankan tugas harian
 terkalibrasi lewat template matching OpenCV + OCR ML Kit, dan menyediakan
 kontrol mengambang (overlay).
 
-Versi saat ini: **0.7.2** (`versionCode 15`).
+Versi saat ini: **0.7.24** (`versionCode 37`, packVersion 26) — perbaikan audit penuh fokus HP 2340x1080 (emulator/CLI ditinggalkan dulu). Status: belum teruji di HP, belum push/merge, OTA lokal saja; jangan anggap live sebelum uji HP James.
 
 Semua fitur memakai satu profil layar device James: portrait **1080×2340**
 dan landscape **2340×1080** (`DisplayProfiles`, aspek 13:6). Frame tangkapan
@@ -21,14 +21,15 @@ template matching, OCR, dan tap; frame aspek lain tidak diskalakan.
 | `NEW` | Login harian + claim Gift Box, lalu selesai | **Siap** |
 | `MID` | Tugas non-battle mengikuti hari server (MON–FRI), tanpa naik level | Belum siap — daftar tugas per hari belum diatur |
 | `PROGRES` | Progres akun baru (tutorial, Special Quest, stage) | Belum siap — alur belum terkalibrasi |
-| `REROLL` | Reroll akun baru mencari Izuku/Katsuki/Shoto (pack template+rules 2340x1080) | **Siap** — belum teruji di HP |
+| `REROLL` | Reroll akun baru mencari target yang diatur di Setting REROLL (pack template+rules 2340x1080) | **Siap** — belum teruji di HP |
 
-Menu **Kontrol** adalah satu halaman scroll pola PGTools (section
-MODE BOT → OVERLAY → AUTO BOT → JADWAL → KALIBRASI, tanpa tab fitur terpisah).
-Mode dipilih langsung di section **MODE BOT** (ketuk NEW/REROLL), tersimpan
-lokal di aplikasi dan mengalahkan `mode` di `bot-config.json` (OTA); tanpa
-pilihan lokal, mode OTA yang berlaku. `MID`/`PROGRES` ditolak aman (*fail-closed*) sebelum
-game disentuh. `REROLL` menjalankan `RerollEngine` (bukan antrean profil):
+Menu **Kontrol** adalah hub dua kartu fitur NEW dan REROLL yang berdiri
+sendiri (Start/Stop + Setting masing-masing, setting tampil tepat di bawah
+kartunya), satu bot jalan dalam satu waktu. NEW hanya memproses akun yang
+dicentang sesuai urutan centang; jadwal NEW memaksa NEW (mode lokal terakhir
+diabaikan khusus jadwal) dan tidak pernah memicu REROLL. REROLL manual saja,
+dengan konfirmasi eksplisit sebelum reset sesi. `MID`/`PROGRES` ditolak aman
+(*fail-closed*) sebelum game disentuh. `REROLL` menjalankan `RerollEngine` (bukan antrean profil):
 reset sesi, jalankan rules pack berurutan prioritas, nilai layar TEAM dengan
 OCR, backup akun target ke `/sdcard/BackupLR/<USER_GAME_ID>-<ranger>-<DD-MM>`,
 atau ulangi sampai batas percobaan. Tombol stop overlay menghentikannya.

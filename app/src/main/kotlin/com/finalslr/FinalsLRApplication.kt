@@ -12,6 +12,13 @@ class FinalsLRApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         UiKit.bind(this)
+        // Jadwal dipasang ulang tiap aplikasi dibuka (alarm bisa hilang
+        // sesudah reboot/force-stop); hanya NEW, tidak menjalankan bot.
+        runCatching {
+            container.dailyScheduler.currentConfig()?.takeIf { it.enabled }?.let {
+                container.dailyScheduler.schedule(it)
+            }
+        }
         if (OverlayRuntime.factory == null) {
             OverlayRuntime.factory = OverlayDependenciesFactory { scope ->
                 container.createOverlayDependencies(scope)
