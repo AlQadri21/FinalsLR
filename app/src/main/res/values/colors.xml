@@ -41,7 +41,8 @@
 
     <color name="text_primary">#FFF1F5F9</color>
     <color name="text_secondary">#FF94A3B8</color>
-    <color name="text_tertiary">#FF64748B</color>
+    <!-- 5.50:1 di ink_850, 6.12:1 di ink_900, 4.92:1 di ink_700 (WCAG AA). -->
+    <color name="text_tertiary">#FF8496B0</color>
     <color name="text_inverse">#FF04150C</color>
 
     <color name="state_idle">#8A94A3B8</color>

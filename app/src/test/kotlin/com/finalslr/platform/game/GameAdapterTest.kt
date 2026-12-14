@@ -1,5 +1,6 @@
 package com.finals.lr.platform.game
 
+import com.finals.lr.domain.model.ActiveDisplayMapping
 import com.finals.lr.domain.model.ScreenPoint
 import com.finals.lr.platform.root.ForceStop
 import com.finals.lr.platform.root.InputSwipe
@@ -71,8 +72,44 @@ class GameAdapterTest {
     }
 
     @Test
+    fun emulatorTapIsMappedBackTo720pAndHpTapUnchanged() = runBlocking {
+        try {
+            val shell = FakeRootShell()
+            val input = RootInputController(shell)
+            // HP (default): tap kanonik diteruskan persis, regresi v0.7.21.
+            input.tap(ScreenPoint(1964, 76), 2340, 1080)
+            assertEquals(
+                InputTap(ScreenPoint(1964, 76), 2340, 1080),
+                shell.commands.last(),
+            )
+            // Emulator terdeteksi dari frame 1280x720: tap kanonik tengah
+            // layar dipetakan ke tengah emulator.
+            ActiveDisplayMapping.observeFrame(1280, 720)
+            input.tap(ScreenPoint(1170, 540), 2340, 1080)
+            assertEquals(
+                InputTap(ScreenPoint(640, 360), 1280, 720),
+                shell.commands.last(),
+            )
+            input.swipe(ScreenPoint(0, 0), ScreenPoint(2339, 1079), 300, 2340, 1080)
+            assertEquals(
+                InputSwipe(ScreenPoint(0, 0), ScreenPoint(1279, 719), 300, 1280, 720),
+                shell.commands.last(),
+            )
+            // Terms portrait emulator 720x1280.
+            input.tap(ScreenPoint(540, 1170), 1080, 2340)
+            assertEquals(
+                InputTap(ScreenPoint(360, 640), 720, 1280),
+                shell.commands.last(),
+            )
+        } finally {
+            ActiveDisplayMapping.reset()
+        }
+    }
+
+    @Test
     fun unsupportedDisplayProfileFailsClosed() {
         assertTrue(DeviceDisplayProfile(1080, 2340, 440).isSupported)
+        assertTrue(DeviceDisplayProfile(720, 1280, 240).isSupported)
         assertThrows<UnsupportedDisplayProfileException> {
             DeviceDisplayProfile(1200, 2000, 300).requireSupported()
         }

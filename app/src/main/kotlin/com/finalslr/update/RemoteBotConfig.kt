@@ -61,6 +61,7 @@ class RemoteBotConfigStore(
 
         val bootTimeoutMs = obj.longOrNull("bootTimeoutMs") ?: defaultsBot.bootTimeoutMs
         val popupTimeoutMs = obj.longOrNull("popupTimeoutMs") ?: defaultsBot.popupTimeoutMs
+        val loadingTimeoutMs = obj.longOrNull("loadingTimeoutMs") ?: defaultsBot.loadingTimeoutMs
         val giftBoxTimeoutMs = obj.longOrNull("giftBoxTimeoutMs") ?: defaultsBot.giftBoxTimeoutMs
         val pollIntervalMs = obj.longOrNull("pollIntervalMs") ?: defaultsBot.pollIntervalMs
         val postTapDelayMs = obj.longOrNull("postTapDelayMs") ?: defaultsBot.postTapDelayMs
@@ -94,6 +95,7 @@ class RemoteBotConfigStore(
 
         require(bootTimeoutMs in 5_000L..180_000L) { "bootTimeoutMs di luar batas aman" }
         require(popupTimeoutMs in 5_000L..300_000L) { "popupTimeoutMs di luar batas aman" }
+        require(loadingTimeoutMs in 10_000L..300_000L) { "loadingTimeoutMs di luar batas aman" }
         require(giftBoxTimeoutMs in 5_000L..180_000L) { "giftBoxTimeoutMs di luar batas aman" }
         require(pollIntervalMs in 50L..10_000L) { "pollIntervalMs di luar batas aman" }
         require(postTapDelayMs in 100L..10_000L) { "postTapDelayMs di luar batas aman" }
@@ -142,6 +144,7 @@ class RemoteBotConfigStore(
                 mode = mode,
                 bootTimeoutMs = bootTimeoutMs,
                 popupTimeoutMs = popupTimeoutMs,
+                loadingTimeoutMs = loadingTimeoutMs,
                 giftBoxTimeoutMs = giftBoxTimeoutMs,
                 pollIntervalMs = pollIntervalMs,
                 postTapDelayMs = postTapDelayMs,

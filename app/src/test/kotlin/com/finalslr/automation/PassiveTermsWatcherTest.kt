@@ -177,6 +177,38 @@ class PassiveTermsWatcherTest {
     }
 
     @Test
+    fun doesNotToggleCheckboxOffWhenFreshDetectionStillShowsUnchecked() = runBlocking {
+        // Jalur pasif punya cacat yang sama dengan bot utama: satu bacaan
+        // "belum tercentang" sesudah tap langsung dibalas tap ulang, dan
+        // checkbox adalah toggle sehingga centang justru lepas. Perilaku
+        // baru: tunggu verifikasi, ulangi maks sekali sesudah dua pengamatan
+        // segar berturut-turut, lalu berhenti tanpa mengetuk Agree.
+        val termsFrames = ArrayDeque<TermsOfUseLayout?>(
+            List(8) { sampleLayout(checked = listOf(false, false, false)) },
+        )
+        val input = RecordingInput()
+        val watcher = PassiveTermsWatcher(
+            isTermsWindowFocused = { true },
+            frameSource = stubCapture(),
+            inputController = input,
+            ocr = staticOcr("Terms of Use"),
+            isBotOrTaskBusy = { false },
+            configProvider = { fastConfig() },
+            termsDetector = { termsFrames.removeFirstOrNull() },
+            withOverlayHidden = { block -> block() },
+            initialRenderDelayMs = 0L,
+            retryWaitMs = 1L,
+        )
+
+        val accepted = watcher.acceptCurrentTermsSession()
+
+        assertFalse(accepted)
+        assertEquals(2, input.taps.count { it == ScreenPoint(980, 350) })
+        assertEquals(2, input.taps.size)
+        assertFalse(ScreenPoint(380, 1090) in input.taps)
+    }
+
+    @Test
     fun failsClosedWithZeroTapsWhenOcrDoesNotMatchTerms() = runBlocking {
         val input = RecordingInput()
         val watcher = PassiveTermsWatcher(

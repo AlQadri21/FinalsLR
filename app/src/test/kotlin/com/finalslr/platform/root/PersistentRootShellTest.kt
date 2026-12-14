@@ -40,7 +40,11 @@ class PersistentRootShellTest {
     fun returnsEmptyOutputCleanlyWhenPidofFindsNoProcess() = runBlocking {
         val session = ScriptedShellSession { script ->
             val token = extractToken(script)
-            listOf("", "__FINALSLR_DONE_${token}:1__")
+            if (script.startsWith("id\n")) {
+                listOf("uid=0(root)", "", "__FINALSLR_DONE_${token}:0__")
+            } else {
+                listOf("", "__FINALSLR_DONE_${token}:1__")
+            }
         }
         val runner = PersistentRootProcessRunner { session }
 
@@ -57,7 +61,11 @@ class PersistentRootShellTest {
         val session = ScriptedShellSession { script ->
             capturedScripts += script
             val token = extractToken(script)
-            listOf("abc123", "", "__FINALSLR_DONE_${token}:0__")
+            if (script.startsWith("id\n")) {
+                listOf("uid=0(root)", "", "__FINALSLR_DONE_${token}:0__")
+            } else {
+                listOf("abc123", "", "__FINALSLR_DONE_${token}:0__")
+            }
         }
         val runner = PersistentRootProcessRunner { session }
 
@@ -65,22 +73,32 @@ class PersistentRootShellTest {
 
         assertEquals(0, result.exitCode)
         assertEquals("abc123", result.output)
-        assertTrue(capturedScripts.single().startsWith("(\nset -eu\n"))
+        // Script pertama adalah probe `id` pembuka sesi; perintah aslinya terakhir.
+        assertTrue(capturedScripts.last().startsWith("(\nset -eu\n"))
     }
 
     @Test
     fun reconnectsOnceWhenReusedSessionPipeBreaks() = runBlocking {
         var sessionsCreated = 0
-        var failNextWrite = false
+        var writes = 0
         val session1 = ScriptedShellSession { script ->
-            if (failNextWrite) throw IOException("Broken pipe")
-            failNextWrite = true
+            writes++
+            // Probe + perintah run pertama lolos; tulis run kedua putus.
+            if (writes > 2) throw IOException("Broken pipe")
             val token = extractToken(script)
             listOf("uid=0(root)", "", "__FINALSLR_DONE_${token}:0__")
         }
+        var session2Writes = 0
         val session2 = ScriptedShellSession { script ->
+            session2Writes++
             val token = extractToken(script)
-            listOf("ok", "", "__FINALSLR_DONE_${token}:0__")
+            // Tulis pertama = probe `id` pembuka sesi (harus uid=0),
+            // tulis berikutnya = perintah asli.
+            if (session2Writes == 1) {
+                listOf("uid=0(root)", "", "__FINALSLR_DONE_${token}:0__")
+            } else {
+                listOf("ok", "", "__FINALSLR_DONE_${token}:0__")
+            }
         }
         val runner = PersistentRootProcessRunner {
             sessionsCreated++
@@ -135,6 +153,168 @@ class PersistentRootShellTest {
         assertTrue(createdSessions[1].destroyed)
     }
 
+    @Test
+    fun fallsBackToPlainSuWhenMagiskFlagSessionEof() = runBlocking {
+        val attempted = mutableListOf<RootSessionKind>()
+        val events = mutableListOf<String>()
+        val runner = PersistentRootProcessRunner(
+            attempts = listOf(
+                RootSessionAttempt(RootSessionKind.MAGISK_GLOBAL) {
+                    attempted += RootSessionKind.MAGISK_GLOBAL
+                    // Su bawaan MuMu tidak mengenal "-t 0": proses mati
+                    // (EOF) sebelum sentinel, tanpa shell root.
+                    EofShellSession(listOf("su: unknown option -- t", "usage: su [USER]"))
+                },
+                RootSessionAttempt(RootSessionKind.PLAIN_SU) {
+                    attempted += RootSessionKind.PLAIN_SU
+                    ScriptedShellSession { script ->
+                        val token = extractToken(script)
+                        listOf("uid=0(root) gid=0(root)", "", "__FINALSLR_DONE_${token}:0__")
+                    }
+                },
+                RootSessionAttempt(RootSessionKind.SU_ZERO) {
+                    attempted += RootSessionKind.SU_ZERO
+                    error("su 0 tidak boleh dicoba bila su polos berhasil")
+                },
+            ),
+            onEvent = { events += it },
+        )
+
+        val result = runner.run("id", timeoutMs = 2_000L)
+
+        assertEquals(0, result.exitCode)
+        assertEquals("uid=0(root) gid=0(root)", result.output)
+        assertEquals(
+            listOf(RootSessionKind.MAGISK_GLOBAL, RootSessionKind.PLAIN_SU),
+            attempted,
+        )
+        assertEquals("su-polos", runner.activeRootPathLabel)
+        assertTrue(events.any { it.contains("root-jalur") && it.contains("su-polos") })
+        assertTrue(events.any { it.contains("flag-tidak-dikenal") })
+    }
+
+    @Test
+    fun fallsBackWhenMagiskSessionEofSilently() = runBlocking {
+        var plainTried = false
+        val runner = PersistentRootProcessRunner(
+            attempts = listOf(
+                RootSessionAttempt(RootSessionKind.MAGISK_GLOBAL) { EofShellSession(emptyList()) },
+                RootSessionAttempt(RootSessionKind.PLAIN_SU) {
+                    plainTried = true
+                    ScriptedShellSession { script ->
+                        val token = extractToken(script)
+                        listOf("uid=0(root)", "", "__FINALSLR_DONE_${token}:0__")
+                    }
+                },
+            ),
+        )
+
+        val result = runner.run("id", timeoutMs = 2_000L)
+
+        assertEquals(0, result.exitCode)
+        assertTrue(plainTried)
+        assertEquals("su-polos", runner.activeRootPathLabel)
+    }
+
+    @Test
+    fun doesNotFallbackWhenMagiskDeniesPermission() = runBlocking {
+        var plainTried = false
+        val events = mutableListOf<String>()
+        val runner = PersistentRootProcessRunner(
+            attempts = listOf(
+                RootSessionAttempt(RootSessionKind.MAGISK_GLOBAL) {
+                    EofShellSession(listOf("Permission denied"))
+                },
+                RootSessionAttempt(RootSessionKind.PLAIN_SU) {
+                    plainTried = true
+                    error("penolakan Magisk tidak boleh di-bypass lewat su polos")
+                },
+            ),
+            onEvent = { events += it },
+        )
+
+        val result = runner.run("id", timeoutMs = 2_000L)
+
+        assertFalse(result.succeeded)
+        assertEquals("ROOT_PROCESS_UNAVAILABLE", result.errorCode)
+        assertFalse(plainTried)
+        assertEquals(null, runner.activeRootPathLabel)
+        assertTrue(events.any { it.contains("izin-ditolak") })
+    }
+
+    @Test
+    fun magiskGlobalStaysFirstAndUnchangedWhenItWorks() = runBlocking {
+        val attempted = mutableListOf<RootSessionKind>()
+        val events = mutableListOf<String>()
+        val runner = PersistentRootProcessRunner(
+            attempts = listOf(
+                RootSessionAttempt(RootSessionKind.MAGISK_GLOBAL) {
+                    attempted += RootSessionKind.MAGISK_GLOBAL
+                    ScriptedShellSession { script ->
+                        val token = extractToken(script)
+                        listOf("uid=0(root)", "", "__FINALSLR_DONE_${token}:0__")
+                    }
+                },
+                RootSessionAttempt(RootSessionKind.PLAIN_SU) {
+                    attempted += RootSessionKind.PLAIN_SU
+                    error("jalur HP yang berhasil tidak boleh menyentuh fallback")
+                },
+            ),
+            onEvent = { events += it },
+        )
+
+        val first = runner.run("id", timeoutMs = 2_000L)
+        val second = runner.run("id", timeoutMs = 2_000L)
+
+        assertEquals(0, first.exitCode)
+        assertEquals(0, second.exitCode)
+        assertEquals(listOf(RootSessionKind.MAGISK_GLOBAL), attempted)
+        assertEquals("magisk-global", runner.activeRootPathLabel)
+        assertTrue(events.any { it.contains("root-jalur aktif=magisk-global") })
+        assertFalse(events.any { it.contains("fallback") })
+    }
+
+    @Test
+    fun fallsBackWhenFirstSessionIsNotRoot() = runBlocking {
+        val runner = PersistentRootProcessRunner(
+            attempts = listOf(
+                RootSessionAttempt(RootSessionKind.MAGISK_GLOBAL) {
+                    ScriptedShellSession { script ->
+                        val token = extractToken(script)
+                        listOf("uid=10123(u0_a123)", "", "__FINALSLR_DONE_${token}:0__")
+                    }
+                },
+                RootSessionAttempt(RootSessionKind.PLAIN_SU) {
+                    ScriptedShellSession { script ->
+                        val token = extractToken(script)
+                        listOf("uid=0(root)", "", "__FINALSLR_DONE_${token}:0__")
+                    }
+                },
+            ),
+        )
+
+        val result = runner.run("id", timeoutMs = 2_000L)
+
+        assertEquals(0, result.exitCode)
+        assertEquals("uid=0(root)", result.output)
+        assertEquals("su-polos", runner.activeRootPathLabel)
+    }
+
+    @Test
+    fun defaultAttemptsOrderIsMagiskThenPlainThenSuZero() {
+        assertEquals(
+            listOf(
+                RootSessionKind.MAGISK_GLOBAL,
+                RootSessionKind.PLAIN_SU,
+                RootSessionKind.SU_ZERO,
+            ),
+            RootSessionKind.entries.toList(),
+        )
+        assertEquals(listOf("su", "-t", "0"), RootSessionKind.MAGISK_GLOBAL.command)
+        assertEquals(listOf("su"), RootSessionKind.PLAIN_SU.command)
+        assertEquals(listOf("su", "0"), RootSessionKind.SU_ZERO.command)
+    }
+
     private fun extractToken(script: String): String {
         val match = Regex("__FINALSLR_DONE_([a-f0-9]+):").find(script)
             ?: error("Missing sentinel in script: $script")
@@ -161,6 +341,25 @@ class PersistentRootShellTest {
         override fun destroy() {
             destroyed = true
             alive = false
+        }
+    }
+
+    /** Sesi yang langsung EOF sesudah baris diagnostik (su menolak flag/izin). */
+    private class EofShellSession(
+        private val diagnosticLines: List<String>,
+    ) : ShellSession {
+        private val lines: BlockingQueue<String> = LinkedBlockingQueue(diagnosticLines)
+        @Volatile
+        var destroyed = false
+
+        override fun writeCommand(script: String) = Unit
+
+        override fun readLine(): String? = lines.poll()
+
+        override fun isAlive(): Boolean = false
+
+        override fun destroy() {
+            destroyed = true
         }
     }
 

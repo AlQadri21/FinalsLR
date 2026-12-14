@@ -69,14 +69,48 @@ data class ApkInstallResult(
 )
 
 interface UpdateHttpClient {
-    suspend fun getBytes(url: String, bearerToken: String?, maxBytes: Long): ByteArray
-    suspend fun downloadToFile(url: String, bearerToken: String?, destination: File, maxBytes: Long): Long
+    suspend fun getBytes(url: String, bearerToken: String?, maxBytes: Long, basePath: String? = null): ByteArray
+    suspend fun downloadToFile(url: String, bearerToken: String?, destination: File, maxBytes: Long, basePath: String? = null): Long
+}
+
+/**
+ * Kebijakan redirect OTA: Authorization hanya boleh ikut bila scheme+host
+ * tujuan sama persis dengan URL awal. Redirect lintas host (mis. ke CDN)
+ * tetap boleh diikuti, tapi tanpa token.
+ */
+internal object OtaRedirectPolicy {
+    private fun effectivePort(uri: URI): Int =
+        if (uri.port >= 0) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
+
+    /** Token hanya lewat HTTPS, host+port sama persis dengan URL awal. */
+    fun shouldSendAuthorization(initialUrl: String, currentUrl: String): Boolean {
+        val initial = runCatching { URI(initialUrl) }.getOrNull() ?: return false
+        val current = runCatching { URI(currentUrl) }.getOrNull() ?: return false
+        if (!initial.scheme.equals("https", true) || !current.scheme.equals("https", true)) return false
+        val initialHost = initial.host?.lowercase() ?: return false
+        val currentHost = current.host?.lowercase() ?: return false
+        return initialHost == currentHost && effectivePort(initial) == effectivePort(current)
+    }
+
+    /**
+     * Redirect sesama host harus tetap di bawah base path artefak;
+     * lintas host (CDN/GitHub raw) boleh, tapi tanpa token.
+     */
+    fun isRedirectAllowed(initialUrl: String, targetUrl: String, basePath: String?): Boolean {
+        val initial = runCatching { URI(initialUrl) }.getOrNull() ?: return false
+        val target = runCatching { URI(targetUrl) }.getOrNull() ?: return false
+        if (!initial.host.equals(target.host, ignoreCase = true)) return true
+        val base = basePath?.trimEnd('/').orEmpty()
+        if (base.isEmpty()) return true
+        val path = target.path.orEmpty()
+        return path == base || path.startsWith("$base/")
+    }
 }
 
 class UrlConnectionUpdateHttpClient : UpdateHttpClient {
-    override suspend fun getBytes(url: String, bearerToken: String?, maxBytes: Long): ByteArray =
+    override suspend fun getBytes(url: String, bearerToken: String?, maxBytes: Long, basePath: String?): ByteArray =
         withContext(Dispatchers.IO) {
-            openCheckedConnection(url, bearerToken).useConnection { conn ->
+            openCheckedConnection(url, bearerToken, basePath).useConnection { conn ->
                 val out = ByteArrayOutputStream()
                 val buf = ByteArray(16 * 1024)
                 var total = 0L
@@ -98,8 +132,9 @@ class UrlConnectionUpdateHttpClient : UpdateHttpClient {
         bearerToken: String?,
         destination: File,
         maxBytes: Long,
+        basePath: String?,
     ): Long = withContext(Dispatchers.IO) {
-        openCheckedConnection(url, bearerToken).useConnection { conn ->
+        openCheckedConnection(url, bearerToken, basePath).useConnection { conn ->
             val buf = ByteArray(32 * 1024)
             var total = 0L
             conn.inputStream.use { input ->
@@ -118,8 +153,9 @@ class UrlConnectionUpdateHttpClient : UpdateHttpClient {
         }
     }
 
-    private fun openCheckedConnection(url: String, bearerToken: String?): HttpURLConnection {
+    private fun openCheckedConnection(url: String, bearerToken: String?, basePath: String? = null): HttpURLConnection {
         var currentUrl = url
+        val initialUrl = url
         val initialScheme = URI(currentUrl).scheme?.lowercase()
         repeat(MAX_REDIRECTS + 1) {
             val connection = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -127,7 +163,9 @@ class UrlConnectionUpdateHttpClient : UpdateHttpClient {
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = false
                 requestMethod = "GET"
-                if (!bearerToken.isNullOrBlank()) {
+                if (!bearerToken.isNullOrBlank() &&
+                    OtaRedirectPolicy.shouldSendAuthorization(initialUrl, currentUrl)
+                ) {
                     setRequestProperty("Authorization", "Bearer ${bearerToken.trim()}")
                 }
             }
@@ -138,8 +176,14 @@ class UrlConnectionUpdateHttpClient : UpdateHttpClient {
                 require(location.isNotEmpty()) { "Redirect URL kosong" }
                 val targetUrl = URL(URL(currentUrl), location).toString()
                 val targetScheme = URI(targetUrl).scheme?.lowercase()
+                require(targetScheme == "http" || targetScheme == "https") {
+                    "Redirect ke scheme tidak didukung tidak diizinkan"
+                }
                 require(!(initialScheme == "https" && targetScheme != "https")) {
                     "Redirect downgrade dari HTTPS tidak diizinkan"
+                }
+                require(OtaRedirectPolicy.isRedirectAllowed(initialUrl, targetUrl, basePath)) {
+                    "Redirect keluar dari base path artefak tidak diizinkan"
                 }
                 currentUrl = targetUrl
                 return@repeat
@@ -171,6 +215,12 @@ class UrlConnectionUpdateHttpClient : UpdateHttpClient {
     }
 }
 
+private fun tokenFor(baseUrl: String, raw: String): String? =
+    raw.ifBlank { null }?.takeIf { baseUrl.startsWith("https://", ignoreCase = true) }
+
+private fun basePathOf(baseUrl: String): String? =
+    runCatching { URI(baseUrl).path }.getOrNull()?.takeIf { it.isNotBlank() && it != "/" }
+
 class HybridOtaUpdater(
     private val httpClient: UpdateHttpClient,
     private val templateRepository: TemplateRepository,
@@ -184,8 +234,8 @@ class HybridOtaUpdater(
     suspend fun checkForUpdates(currentApkVersionCode: Long): UpdateCheckResult {
         val settings = settingsStore.load()
         val baseUrl = UpdateUrlValidator.normalizeAndValidate(settings.serverUrl)
-        val token = settings.bearerToken.ifBlank { null }
-        val bytes = httpClient.getBytes("$baseUrl/manifest.json", token, MAX_MANIFEST_BYTES)
+        val token = tokenFor(baseUrl, settings.bearerToken)
+        val bytes = httpClient.getBytes("$baseUrl/manifest.json", token, MAX_MANIFEST_BYTES, basePathOf(baseUrl))
         val manifest = parseManifest(String(bytes, StandardCharsets.UTF_8))
         return UpdateCheckResult(
             manifest = manifest,
@@ -198,13 +248,20 @@ class HybridOtaUpdater(
 
     suspend fun syncBotPack(manifest: UpdateManifest): PackSyncResult {
         val settings = settingsStore.load()
+        // Tolak downgrade pack sebelum unduhan apa pun; re-sync versi yang
+        // sama tetap boleh (memperbaiki template lokal yang rusak).
+        require(manifest.packVersion >= settings.installedPackVersion) {
+            "Downgrade packVersion ${manifest.packVersion} < terpasang " +
+                "${settings.installedPackVersion} tidak diizinkan"
+        }
+        validateTemplateStaging(manifest.templates)
         val baseUrl = UpdateUrlValidator.normalizeAndValidate(settings.serverUrl)
-        val token = settings.bearerToken.ifBlank { null }
+        val token = tokenFor(baseUrl, settings.bearerToken)
 
         // Stage and verify EVERYTHING (config + all templates) before committing a single byte locally.
         val stagedConfigBytes = manifest.botConfig?.let { artifact ->
             require(artifact.sizeBytes in 2L..MAX_CONFIG_BYTES) { "Ukuran bot-config tidak valid" }
-            val bytes = httpClient.getBytes("$baseUrl${artifact.path}", token, MAX_CONFIG_BYTES)
+            val bytes = httpClient.getBytes("$baseUrl${artifact.path}", token, MAX_CONFIG_BYTES, basePathOf(baseUrl))
             require(Sha256Hasher.hash(bytes).equals(artifact.sha256, ignoreCase = true)) {
                 "Checksum SHA-256 bot-config tidak cocok"
             }
@@ -216,7 +273,7 @@ class HybridOtaUpdater(
             require(template.sizeBytes in 1L..MAX_TEMPLATE_BYTES) {
                 "Ukuran template ${template.id} tidak valid"
             }
-            val bytes = httpClient.getBytes("$baseUrl${template.path}", token, MAX_TEMPLATE_BYTES)
+            val bytes = httpClient.getBytes("$baseUrl${template.path}", token, MAX_TEMPLATE_BYTES, basePathOf(baseUrl))
             require(Sha256Hasher.hash(bytes).equals(template.sha256, ignoreCase = true)) {
                 "Checksum SHA-256 template ${template.id} tidak cocok"
             }
@@ -244,10 +301,13 @@ class HybridOtaUpdater(
         )
     }
 
-    suspend fun downloadAndInstallApk(apk: RemoteApkArtifact): ApkInstallResult {
+    suspend fun downloadAndInstallApk(apk: RemoteApkArtifact, currentApkVersionCode: Long = 0L): ApkInstallResult {
+        require(apk.versionCode > currentApkVersionCode) {
+            "Downgrade APK ${apk.versionCode} <= terpasang $currentApkVersionCode tidak diizinkan"
+        }
         val settings = settingsStore.load()
         val baseUrl = UpdateUrlValidator.normalizeAndValidate(settings.serverUrl)
-        val token = settings.bearerToken.ifBlank { null }
+        val token = tokenFor(baseUrl, settings.bearerToken)
         require(apk.sizeBytes in 1L..MAX_APK_BYTES) { "Ukuran APK server tidak valid" }
         require(otaApkDirectory.isDirectory || otaApkDirectory.mkdirs()) {
             "Gagal membuat direktori unduhan APK"
@@ -256,7 +316,7 @@ class HybridOtaUpdater(
         val suffix = UUID.randomUUID().toString().replace("-", "").take(8)
         val apkFile = File(otaApkDirectory, "finalslr-v${apk.versionCode}-$suffix.apk")
         try {
-            val downloadedBytes = httpClient.downloadToFile("$baseUrl${apk.path}", token, apkFile, MAX_APK_BYTES)
+            val downloadedBytes = httpClient.downloadToFile("$baseUrl${apk.path}", token, apkFile, MAX_APK_BYTES, basePathOf(baseUrl))
             if (downloadedBytes != apk.sizeBytes) {
                 return ApkInstallResult(
                     versionCode = apk.versionCode,
@@ -277,7 +337,7 @@ class HybridOtaUpdater(
 
             val installResult = rootShell.execute(installCommandFactory(apkFile))
             val ok = installResult.succeeded &&
-                (installResult.output.isBlank() || installResult.output.contains("Success", ignoreCase = true))
+                installResult.output.contains("Success", ignoreCase = true)
             return if (ok) {
                 ApkInstallResult(apk.versionCode, apk.versionName, succeeded = true)
             } else {
@@ -338,6 +398,7 @@ class HybridOtaUpdater(
             )
         }
 
+        validateTemplateStaging(templates)
         return UpdateManifest(
             packVersion = packVersion,
             releaseNotes = releaseNotes,
@@ -345,6 +406,31 @@ class HybridOtaUpdater(
             templates = templates,
             apk = apk,
         )
+    }
+
+    /**
+     * Batas staging template: jumlah, total ukuran deklarasi, dan id unik
+     * per displayProfile. Dicek sebelum byte apa pun diunduh/disimpan agar
+     * manifest jahat/rusak tidak memenuhi memori atau menimpa template.
+     */
+    internal fun validateTemplateStaging(templates: List<RemoteTemplateArtifact>) {
+        require(templates.size <= MAX_TEMPLATES) {
+            "Jumlah template manifest ${templates.size} melebihi batas $MAX_TEMPLATES"
+        }
+        val seen = HashSet<Pair<String, String>>()
+        var totalBytes = 0L
+        for (template in templates) {
+            require(seen.add(template.id to template.displayProfile)) {
+                "ID template duplikat di manifest: ${template.id} (${template.displayProfile})"
+            }
+            require(template.sizeBytes in 1L..MAX_TEMPLATE_BYTES) {
+                "Ukuran template ${template.id} tidak valid"
+            }
+            totalBytes += template.sizeBytes
+            require(totalBytes <= MAX_TOTAL_TEMPLATE_BYTES) {
+                "Total ukuran template manifest melebihi batas staging"
+            }
+        }
     }
 
     private fun validatedRelativePath(raw: String?): String {
@@ -384,6 +470,8 @@ class HybridOtaUpdater(
         const val MAX_MANIFEST_BYTES = 512 * 1024L
         const val MAX_CONFIG_BYTES = 256 * 1024L
         const val MAX_TEMPLATE_BYTES = 4 * 1024 * 1024L
+        const val MAX_TEMPLATES = 256
+        const val MAX_TOTAL_TEMPLATE_BYTES = 64L * 1024 * 1024
         const val MAX_APK_BYTES = 120 * 1024 * 1024L
         val SHA256_PATTERN = Regex("[a-f0-9]{64}")
         val TEMPLATE_ID_PATTERN = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,79}")

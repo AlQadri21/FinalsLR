@@ -4,6 +4,7 @@ import com.finals.lr.ui.overlay.OverlayVisibilityGate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -43,6 +44,28 @@ class OverlayVisibilityGateTest {
         }
 
         assertTrue(failed)
+        assertEquals(listOf(false, true), visibilityEvents)
+    }
+
+    @Test
+    fun sessionHoldKeepsOverlayHiddenAcrossNestedHidesUntilReleasedOnce() = runBlocking {
+        // Sesi Terms: overlay harus hilang sepanjang sesi, bukan
+        // hilang-muncul tiap tap (menghalangi + kedip). Hold sesi
+        // menahan hide; hide bersarang di dalamnya tidak memunculkan
+        // lagi, dan release ganda tidak memancarkan restore kedua.
+        val visibilityEvents = mutableListOf<Boolean>()
+        OverlayVisibilityGate.register(isObstructing = { false }) { visible ->
+            visibilityEvents += visible
+        }
+
+        assertTrue(OverlayVisibilityGate.acquireHidden())
+        assertTrue(OverlayVisibilityGate.isHidden())
+        OverlayVisibilityGate.withOverlayHidden(forceHide = true) { }
+        assertEquals(listOf(false), visibilityEvents)
+
+        OverlayVisibilityGate.releaseHidden()
+        assertFalse(OverlayVisibilityGate.isHidden())
+        OverlayVisibilityGate.releaseHidden()
         assertEquals(listOf(false, true), visibilityEvents)
     }
 

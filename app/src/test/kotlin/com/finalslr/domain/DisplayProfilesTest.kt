@@ -30,7 +30,10 @@ class DisplayProfilesTest {
         // Profil lama 16:9 tidak lagi dinormalisasi.
         assertNull(DisplayProfiles.targetSize(1080, 1920))
         assertNull(DisplayProfiles.targetSize(1920, 1080))
-        assertNull(DisplayProfiles.targetSize(720, 1280))
+        // 720x1280 kini profil emulator James (v0.7.22), dinormalisasi
+        // ke kanvas kanonik; 16:9 lain tetap ditolak.
+        assertEquals(1080 to 2340, DisplayProfiles.targetSize(720, 1280))
+        assertEquals(2340 to 1080, DisplayProfiles.targetSize(1280, 720))
         assertFalse(DisplayProfiles.isTargetSize(1920, 1080))
         assertNull(DisplayProfiles.targetSize(0, 2340))
         assertNull(DisplayProfiles.targetSize(2340, 0))

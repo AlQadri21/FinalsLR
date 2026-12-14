@@ -26,13 +26,13 @@
     <dimen name="led_size">8dp</dimen>
     <dimen name="icon_control">20dp</dimen>
     <dimen name="icon_dock">19dp</dimen>
-    <dimen name="dock_button">42dp</dimen>
+    <dimen name="dock_button">48dp</dimen>
     <dimen name="dock_margin_bottom">14dp</dimen>
     <dimen name="card_margin_horizontal">10dp</dimen>
     <dimen name="card_margin_bottom">76dp</dimen>
     <dimen name="progress_bar_height">3dp</dimen>
     <dimen name="hairline">1dp</dimen>
-    <dimen name="nav_button">44dp</dimen>
+    <dimen name="nav_button">48dp</dimen>
 
     <dimen name="font_eyebrow">11sp</dimen>
     <dimen name="font_caption">11sp</dimen>

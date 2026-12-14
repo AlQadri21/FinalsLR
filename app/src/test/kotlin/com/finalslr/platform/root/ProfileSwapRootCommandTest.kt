@@ -1,5 +1,7 @@
 package com.finals.lr.platform.root
 
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,6 +88,82 @@ class ProfileSwapRootCommandTest {
         assertThrows<IllegalArgumentException> {
             CaptureScreen("/storage/emulated/0/Download/screen.png")
         }
+    }
+
+    @Test
+    fun checkVpnTunnelAndPressBackKeyAreAllowlisted() {
+        val vpnCmd = RootCommandEncoder.encode(CheckVpnTunnel)
+        assertTrue(vpnCmd.contains("ip -o link show"))
+        assertTrue(isVpnTunnelUp("1: lo: <LOOPBACK,UP> mtu 65536\n19: tun0: <POINTOPOINT,UP>"))
+        assertTrue(isVpnTunnelUp("20: wg0: <POINTOPOINT,NOARP,UP>"))
+        assertFalse(isVpnTunnelUp("1: lo: <LOOPBACK,UP>\n15: wlan0: <BROADCAST,UP>"))
+        assertFalse(isVpnTunnelUp("16: tunl0@NONE: <NOARP>"))
+
+        assertEquals("input keyevent 4", RootCommandEncoder.encode(PressBackKey))
+    }
+
+    @Test
+    fun rerollResetUsesExternalSwapAndFixOwnerWithoutReference() {
+        val reset = RootCommandEncoder.encode(ResetRerollSession)
+        assertTrue(reset.contains("/storage/emulated/0/Android/data/com.linecorp.LGRGS"))
+        assertTrue(reset.contains(".rerollbak"))
+        assertTrue(reset.contains("pm clear 'com.linecorp.LGRGS'"))
+        assertTrue(reset.contains("Success"))
+        assertTrue(reset.contains("/data/media/0/Android/data/com.linecorp.LGRGS"))
+        assertTrue(reset.contains("dumpsys package 'com.linecorp.LGRGS'"))
+        assertTrue(reset.contains("stat -c '%u'"))
+        assertTrue(reset.contains("chown -R"))
+        assertTrue(reset.contains("restorecon -R"))
+        assertFalse(reset.contains("--reference"))
+        // Verify restore happens before pm clear failure exit
+        assertTrue(reset.contains("mv \"\$bak\" \"\$ext\""))
+    }
+
+    @Test
+    fun rerollReadIdSupportsAndroidStringElementAndBackupsTargetOrDiscard() {
+        val readId = RootCommandEncoder.encode(ReadRerollUserGameId)
+        assertTrue(readId.contains("Cocos2dxPrefsFile.xml"))
+        assertTrue(readId.contains("USER_GAME_ID"))
+        assertTrue(readId.contains("</string>"))
+        assertFalse(readId.contains("thirdPartyToken"))
+
+        val targetBackup = RootCommandEncoder.encode(BackupRerollAccount("10f58b07-izuku-10-12", isTarget = true))
+        assertTrue(targetBackup.contains("/sdcard/BackupLR/10f58b07-izuku-10-12"))
+        assertTrue(targetBackup.contains("test -s"))
+
+        val multiTargetBackup = RootCommandEncoder.encode(BackupRerollAccount("10f58b07-izuku-shoto-10-12", isTarget = true))
+        assertTrue(multiTargetBackup.contains("/sdcard/BackupLR/10f58b07-izuku-shoto-10-12"))
+
+        val discardBackup = RootCommandEncoder.encode(BackupRerollAccount("10f58b07-cony-10-12", isTarget = false))
+        assertTrue(discardBackup.contains("/sdcard/BackupLRS/10f58b07-cony-10-12"))
+        assertTrue(discardBackup.contains("test -s"))
+
+        assertThrows<IllegalArgumentException> {
+            BackupRerollAccount("../izuku-10-12", isTarget = true)
+        }
+        assertThrows<IllegalArgumentException> {
+            BackupRerollAccount("10f58b07-cony-10-12", isTarget = true)
+        }
+        assertThrows<IllegalArgumentException> {
+            BackupRerollAccount("10..f58-cony-10-12", isTarget = false)
+        }
+    }
+
+    @Test
+    fun magiskRootShellUsesExtendedTimeoutForRerollReset() = runBlocking {
+        val recordedTimeouts = mutableListOf<Long>()
+        val runner = object : RootProcessRunner {
+            override suspend fun run(shellCommand: String, timeoutMs: Long): RootResult {
+                recordedTimeouts += timeoutMs
+                return RootResult(exitCode = 0, output = "", timedOut = false)
+            }
+        }
+        val shell = MagiskRootShell(runner)
+        shell.execute(CheckVpnTunnel)
+        shell.execute(ResetRerollSession)
+        shell.execute(InstallApkUpdate("/sdcard/Android/data/com.finals.lr/files/ota-updates/update.apk"))
+
+        assertEquals(listOf(8_000L, 180_000L, 60_000L), recordedTimeouts)
     }
 
     private inline fun <reified T : Throwable> assertThrows(block: () -> Unit) {

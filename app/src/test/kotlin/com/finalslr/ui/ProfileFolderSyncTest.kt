@@ -4,6 +4,7 @@ import com.finals.lr.data.db.ProfileEntity
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.ui.setup.DiscoveredProfileFolder
 import com.finals.lr.ui.setup.ProfileFolderSyncer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -122,6 +123,52 @@ class ProfileFolderSyncTest {
         assertEquals(listOf("Stale-1"), deleted)
         assertEquals("updated-hash".padEnd(64, '0'), vaultIds["Shared-1"]?.fileHash)
         assertEquals(setOf("Shared-1", "Fresh-2"), vaultIds.keys)
+    }
+
+    @Test
+    fun partialImportFailureDoesNotDeleteStaleProfiles() = runBlocking {
+        val vaultIds = linkedMapOf(
+            "Old-1" to entity("Old-1", "h1"),
+            "Old-2" to entity("Old-2", "h2"),
+        )
+        val syncer = ProfileFolderSyncer(
+            listExistingIds = { vaultIds.keys.toList() },
+            importOne = { folder ->
+                if (folder.displayName == "Broken-1") error("unreadable")
+                entity(folder.profileId.value, "new")
+            },
+            upsertProfile = { entity -> vaultIds[entity.profileId] = entity },
+            deleteProfile = { id -> vaultIds.remove(id) },
+            resetQueueSelection = {},
+        )
+        val summary = syncer.sync(
+            folders = listOf(folder("New-A"), folder("Broken-1")),
+            replaceExisting = true,
+        )
+        assertEquals(1, summary.importedCount)
+        assertEquals(listOf("Broken-1"), summary.failedFolders)
+        assertEquals(0, summary.removedCount)
+        assertEquals(setOf("Old-1", "Old-2", "New-A"), vaultIds.keys)
+    }
+
+    @Test
+    fun cancellationIsRethrownAndDeletesNothing() = runBlocking {
+        val vaultIds = linkedMapOf("Old-1" to entity("Old-1", "h1"))
+        val syncer = ProfileFolderSyncer(
+            listExistingIds = { vaultIds.keys.toList() },
+            importOne = { throw CancellationException("stop") },
+            upsertProfile = { entity -> vaultIds[entity.profileId] = entity },
+            deleteProfile = { id -> vaultIds.remove(id) },
+            resetQueueSelection = {},
+        )
+        var thrown = false
+        try {
+            syncer.sync(folders = listOf(folder("New-A")), replaceExisting = true)
+        } catch (_: CancellationException) {
+            thrown = true
+        }
+        assertTrue(thrown)
+        assertEquals(setOf("Old-1"), vaultIds.keys)
     }
 
     private fun folder(name: String): DiscoveredProfileFolder {

@@ -20,7 +20,7 @@ import java.nio.file.Files
 
 class RecoveryManagerTest {
     @Test
-    fun failureBeforeProfileSwapDoesNotStopOrCaptureTheUserGame() = runBlocking {
+    fun failureBeforeProfileSwapCapturesScreenshotButDoesNotStopOrRollback() = runBlocking {
         val operations = mutableListOf<String>()
         val manager = SafeRecoveryManager(
             gameController = fakeGameController(operations),
@@ -33,7 +33,7 @@ class RecoveryManagerTest {
 
         val result = manager.recover(context(swapResult = null))
 
-        assertEquals(emptyList<String>(), operations)
+        assertEquals(listOf("capture"), operations)
         assertFalse(result.rollbackAttempted)
         assertTrue(result.rollbackSucceeded)
     }
@@ -104,6 +104,45 @@ class RecoveryManagerTest {
             assertEquals(directory.canonicalFile, savedFile.parentFile?.canonicalFile)
             assertTrue(result.rollbackAttempted)
             assertTrue(result.rollbackSucceeded)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failureScreenshotUsesRawDeviceFrameNotNormalized() = runBlocking {
+        // Di emulator 720p screenshot error harus resolusi emulator apa
+        // adanya untuk kalibrasi, bukan hasil upscale ke 2340x1080.
+        val operations = mutableListOf<String>()
+        val directory = Files.createTempDirectory("finalslr-failure-raw").toFile()
+        try {
+            val manager = SafeRecoveryManager(
+                gameController = fakeGameController(operations),
+                frameSource = object : ScreenCapture {
+                    override suspend fun capture(): Bitmap {
+                        operations += "capture-normalized"
+                        return allocateStubBitmap()
+                    }
+                    override suspend fun captureRawDeviceFrame(): Bitmap {
+                        operations += "capture-raw"
+                        return allocateStubBitmap()
+                    }
+                },
+                rollback = ProfileRollback { true },
+                failureCaptureDirectory = directory,
+                bitmapWriter = { _, target -> target.writeBytes(byteArrayOf(1)) },
+            )
+            val result = manager.recover(
+                context(
+                    swapResult = SwapResult(
+                        ProfileId("dummy-001"),
+                        "a".repeat(64),
+                        "/backup/dummy.xml",
+                    ),
+                ),
+            )
+            assertEquals(listOf("capture-raw", "stop"), operations)
+            assertNotNull(result.screenshotPath)
         } finally {
             directory.deleteRecursively()
         }

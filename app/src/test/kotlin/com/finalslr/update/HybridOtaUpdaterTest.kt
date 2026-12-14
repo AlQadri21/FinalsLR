@@ -300,6 +300,92 @@ class HybridOtaUpdaterTest {
         }
     }
 
+    @Test
+    fun authorizationOnlySentToSameSchemeAndHostOnRedirect() {
+        assertTrue(OtaRedirectPolicy.shouldSendAuthorization(
+            "https://updates.example.com/manifest.json",
+            "https://updates.example.com/templates/a.png",
+        ))
+        assertFalse(OtaRedirectPolicy.shouldSendAuthorization(
+            "https://updates.example.com/manifest.json",
+            "https://cdn.example.net/templates/a.png",
+        ))
+        assertFalse(OtaRedirectPolicy.shouldSendAuthorization(
+            "https://updates.example.com/manifest.json",
+            "http://updates.example.com/templates/a.png",
+        ))
+        assertFalse(OtaRedirectPolicy.shouldSendAuthorization(
+            "https://updates.example.com/manifest.json",
+            "https://updates.example.com.evil.test/a.png",
+        ))
+    }
+
+    @Test
+    fun syncRejectsPackDowngradeButAllowsSameVersionResync() = runBlocking {
+        val tempDir = Files.createTempDirectory("finalslr-ota-downgrade").toFile()
+        try {
+            val settings = MemorySettingsStore(
+                UpdateSettings(serverUrl = "http://192.168.1.4:8787", installedPackVersion = 5),
+            )
+            val updater = HybridOtaUpdater(
+                httpClient = FakeHttpClient(emptyMap()),
+                templateRepository = TemplateRepository(File(tempDir, "tpl")),
+                remoteConfigStore = RemoteBotConfigStore(File(tempDir, "bot-config.json")),
+                settingsStore = settings,
+                rootShell = RecordingRootShell(),
+                otaApkDirectory = File(tempDir, "ota"),
+            )
+            var downgradeThrown = false
+            try {
+                updater.syncBotPack(UpdateManifest(4, "", null, emptyList(), null))
+            } catch (_: IllegalArgumentException) {
+                downgradeThrown = true
+            }
+            assertTrue(downgradeThrown)
+            assertEquals(5, settings.load().installedPackVersion)
+            // Re-sync versi sama boleh.
+            val resync = updater.syncBotPack(UpdateManifest(5, "", null, emptyList(), null))
+            assertEquals(5, resync.packVersion)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun manifestRejectsDuplicateTemplateIdsAndOversizedStaging() {
+        val tempDir = Files.createTempDirectory("finalslr-ota-staging").toFile()
+        try {
+            val updater = HybridOtaUpdater(
+                httpClient = FakeHttpClient(emptyMap()),
+                templateRepository = TemplateRepository(File(tempDir, "tpl")),
+                remoteConfigStore = RemoteBotConfigStore(File(tempDir, "bot-config.json")),
+                settingsStore = MemorySettingsStore(UpdateSettings(serverUrl = "http://192.168.1.4:8787")),
+                rootShell = RecordingRootShell(),
+                otaApkDirectory = File(tempDir, "ota"),
+            )
+            val hash = "a".repeat(64)
+            fun tpl(id: String, size: Long = 10L) =
+                """{"id":"$id","displayProfile":"2340x1080","path":"/templates/2340x1080/$id.png","sha256":"$hash","sizeBytes":$size}"""
+            assertThrows<IllegalArgumentException> {
+                updater.parseManifest(
+                    """{"packVersion":1,"templates":[${tpl("dup")},${tpl("dup")}]}""",
+                )
+            }
+            // Total deklarasi > 64 MiB ditolak sebelum unduhan.
+            val many = (1..17).joinToString(",") { tpl("t$it", 4L * 1024 * 1024) }
+            assertThrows<IllegalArgumentException> {
+                updater.parseManifest("""{"packVersion":1,"templates":[$many]}""")
+            }
+            // Jumlah > 256 ditolak.
+            val tooMany = (1..257).joinToString(",") { tpl("x$it") }
+            assertThrows<IllegalArgumentException> {
+                updater.parseManifest("""{"packVersion":1,"templates":[$tooMany]}""")
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
     private class MemorySettingsStore(private var value: UpdateSettings) : UpdateSettingsStore {
         override fun load(): UpdateSettings = value
         override fun save(settings: UpdateSettings) {
@@ -310,7 +396,7 @@ class HybridOtaUpdaterTest {
     private class FakeHttpClient(
         private val responses: Map<String, ByteArray>,
     ) : UpdateHttpClient {
-        override suspend fun getBytes(url: String, bearerToken: String?, maxBytes: Long): ByteArray =
+        override suspend fun getBytes(url: String, bearerToken: String?, maxBytes: Long, basePath: String?): ByteArray =
             responses[url] ?: error("404: $url")
 
         override suspend fun downloadToFile(
@@ -318,6 +404,7 @@ class HybridOtaUpdaterTest {
             bearerToken: String?,
             destination: File,
             maxBytes: Long,
+            basePath: String?,
         ): Long {
             val data = responses[url] ?: error("404: $url")
             destination.writeBytes(data)

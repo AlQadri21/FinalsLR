@@ -4,7 +4,9 @@ import com.finals.lr.automation.template.TemplateAction
 import com.finals.lr.data.db.ProfileDao
 import com.finals.lr.data.db.ProfileEntity
 import com.finals.lr.data.db.RunLedger
+import com.finals.lr.automation.bot.BotActivity
 import com.finals.lr.domain.model.AutomationState
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.model.RunResult
 import com.finals.lr.domain.model.ScreenPoint
@@ -161,6 +163,55 @@ class TaskWorkerTest {
             listOf(ProfileId("p-1") to "NETWORK_ERROR", ProfileId("p-2") to "NETWORK_ERROR"),
             summary.failedProfiles,
         )
+    }
+
+    @Test
+    fun scheduledBatchForcesNewWhenLocalModeIsReroll() = runBlocking {
+        BotActivity.clearForTest()
+        val executed = mutableListOf<ProfileId>()
+        val worker = TaskWorker(
+            queue = ProfileQueue(FakeProfileDao(listOf(profile("p-1"))), FakeLedger()),
+            runner = object : TaskRunner {
+                override fun run(profileId: ProfileId, definitions: List<TaskDefinition>): Flow<RunEvent> = flow {
+                    executed += profileId
+                    emit(RunEvent.Completed(profileId))
+                }
+            },
+            taskDefinitions = { listOf(dummyTask()) },
+            localDate = { DATE },
+            scheduledModeProvider = { BotMode.REROLL },
+        )
+        val summary = worker.runScheduledBatch()
+        // Jadwal memaksa NEW: batch jalan, mode lokal REROLL diabaikan.
+        assertEquals(null, summary.rejectionCode)
+        assertEquals(listOf(ProfileId("p-1")), executed)
+        assertFalse(BotActivity.isRunning.value)
+    }
+
+    @Test
+    fun scheduledBatchRejectsWhenOverlayBotAlreadyRunning() = runBlocking {
+        BotActivity.clearForTest()
+        assertTrue(BotActivity.tryAcquire("overlay"))
+        try {
+            val executed = mutableListOf<ProfileId>()
+            val worker = TaskWorker(
+                queue = ProfileQueue(FakeProfileDao(listOf(profile("p-1"))), FakeLedger()),
+                runner = object : TaskRunner {
+                    override fun run(profileId: ProfileId, definitions: List<TaskDefinition>): Flow<RunEvent> = flow {
+                        executed += profileId
+                        emit(RunEvent.Completed(profileId))
+                    }
+                },
+                taskDefinitions = { listOf(dummyTask()) },
+                localDate = { DATE },
+                scheduledModeProvider = { BotMode.NEW },
+            )
+            val summary = worker.runScheduledBatch()
+            assertEquals("BOT_ALREADY_RUNNING", summary.rejectionCode)
+            assertTrue(executed.isEmpty())
+        } finally {
+            BotActivity.clearForTest()
+        }
     }
 
     private fun dummyTask() = TaskDefinition(

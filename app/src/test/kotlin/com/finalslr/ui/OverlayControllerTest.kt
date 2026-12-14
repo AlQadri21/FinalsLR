@@ -1,5 +1,6 @@
 package com.finals.lr.ui
 
+import com.finals.lr.automation.bot.BotActivity
 import com.finals.lr.domain.model.AutomationState
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.model.ScreenPoint
@@ -27,9 +28,25 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class OverlayControllerTest {
+    @Before fun setUpGate() = BotActivity.clearForTest()
+    @After fun tearDownGate() = BotActivity.clearForTest()
+
+    @Test
+    fun startRejectedWhileScheduledBotHoldsGate() = runBlocking {
+        val harness = OverlayHarness()
+        assertTrue(BotActivity.tryAcquire("jadwal"))
+        val state = harness.controller.dispatch(OverlayAction.Start)
+        assertEquals("BOT_ALREADY_RUNNING", state.lastError)
+        assertFalse(state.isRunning)
+        assertEquals(0, harness.runner.calls)
+        Unit
+    }
+
     @Test
     fun previousAndNextAreRejectedWhileTaskIsRunning() = runBlocking {
         val harness = OverlayHarness(blockRunner = true)
@@ -499,7 +516,9 @@ class OverlayControllerTest {
         private val events: List<RunEvent>,
     ) : TaskRunner {
         var cancelled = false
+        var calls = 0
         override fun run(profileId: ProfileId, definitions: List<TaskDefinition>): Flow<RunEvent> = flow {
+            calls++
             try {
                 events.forEach { emit(it) }
                 if (block) awaitCancellation()

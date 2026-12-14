@@ -51,6 +51,22 @@ class RawScreencapDecoderTest {
         assertNull(RawScreencapDecoder.parseHeader(zeroWidth))
     }
 
+    @Test
+    fun parsesHeaderWhenBackingBufferIsLargerThanFileLength() {
+        val frame = makeRawFrame(4, 3, format = 1, headerInts = 4)
+        val oversizedBuffer = ByteArray(frame.size + 64)
+        frame.copyInto(oversizedBuffer, destinationOffset = 0)
+
+        val header = RawScreencapDecoder.parseHeader(oversizedBuffer, frame.size)
+
+        assertNotNull(header)
+        assertEquals(4, header!!.width)
+        assertEquals(3, header.height)
+        assertEquals(4 * 3 * 4, header.pixelByteCount)
+        assertNull(RawScreencapDecoder.parseHeader(frame, length = oversizedBuffer.size))
+        assertNull(RawScreencapDecoder.parseHeader(oversizedBuffer, length = 15))
+    }
+
     private fun makeRawFrame(width: Int, height: Int, format: Int, headerInts: Int): ByteArray {
         val headerSize = headerInts * 4
         val pixelBytes = width * height * 4
