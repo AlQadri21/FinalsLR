@@ -232,7 +232,7 @@ class CalibrationActivity : Activity() {
                 renderPreview()
                 toast("Screenshot ${bitmap.width}×${bitmap.height} siap. Geser pada pratinjau untuk memilih tombol.")
             }.onFailure { error ->
-                toast("Gagal menangkap layar: ${error.message ?: "periksa izin root Magisk"}")
+                toast("Gagal menangkap layar: ${error.message ?: "periksa izin root"}")
             }
         }
     }

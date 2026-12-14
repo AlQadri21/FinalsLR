@@ -12,6 +12,9 @@ import java.time.LocalDate
 class ProfileQueue(
     private val profileDao: ProfileDao,
     private val runLedger: RunLedger,
+    /** Akun dicentang NEW + urutannya; null = belum pernah diatur (migrasi). */
+    private val checkedIdsProvider: () -> List<String>? = { null },
+    private val skipDoneTodayProvider: () -> Boolean = { true },
 ) : com.finals.lr.ui.overlay.ProfileQueue {
     private val mutex = Mutex()
     private var activeDate: LocalDate? = null
@@ -30,13 +33,17 @@ class ProfileQueue(
             activeDate = date
             dispatchedIds.clear()
         }
-        val enabled = enabledProfiles()
+        val skipDone = skipDoneTodayProvider()
+        val completed = mutableSetOf<String>()
+        for (profile in profileDao.getAll()) {
+            val id = ProfileId(profile.profileId)
+            if (TaskType.entries.all { runLedger.isComplete(id, date, it) }) completed += profile.profileId
+        }
+        val enabled = orderedProfiles(completed, skipDone)
         for ((index, profile) in enabled.withIndex()) {
             if (profile.profileId in dispatchedIds) continue
             val id = ProfileId(profile.profileId)
-            val incomplete = TaskType.entries.any { taskType ->
-                !runLedger.isComplete(id, date, taskType)
-            }
+            val incomplete = !skipDone || profile.profileId !in completed
             if (incomplete) {
                 dispatchedIds += profile.profileId
                 currentProfileId = id
@@ -91,7 +98,32 @@ class ProfileQueue(
     }
 
     private suspend fun enabledProfiles(): List<ProfileEntity> =
-        profileDao.getAll()
-            .filter { it.enabled }
-            .sortedBy { it.profileId }
+        orderedProfiles(emptySet(), skipDoneToday = false)
+
+    private suspend fun orderedProfiles(completed: Set<String>, skipDoneToday: Boolean): List<ProfileEntity> =
+        selectOrdered(profileDao.getAll(), checkedIdsProvider(), completed, skipDoneToday)
+
+    companion object {
+        /**
+         * Antrean NEW = akun dicentang sesuai urutan centang (termasuk yang
+         * nonaktif di Profil, sesuai janji UI "dicentang = ikut").
+         * [checkedIds] null/kosong = belum pernah diatur: fallback profil
+         * aktif urut id agar jadwal lama tidak berhenti total.
+         * skipDoneToday=false berarti akun selesai hari ini tetap diulang.
+         */
+        fun selectOrdered(
+            profiles: List<ProfileEntity>,
+            checkedIds: List<String>?,
+            completedIds: Set<String>,
+            skipDoneToday: Boolean,
+        ): List<ProfileEntity> {
+            val byId = profiles.associateBy { it.profileId }
+            val ordered = if (checkedIds.isNullOrEmpty()) {
+                profiles.filter { it.enabled }.sortedBy { it.profileId }
+            } else {
+                checkedIds.distinct().mapNotNull { byId[it] }
+            }
+            return if (skipDoneToday) ordered.filter { it.profileId !in completedIds } else ordered
+        }
+    }
 }

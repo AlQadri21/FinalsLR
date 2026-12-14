@@ -5,14 +5,26 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.finals.lr.platform.root.CaptureScreen
 import com.finals.lr.platform.root.CaptureScreenRaw
+import com.finals.lr.domain.model.ActiveDisplayMapping
+import com.finals.lr.domain.model.DisplayMapping
 import com.finals.lr.domain.model.DisplayProfiles
 import com.finals.lr.platform.root.RootShell
 import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.util.UUID
 
 interface ScreenCapture {
+    /** Frame ternormalisasi ke kanvas kanonik HP (2340x1080/1080x2340). */
     suspend fun capture(): Bitmap
+
+    /**
+     * Frame perangkat apa adanya tanpa normalisasi. Untuk screenshot
+     * error: di emulator harus 1280x720/720x1280 asli supaya bisa
+     * dipakai kalibrasi, bukan hasil upscale. Di HP identik dengan
+     * [capture] karena profil HP adalah kanvas kanonik itu sendiri.
+     */
+    suspend fun captureRawDeviceFrame(): Bitmap = capture()
 }
 
 internal data class RawScreencapHeader(
@@ -28,8 +40,8 @@ internal object RawScreencapDecoder {
     const val FORMAT_RGBX_8888 = 2
     private const val MAX_DIMENSION = 4096
 
-    fun parseHeader(bytes: ByteArray): RawScreencapHeader? {
-        if (bytes.size < 16) return null
+    fun parseHeader(bytes: ByteArray, length: Int = bytes.size): RawScreencapHeader? {
+        if (length < 16 || length > bytes.size) return null
         val width = readIntLe(bytes, 0)
         val height = readIntLe(bytes, 4)
         val format = readIntLe(bytes, 8)
@@ -37,7 +49,7 @@ internal object RawScreencapDecoder {
         if (format != FORMAT_RGBA_8888 && format != FORMAT_RGBX_8888) return null
 
         val pixelBytesLong = width.toLong() * height.toLong() * 4L
-        val headerSize = when (bytes.size.toLong()) {
+        val headerSize = when (length.toLong()) {
             pixelBytesLong + 16L -> 16
             pixelBytesLong + 12L -> 12
             else -> return null
@@ -62,7 +74,11 @@ class RootScreenCapture(
     context: Context,
     private val rootShell: RootShell,
     private val preferRawCapture: Boolean = false,
+    private val onProfileChanged: (DisplayMapping) -> Unit = {},
 ) : ScreenCapture {
+
+    @Volatile
+    private var lastProfileName: String? = null
     private val captureDirectory: File = File(
         requireNotNull(context.getExternalFilesDir(null)) {
             "App-specific external storage is unavailable"
@@ -72,16 +88,36 @@ class RootScreenCapture(
 
     @Volatile
     private var rawSupported = true
+    private val rawBufferLock = Any()
+    private var rawBuffer: ByteArray = ByteArray(0)
 
-    override suspend fun capture(): Bitmap {
+    override suspend fun capture(): Bitmap =
+        normalizeToDisplayProfile(captureDeviceFrame())
+
+    override suspend fun captureRawDeviceFrame(): Bitmap = captureDeviceFrame()
+
+    private suspend fun captureDeviceFrame(): Bitmap {
         require(captureDirectory.isDirectory || captureDirectory.mkdirs()) {
             "Could not create app-specific capture directory"
         }
-        if (preferRawCapture && rawSupported) {
-            captureRawOrNull()?.let { return normalizeToDisplayProfile(it) }
-            rawSupported = false
+        val frame = if (preferRawCapture && rawSupported) {
+            captureRawOrNull() ?: run {
+                rawSupported = false
+                capturePng()
+            }
+        } else {
+            capturePng()
         }
-        return normalizeToDisplayProfile(capturePng())
+        // Deteksi profil dari ukuran frame asli: HP identity, emulator
+        // 1280x720/720x1280 dipetakan ke kanvas kanonik. Log hanya saat
+        // profil berubah supaya log rapi tidak banjir.
+        ActiveDisplayMapping.observeFrame(frame.width, frame.height)?.let { mapping ->
+            if (mapping.profileName != lastProfileName) {
+                lastProfileName = mapping.profileName
+                onProfileChanged(mapping)
+            }
+        }
+        return frame
     }
 
     private suspend fun captureRawOrNull(): Bitmap? {
@@ -94,16 +130,33 @@ class RootScreenCapture(
             if (!result.succeeded || !rawFile.isFile) {
                 return null
             }
-            val bytes = rawFile.readBytes()
-            val header = RawScreencapDecoder.parseHeader(bytes) ?: return null
-            val bitmap = Bitmap.createBitmap(header.width, header.height, Bitmap.Config.ARGB_8888)
-            bitmap.copyPixelsFromBuffer(
-                ByteBuffer.wrap(bytes, header.headerSize, header.pixelByteCount),
-            )
-            if (header.format == RawScreencapDecoder.FORMAT_RGBX_8888) {
-                bitmap.setHasAlpha(false)
+            val fileLenLong = rawFile.length()
+            if (fileLenLong < 16L || fileLenLong > MAX_RAW_CAPTURE_BYTES) {
+                return null
             }
-            return bitmap
+            val fileLen = fileLenLong.toInt()
+            synchronized(rawBufferLock) {
+                if (rawBuffer.size < fileLen) {
+                    rawBuffer = ByteArray(fileLen)
+                }
+                var offset = 0
+                FileInputStream(rawFile).use { input ->
+                    while (offset < fileLen) {
+                        val read = input.read(rawBuffer, offset, fileLen - offset)
+                        if (read <= 0) return null
+                        offset += read
+                    }
+                }
+                val header = RawScreencapDecoder.parseHeader(rawBuffer, fileLen) ?: return null
+                val bitmap = Bitmap.createBitmap(header.width, header.height, Bitmap.Config.ARGB_8888)
+                bitmap.copyPixelsFromBuffer(
+                    ByteBuffer.wrap(rawBuffer, header.headerSize, header.pixelByteCount),
+                )
+                if (header.format == RawScreencapDecoder.FORMAT_RGBX_8888) {
+                    bitmap.setHasAlpha(false)
+                }
+                return bitmap
+            }
         } finally {
             rawFile.delete()
         }
@@ -126,9 +179,11 @@ class RootScreenCapture(
     }
 
     /**
-     * Samakan semua frame aspek 13:6 ke layar target (1080x2340 / 2340x1080)
-     * supaya template, ROI, OCR, dan koordinat tap selalu satu bahasa.
-     * Frame aspek lain dibiarkan apa adanya dan akan ditolak matcher.
+     * Samakan frame profil dikenal ke kanvas kanonik HP (1080x2340 /
+     * 2340x1080) supaya template, ROI, OCR, dan koordinat tap selalu
+     * satu bahasa. Emulator 1280x720/720x1280 di-stretch anisotropik;
+     * tap dipetakan balik oleh RootInputController. Frame ukuran
+     * tidak dikenal dibiarkan apa adanya dan akan ditolak matcher.
      */
     private fun normalizeToDisplayProfile(frame: Bitmap): Bitmap {
         if (DisplayProfiles.isTargetSize(frame.width, frame.height)) return frame
@@ -141,5 +196,6 @@ class RootScreenCapture(
 
     private companion object {
         const val CAPTURE_DIRECTORY_NAME = "captures"
+        const val MAX_RAW_CAPTURE_BYTES = 64L * 1024L * 1024L
     }
 }

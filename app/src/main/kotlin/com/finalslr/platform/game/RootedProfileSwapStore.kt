@@ -30,6 +30,17 @@ class RootedProfileSwapStore(
         executeChecked(BackupActiveProfile(backupPath))
         val backupHash = sha256(backupPath)
         check(originalHash == backupHash) { "Backup hash verification failed" }
+        // Prune backup swap lama: simpan 10 terbaru (+sidecar-nya).
+        runCatching {
+            val backups = backupDirectory.listFiles()
+                ?.filter { it.isFile && it.name.startsWith("backup-") && it.name.endsWith(".xml") }
+                ?.sortedByDescending { it.lastModified() }.orEmpty()
+            backups.drop(10).forEach { old ->
+                old.delete()
+                File(backupDirectory, old.name + ".trident.bak").delete()
+                File(backupDirectory, old.name + ".cocos.bak").delete()
+            }
+        }
         return backupPath
     }
 

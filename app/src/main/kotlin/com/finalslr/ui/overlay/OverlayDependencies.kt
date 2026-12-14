@@ -1,6 +1,8 @@
 package com.finals.lr.ui.overlay
 
+import com.finals.lr.automation.bot.NewConfig
 import com.finals.lr.automation.bot.PassiveTermsWatcher
+import com.finals.lr.automation.bot.RerollFeatureConfig
 import com.finals.lr.domain.runner.BotPacingConfig
 import com.finals.lr.domain.runner.TaskDefinition
 import com.finals.lr.domain.model.BotMode
@@ -22,6 +24,9 @@ data class OverlayDependencies(
     val postSwapLaunchDelayMsProvider: () -> Long = { 0L },
     val modeProvider: () -> BotMode = { BotMode.NEW },
     val passiveTermsWatcherFactory: ((isBusy: () -> Boolean) -> PassiveTermsWatcher)? = null,
+    /** Setting turunan fitur aktif, untuk pill/panel overlay (v0.7.18). */
+    val newConfigProvider: () -> NewConfig = { NewConfig() },
+    val rerollConfigProvider: () -> RerollFeatureConfig = { RerollFeatureConfig() },
 )
 
 fun interface OverlayDependenciesFactory {

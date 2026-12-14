@@ -37,8 +37,10 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import com.finals.lr.R
+import com.finals.lr.automation.bot.BotActivity
 import com.finals.lr.automation.bot.BotLog
 import com.finals.lr.domain.model.AutomationState
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.ui.common.UiKit
 import com.finals.lr.ui.setup.SetupActivity
 import kotlinx.coroutines.CancellationException
@@ -80,7 +82,10 @@ class FloatingOverlayService : Service() {
     private var userHidden = false
     private var wasBotActive = false
     private var wasRunActive = false
+    private var lastRenderedState: OverlayState? = null
     private var runStartedAtMs = 0L
+    private var rerollConfirmArmedUntilMs = 0L
+    private var pendingStartReroll = false
 
     private val timerTick = object : Runnable {
         override fun run() {
@@ -107,6 +112,9 @@ class FloatingOverlayService : Service() {
             val deps = OverlayRuntime.create(serviceScope)
             overlayDependencies = deps
             controller = OverlayController(deps)
+            BotActivity.registerStopHandler("overlay") {
+                serviceScope.launch { controller?.dispatch(OverlayAction.Stop) }
+            }
         } catch (_: IllegalStateException) {
             stopSelf()
             return
@@ -114,6 +122,10 @@ class FloatingOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP_BOT) {
+            BotActivity.requestStop("notifikasi")
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             ACTION_HIDE -> {
                 userHidden = true
@@ -123,9 +135,11 @@ class FloatingOverlayService : Service() {
             }
             ACTION_SHOW -> {
                 userHidden = false
-                rootContainer?.visibility = View.VISIBLE
+                // Jangan munculkan di tengah Terms (gate sedang menahan).
+                rootContainer?.visibility = if (gateBlackoutHidden) View.INVISIBLE else View.VISIBLE
                 BotLog.log("OVERLAY", "Overlay ditampilkan (ON)")
             }
+            ACTION_START_REROLL -> pendingStartReroll = true
         }
         if (controller == null) {
             stopSelf(startId)
@@ -135,7 +149,14 @@ class FloatingOverlayService : Service() {
         if (Settings.canDrawOverlays(this)) attachOverlay()
         observeState()
         startPassiveTermsWatcher()
-        serviceScope.launch { controller?.initialize() }
+        serviceScope.launch {
+            controller?.initialize()
+            if (pendingStartReroll) {
+                pendingStartReroll = false
+                // Konfirmasi eksplisit sudah dilakukan di halaman Kontrol.
+                controller?.dispatch(OverlayAction.ToggleBot)
+            }
+        }
         return START_NOT_STICKY
     }
 
@@ -151,6 +172,7 @@ class FloatingOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder = LocalBinder()
 
     override fun onDestroy() {
+        BotActivity.unregisterStopHandler("overlay")
         isRunning = false
         BotLog.log("OVERLAY", "Layanan overlay berhenti")
         OverlayVisibilityGate.unregister()
@@ -245,7 +267,7 @@ class FloatingOverlayService : Service() {
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(40)
+            minimumHeight = dp(48)
             setPadding(dp(12), dp(8), dp(14), dp(8))
             background = UiKit.roundedDrawable(
                 fillColor = UiKit.OVERLAY_BG,
@@ -300,7 +322,7 @@ class FloatingOverlayService : Service() {
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(36)
+            minimumHeight = dp(48)
         }
         val dragArea = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -318,7 +340,7 @@ class FloatingOverlayService : Service() {
         }
         val badge = TextView(this).apply {
             text = getString(R.string.badge_idle)
-            textSize = 10f
+            textSize = 11f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(UiKit.TEXT_SECONDARY)
             background = UiKit.roundedDrawable(UiKit.BG_SURFACE_ELEVATED, 999, this@FloatingOverlayService)
@@ -378,12 +400,12 @@ class FloatingOverlayService : Service() {
             ellipsize = TextUtils.TruncateAt.MIDDLE
         }
         val statusLine = TextView(this).apply {
-            text = "Siap · pilih Pakai atau Bot"
+            text = "Siap"
             textSize = 11f
             fontFeatureSettings = "tnum"
             setTextColor(UiKit.TEXT_SECONDARY)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            maxLines = 4
+            setLineSpacing(0f, 1.15f)
             setPadding(0, dp(2), 0, 0)
         }
         profileTitleView = profileTitle
@@ -460,8 +482,20 @@ class FloatingOverlayService : Service() {
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             stateListAnimator = null
             setPadding(dp(8), 0, dp(8), 0)
-            attachGatedClick(this, "Nyalakan bot otomatis berurutan ke akun berikutnya", checkGate = false) {
-                dispatch(OverlayAction.ToggleBot)
+            attachGatedClick(this, "Mulai atau hentikan bot sesuai mode", checkGate = false) {
+                val st = controller?.state?.value
+                val mode = st?.featureMode ?: overlayDependencies?.modeProvider?.invoke() ?: BotMode.NEW
+                val running = st?.isRunning == true || st?.isBotActive == true
+                if (!running && mode == BotMode.REROLL && SystemClock.elapsedRealtime() > rerollConfirmArmedUntilMs) {
+                    rerollConfirmArmedUntilMs = SystemClock.elapsedRealtime() + 10_000L
+                    Toast.makeText(this@FloatingOverlayService,
+                        "REROLL akan reset sesi game saat ini. Ketuk Mulai REROLL sekali lagi untuk lanjut.",
+                        Toast.LENGTH_LONG).show()
+                    BotLog.log("REROLL", "Konfirmasi reset sesi diminta dari overlay")
+                } else {
+                    rerollConfirmArmedUntilMs = 0L
+                    dispatch(OverlayAction.ToggleBot)
+                }
             }
         }
         applyInlineIconButtonVisual(
@@ -472,17 +506,17 @@ class FloatingOverlayService : Service() {
             fillColor = UiKit.ACCENT_MUTED,
             strokeColor = UiKit.ACCENT_STROKE,
             radiusDp = 10,
-            label = "Bot: OFF",
-            description = "Nyalakan bot otomatis berurutan ke akun berikutnya",
+            label = FeatureOverlayState.startLabel(overlayDependencies?.modeProvider?.invoke() ?: BotMode.NEW, running = false),
+            description = "Mulai bot sesuai mode yang dipilih",
         )
         botToggleBtn = botBtn
         primaryRow.addView(
             switchBtn,
-            LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) },
         )
         primaryRow.addView(
             botBtn,
-            LinearLayout.LayoutParams(0, dp(44), 1.15f),
+            LinearLayout.LayoutParams(0, dp(48), 1.15f),
         )
         card.addView(primaryRow)
 
@@ -541,11 +575,11 @@ class FloatingOverlayService : Service() {
         )
         utilityRow.addView(
             restartBtn,
-            LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(8) },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) },
         )
         utilityRow.addView(
             setupBtn,
-            LinearLayout.LayoutParams(0, dp(36), 1f),
+            LinearLayout.LayoutParams(0, dp(48), 1f),
         )
         card.addView(utilityRow)
 
@@ -562,7 +596,7 @@ class FloatingOverlayService : Service() {
         miniPillView?.visibility = if (isExpanded) View.GONE else View.VISIBLE
         controlCardView?.visibility = if (isExpanded) View.VISIBLE else View.GONE
         if (rootContainer != null) {
-            rootContainer?.visibility = if (gateBlackoutHidden) View.INVISIBLE else View.VISIBLE
+            rootContainer?.visibility = when { userHidden -> View.GONE; gateBlackoutHidden -> View.INVISIBLE; else -> View.VISIBLE }
         }
     }
 
@@ -578,11 +612,12 @@ class FloatingOverlayService : Service() {
             controller?.state?.collect { state ->
                 renderOverlayState(state)
                 val notification = buildNotification(
-                    when {
+                    content = when {
                         state.isBotActive -> "Bot ON · ${readableState(state)}"
                         state.isRunning -> "Proses aktif · ${readableState(state)}"
                         else -> "Kontrol mengambang siap"
                     },
+                    botRunning = state.isRunning || state.isBotActive,
                 )
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
             }
@@ -602,13 +637,23 @@ class FloatingOverlayService : Service() {
     }
 
     private fun renderOverlayState(state: OverlayState) {
+        // State sama tidak di-render ulang: hindari relayout/redraw
+        // berulang yang ikut membuat overlay terasa kedip.
+        if (state == lastRenderedState) return
+        lastRenderedState = state
         val rawName = state.profileId?.value ?: getString(R.string.profile_none)
         val numberedTitle = if (state.queuePosition > 0) {
             "#${state.queuePosition} · $rawName"
         } else {
             rawName
         }
-        profileTitleView?.text = numberedTitle
+        // Hierarki status > judul (v0.7.18): saat fitur jalan, judul panel
+        // adalah status fitur (pill per fitur), bukan nama profil saja.
+        profileTitleView?.text = if (state.featureMode != null && (state.isRunning || state.isBotActive)) {
+            state.featurePillText()
+        } else {
+            numberedTitle
+        }
 
         val phase = state.phase
         val badgeLabel = if (state.isBotActive && !state.isRunning) {
@@ -666,8 +711,8 @@ class FloatingOverlayService : Service() {
                     fillColor = UiKit.DANGER_BG,
                     strokeColor = UiKit.DANGER_STROKE,
                     radiusDp = 10,
-                    label = "Stop Bot",
-                    description = "Matikan bot otomatis",
+                    label = FeatureOverlayState.startLabel(state.featureMode ?: BotMode.NEW, running = true),
+                    description = "Hentikan bot yang sedang jalan",
                 )
                 state.isRunning -> applyInlineIconButtonVisual(
                     button = button,
@@ -677,7 +722,7 @@ class FloatingOverlayService : Service() {
                     fillColor = UiKit.DANGER_BG,
                     strokeColor = UiKit.DANGER_STROKE,
                     radiusDp = 10,
-                    label = "Batalkan",
+                    label = FeatureOverlayState.startLabel(state.featureMode ?: BotMode.NEW, running = true),
                     description = if (state.stopIsDeferred) getString(R.string.gate_stop_deferred) else "Batalkan proses aktif",
                 )
                 else -> applyInlineIconButtonVisual(
@@ -688,8 +733,8 @@ class FloatingOverlayService : Service() {
                     fillColor = UiKit.ACCENT_MUTED,
                     strokeColor = UiKit.ACCENT_STROKE,
                     radiusDp = 10,
-                    label = "Bot: OFF",
-                    description = "Nyalakan bot otomatis berurutan ke akun berikutnya",
+                    label = FeatureOverlayState.startLabel(overlayDependencies?.modeProvider?.invoke() ?: BotMode.NEW, running = false),
+                    description = "Mulai bot sesuai mode yang dipilih",
                 )
             }
         }
@@ -727,6 +772,8 @@ class FloatingOverlayService : Service() {
         statusLineView?.apply {
             text = when {
                 state.lastError != null -> readableError(state.lastError)
+                // Panel expanded hanya menampilkan setting turunan fitur aktif.
+                activeNow && state.featureMode != null -> state.featurePanelLines().joinToString("\n")
                 activeNow -> "${readableState(state)} · $elapsedText"
                 else -> readableState(state)
             }
@@ -740,6 +787,8 @@ class FloatingOverlayService : Service() {
         }
         pillLabelView?.text = when {
             state.lastError != null -> "Gagal · $numberedTitle"
+            // Pill mini hanya menampilkan fitur aktif + tahapnya.
+            activeNow && state.featureMode != null -> "${state.featurePillText()} · $elapsedText"
             activeNow -> "$phaseWord · $elapsedText · $numberedTitle"
             else -> numberedTitle
         }
@@ -796,7 +845,7 @@ class FloatingOverlayService : Service() {
         "TASKS_NOT_CONFIGURED" -> "Belum ada template (coba klik Pakai)"
         "TASK_RUNNING" -> "Tunggu proses selesai dulu"
         "NO_PROFILE_SELECTED" -> "Belum ada profil di brankas"
-        "ROOT_DENIED" -> "Izin root Magisk ditolak"
+        "ROOT_DENIED" -> "Izin root ditolak"
         "PERMISSION_DENIED" -> "Izin overlay belum aktif"
         "RUN_CANCELLED" -> "Proses dihentikan manual"
         "PROFILE_SWAP_FAILED" -> "Tukar gagal (akun lama dipulihkan)"
@@ -808,20 +857,20 @@ class FloatingOverlayService : Service() {
         "GIFTBOX_OPEN_TIMEOUT" -> "Gift Box gagal terbuka"
         "MID_TASK_LIST_NOT_CONFIGURED" -> "Mode MID belum siap: daftar tugas per hari belum diatur"
         "PROGRES_FLOW_NOT_CALIBRATED" -> "Mode PROGRES belum siap: alur belum terkalibrasi"
-        "REROLL_TARGET_NOT_FOUND" -> "Reroll selesai tanpa target Izuku/Katsuki/Shoto"
+        "REROLL_TARGET_NOT_FOUND" -> "Reroll selesai tanpa target yang dicari"
         "REROLL_SESSION_RESET_FAILED" -> "Reset sesi reroll gagal"
         "REROLL_BACKUP_FAILED" -> "Backup akun reroll gagal"
         "REROLL_PACK_EMPTY" -> "Pack reroll kosong"
         "REROLL_FAILED" -> "Reroll gagal"
         "ACCOUNT_LEVEL_UNKNOWN" -> "Indikator level akun tidak terbaca — akun dilewati"
         "YELLOW_ACCOUNT_RESTRICTED" -> "Akun kuning hanya boleh mode NEW"
-        else -> "Gagal: $code"
+        else -> com.finals.lr.automation.bot.ErrorText.human(code)
     }
 
     private fun readableState(state: OverlayState): String {
         state.lastError?.let { return readableError(it) }
         if (!state.isRunning && state.state == AutomationState.CHECK_ROOT) {
-            return "Siap · pilih Pakai atau Bot"
+            return "Siap · mode ${overlayDependencies?.modeProvider?.invoke()?.label ?: "NEW"} · pilih Pakai atau Mulai"
         }
         return when (state.state) {
             AutomationState.CHECK_ROOT -> "Memeriksa akses root…"
@@ -1000,8 +1049,8 @@ class FloatingOverlayService : Service() {
         background = UiKit.rippleDrawable(this@FloatingOverlayService, Color.TRANSPARENT, 8)
         stateListAnimator = null
         setPadding(0, 0, 0, 0)
-        layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-            marginStart = dp(2)
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+            marginStart = dp(8)
         }
         attachGatedClick(this, description, checkGate = false, click = onClick)
     }
@@ -1015,8 +1064,8 @@ class FloatingOverlayService : Service() {
         iconResId = iconResId,
         tintColor = UiKit.TEXT_PRIMARY,
         description = hint,
-        sizeDp = 40,
-        iconPaddingDp = 10,
+        sizeDp = 48,
+        iconPaddingDp = 14,
         fillColor = UiKit.BG_SURFACE_ELEVATED,
         strokeColor = UiKit.BORDER_SUBTLE,
         radiusDp = 10,
@@ -1079,8 +1128,11 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun buildNotification(content: String = "Kontrol otomatisasi FinalsLR"): Notification {
-        return Notification.Builder(this, CHANNEL_ID)
+    private fun buildNotification(
+        content: String = "Kontrol otomatisasi FinalsLR",
+        botRunning: Boolean = false,
+    ): Notification {
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("FinalsLR")
             .setContentText(content)
@@ -1094,7 +1146,21 @@ class FloatingOverlayService : Service() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
-            .build()
+        if (botRunning) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_stop),
+                    "Stop",
+                    PendingIntent.getService(
+                        this,
+                        1,
+                        Intent(this, FloatingOverlayService::class.java).setAction(ACTION_STOP_BOT),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                ).build(),
+            )
+        }
+        return builder.build()
     }
 
     private fun createNotificationChannel() {
@@ -1109,6 +1175,8 @@ class FloatingOverlayService : Service() {
     companion object {
         const val ACTION_HIDE = "com.finals.lr.overlay.HIDE"
         const val ACTION_SHOW = "com.finals.lr.overlay.SHOW"
+        const val ACTION_STOP_BOT = "com.finals.lr.overlay.STOP_BOT"
+        const val ACTION_START_REROLL = "com.finals.lr.overlay.START_REROLL"
 
         @Volatile
         var isRunning: Boolean = false

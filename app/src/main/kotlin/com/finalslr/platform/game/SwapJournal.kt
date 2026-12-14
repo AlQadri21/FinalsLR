@@ -42,10 +42,20 @@ class FileSwapJournal(
 
     override suspend fun pending(): PendingSwap? {
         if (!journalFile.isFile) return null
-        val properties = Properties().apply { journalFile.inputStream().use(::load) }
-        val profileId = properties.getProperty(PROFILE_ID) ?: return null
-        val activePath = properties.getProperty(ACTIVE_PATH) ?: return null
-        val backupPath = properties.getProperty(BACKUP_PATH) ?: return null
+        val properties = try {
+            Properties().apply { journalFile.inputStream().use(::load) }
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "Journal swap korup di ${journalFile.name}; periksa manual sebelum swap berikutnya",
+                error,
+            )
+        }
+        val profileId = properties.getProperty(PROFILE_ID)
+        val activePath = properties.getProperty(ACTIVE_PATH)
+        val backupPath = properties.getProperty(BACKUP_PATH)
+        check(!profileId.isNullOrBlank() && !activePath.isNullOrBlank() && !backupPath.isNullOrBlank()) {
+            "Journal swap korup (field kosong) di ${journalFile.name}; periksa manual sebelum swap berikutnya"
+        }
         return PendingSwap(ProfileId(profileId), activePath, backupPath)
     }
 

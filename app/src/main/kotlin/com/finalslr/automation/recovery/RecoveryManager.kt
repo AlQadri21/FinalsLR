@@ -24,6 +24,7 @@ class SafeRecoveryManager(
     private val frameSource: ScreenCapture,
     private val rollback: ProfileRollback,
     private val failureCaptureDirectory: File? = null,
+    private val onFailureScreenshot: (String) -> Unit = {},
     private val bitmapWriter: (Bitmap, File) -> Unit = { bitmap, target ->
         FileOutputStream(target).use { stream ->
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
@@ -34,15 +35,20 @@ class SafeRecoveryManager(
     },
 ) : RecoveryManager {
     override suspend fun recover(context: RunnerRecoveryContext): RecoveryResult {
-        val swap = context.swapResult ?: return RecoveryResult(false, true)
+        val swap = context.swapResult
+        // Screenshot gagal selalu diambil, walau swap tidak terjadi.
         val savedScreenshotPath = runCatching {
-            val frame = frameSource.capture()
+            // Frame perangkat apa adanya: di emulator screenshot error
+            // harus 1280x720/720x1280 asli untuk kalibrasi, bukan
+            // upscale kanvas HP. Di HP hasilnya identik.
+            val frame = frameSource.captureRawDeviceFrame()
             try {
                 persistFailureScreenshot(frame, context)
             } finally {
                 runCatching { if (!frame.isRecycled) frame.recycle() }
             }
         }.getOrNull()
+        if (swap == null) return RecoveryResult(false, true, savedScreenshotPath)
 
         val stopped = runCatching {
             gameController.stop()
@@ -69,6 +75,13 @@ class SafeRecoveryManager(
         return try {
             bitmapWriter(frame, temporary)
             check(temporary.renameTo(destination)) { "Could not save failure screenshot" }
+            onFailureScreenshot(
+                "screenshot-error berkas=$fileName ukuran=${frame.width}x${frame.height} " +
+                    "state=${context.state.name.lowercase()} error=${context.errorCode}",
+            )
+            // Simpan 20 screenshot gagal terakhir saja.
+            directory.listFiles()?.filter { it.isFile && it.name.endsWith(".png") }
+                ?.sortedByDescending { it.lastModified() }?.drop(20)?.forEach { it.delete() }
             destination.canonicalPath
         } finally {
             if (temporary.exists()) temporary.delete()

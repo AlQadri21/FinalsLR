@@ -45,7 +45,7 @@ enum class BotMode(
     ),
     REROLL(
         label = "REROLL",
-        description = "Reroll akun baru mencari Izuku/Katsuki/Shoto (pack 2340x1080)",
+        description = "Reroll akun baru mencari target di TARGET REROLL (pack 2340x1080)",
         runnable = true,
         blockedReasonCode = null,
         allowsBattle = true,

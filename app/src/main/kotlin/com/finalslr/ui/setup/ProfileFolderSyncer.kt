@@ -1,6 +1,7 @@
 package com.finals.lr.ui.setup
 
 import com.finals.lr.data.db.ProfileEntity
+import kotlinx.coroutines.CancellationException
 
 internal class ProfileFolderSyncer(
     private val listExistingIds: suspend () -> List<String>,
@@ -18,20 +19,23 @@ internal class ProfileFolderSyncer(
         val failed = mutableListOf<String>()
 
         folders.forEach { folder ->
-            val outcome = runCatching {
+            try {
                 val entity = importOne(folder)
                 upsertProfile(entity)
-                entity.profileId
-            }
-            outcome.onSuccess { id ->
-                importedIds += id
-            }.onFailure {
+                importedIds += entity.profileId
+            } catch (cancelled: CancellationException) {
+                // Pembatalan bukan kegagalan impor satu folder: teruskan,
+                // jangan lanjut menghapus profil apa pun.
+                throw cancelled
+            } catch (_: Exception) {
                 failed += folder.displayName
             }
         }
 
         var removedCount = 0
-        if (replaceExisting && importedIds.isNotEmpty()) {
+        // Impor sebagian gagal: daftar hasil tidak lengkap, jadi profil
+        // lama yang tidak ada di hasil TIDAK boleh dianggap stale.
+        if (replaceExisting && importedIds.isNotEmpty() && failed.isEmpty()) {
             val existingIds = listExistingIds()
             existingIds.forEach { existingId ->
                 if (existingId !in importedIds) {

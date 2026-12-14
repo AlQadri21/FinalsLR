@@ -7,6 +7,8 @@ import com.finals.lr.domain.model.ProfileId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 interface ProfileSwitcher {
     suspend fun switchTo(profileId: ProfileId): SwapResult
@@ -66,7 +68,12 @@ class SafeProfileSwitcher(
     private val store: ProfileSwapStore,
     private val journal: SwapJournal,
 ) : ProfileSwitcher {
-    override suspend fun switchTo(profileId: ProfileId): SwapResult {
+    private val mutex = Mutex()
+    override suspend fun switchTo(profileId: ProfileId): SwapResult = mutex.withLock {
+        switchLocked(profileId)
+    }
+
+    private suspend fun switchLocked(profileId: ProfileId): SwapResult {
         check(gameState.isStopped()) { throw GameRunningException() }
         val location = locator.locate()
         recoverUnfinishedSwap(location)
@@ -86,6 +93,7 @@ class SafeProfileSwitcher(
             }
             val staged = store.stage(profile.bytes, location)
             require(staged.sha256 == profile.sha256) { "Staged profile hash mismatch" }
+            check(gameState.isStopped()) { throw GameRunningException() }
             store.replaceAtomically(staged, location)
             val activeHash = store.sha256(location.targetFilePath)
             require(activeHash == profile.sha256) { "Active profile hash verification failed" }

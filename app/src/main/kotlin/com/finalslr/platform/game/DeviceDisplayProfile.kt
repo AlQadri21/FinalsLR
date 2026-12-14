@@ -19,12 +19,16 @@ data class DeviceDisplayProfile(
     }
 
     val isSupported: Boolean
-        get() = width == TARGET_WIDTH && height == TARGET_HEIGHT
+        get() = (width == TARGET_WIDTH && height == TARGET_HEIGHT) ||
+            (width == TARGET_HEIGHT && height == TARGET_WIDTH) ||
+            DisplayProfiles.isEmulatorSize(width, height)
 
     fun requireSupported() {
         if (!isSupported) {
             throw UnsupportedDisplayProfileException(
-                "Unsupported display profile ${width}x${height}; expected ${TARGET_WIDTH}x${TARGET_HEIGHT}",
+                "Unsupported display profile ${width}x${height}; expected " +
+                    "${TARGET_WIDTH}x${TARGET_HEIGHT} (HP) atau " +
+                    "${DisplayProfiles.EMULATOR_PORTRAIT_PROFILE} (emulator)",
             )
         }
     }

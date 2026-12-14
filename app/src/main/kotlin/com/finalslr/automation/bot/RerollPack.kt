@@ -14,14 +14,23 @@ data class RerollRule(
     val cooldownMs: Long,
     val once: Boolean,
     val repeatable: Boolean,
-    val threshold: Float,
-    val roi: Rect?,
-    val fixedTap: ScreenPoint?,
+    val threshold: Float = 0.85f,
+    val roi: Rect? = null,
+    val fixedTap: ScreenPoint? = null,
+    val aboveOverlay: Boolean = false,
+)
+
+/** Spesifikasi template non-rule dari pack-manifest.json (mis. quest_1_3, gacha_ticket_cost). */
+data class RerollTemplateSpec(
+    val id: String,
+    val threshold: Float = 0.85f,
+    val roi: Rect? = null,
+    val box: PixelBox? = null,
 )
 
 /**
  * Isi pack reroll 2340x1080: rules berurutan prioritas, geometri titik/ROI,
- * target ranger, dan tap fallback Terms portrait.
+ * spesifikasi template manifest, target ranger, dan kebijakan backup.
  */
 data class RerollPack(
     val rules: List<RerollRule>,
@@ -31,11 +40,18 @@ data class RerollPack(
     val geometryPointLists: Map<String, List<ScreenPoint>>,
     val geometryRects: Map<String, Rect>,
     val termsFallbackTaps: List<ScreenPoint>,
+    val geometryBoxes: Map<String, PixelBox> = emptyMap(),
+    val templateSpecs: Map<String, RerollTemplateSpec> = emptyMap(),
+    val targetBackupDir: String = "/sdcard/BackupLR",
+    val discardBackupDir: String = "/sdcard/BackupLRS",
 ) {
     fun point(name: String): ScreenPoint? = geometryPoints[name]
     fun value(name: String): Int? = geometryValues[name]
     fun pointList(name: String): List<ScreenPoint> = geometryPointLists[name].orEmpty()
     fun rect(name: String): Rect? = geometryRects[name]
+    fun box(name: String): PixelBox? = geometryBoxes[name] ?: geometryRects[name]?.toValidPixelBox()
+    fun intPair(name: String): Pair<Int, Int>? = geometryPoints[name]?.let { it.x to it.y }
+    fun templateSpec(id: String): RerollTemplateSpec? = templateSpecs[id]
 
     companion object {
         fun parse(rulesJson: String, geometriJson: String, manifestJson: String): RerollPack {
@@ -54,6 +70,7 @@ data class RerollPack(
                     threshold = (obj["threshold"] as? Number)?.toFloat() ?: 0.85f,
                     roi = obj.rect("roi"),
                     fixedTap = obj.point("fixedTap"),
+                    aboveOverlay = obj["aboveOverlay"] as? Boolean ?: false,
                 )
             }.sortedBy { it.index }
 
@@ -63,6 +80,7 @@ data class RerollPack(
             val values = mutableMapOf<String, Int>()
             val pointLists = mutableMapOf<String, List<ScreenPoint>>()
             val rects = mutableMapOf<String, Rect>()
+            val boxes = mutableMapOf<String, PixelBox>()
             for (item in MinimalJson.asArray(geoRoot["items"]).orEmpty()) {
                 val obj = MinimalJson.asObject(item) ?: continue
                 val name = obj.string("nama") ?: continue
@@ -73,13 +91,14 @@ data class RerollPack(
                         when {
                             numbers.size == 2 && nilai.all { it is Number } ->
                                 points[name] = ScreenPoint(numbers[0], numbers[1])
-                            numbers.size == 4 && nilai.all { it is Number } ->
-                                rects[name] = Rect(
-                                    numbers[0],
-                                    numbers[1],
-                                    numbers[0] + numbers[2],
-                                    numbers[1] + numbers[3],
-                                )
+                            numbers.size == 4 && nilai.all { it is Number } -> {
+                                val x = numbers[0]
+                                val y = numbers[1]
+                                val right = x + numbers[2]
+                                val bottom = y + numbers[3]
+                                rects[name] = Rect(x, y, right, bottom)
+                                boxes[name] = PixelBox(x, y, right, bottom)
+                            }
                             nilai.all { it is List<*> } -> pointLists[name] = nilai.mapNotNull { pair ->
                                 val coords = (pair as List<*>).filterIsInstance<Number>()
                                 if (coords.size == 2) {
@@ -105,6 +124,24 @@ data class RerollPack(
                 .map { it.lowercase() }
                 .ifEmpty { listOf("izuku", "katsuki", "shoto") }
 
+            val backupPolicy = MinimalJson.asObject(manifestRoot["backupPolicy"])
+            val targetBackupDir = backupPolicy?.string("targetRemoteDir")?.takeIf { it.isNotBlank() }
+                ?: "/sdcard/BackupLR"
+            val discardBackupDir = backupPolicy?.string("discardRemoteDir")?.takeIf { it.isNotBlank() }
+                ?: "/sdcard/BackupLRS"
+
+            val templateSpecs = mutableMapOf<String, RerollTemplateSpec>()
+            for (item in MinimalJson.asArray(manifestRoot["templates"]).orEmpty()) {
+                val obj = MinimalJson.asObject(item) ?: continue
+                val id = obj.string("id") ?: continue
+                templateSpecs[id] = RerollTemplateSpec(
+                    id = id,
+                    threshold = (obj["threshold"] as? Number)?.toFloat() ?: 0.85f,
+                    roi = obj.rect("roi"),
+                    box = obj.pixelBox("roi"),
+                )
+            }
+
             return RerollPack(
                 rules = rules,
                 targets = targets,
@@ -113,6 +150,10 @@ data class RerollPack(
                 geometryPointLists = pointLists,
                 geometryRects = rects,
                 termsFallbackTaps = termsTaps,
+                geometryBoxes = boxes,
+                templateSpecs = templateSpecs,
+                targetBackupDir = targetBackupDir,
+                discardBackupDir = discardBackupDir,
             )
         }
 
@@ -124,6 +165,9 @@ data class RerollPack(
         }
     }
 }
+
+private fun Rect.toValidPixelBox(): PixelBox? =
+    if (right > left && bottom > top) PixelBox(left, top, right, bottom) else null
 
 private fun Map<String, Any?>.string(key: String): String? = this[key] as? String
 
@@ -140,4 +184,12 @@ private fun Map<String, Any?>.rect(key: String): Rect? {
     val x = coords[0].toInt()
     val y = coords[1].toInt()
     return Rect(x, y, x + coords[2].toInt(), y + coords[3].toInt())
+}
+
+private fun Map<String, Any?>.pixelBox(key: String): PixelBox? {
+    val coords = MinimalJson.asArray(this[key])?.filterIsInstance<Number>().orEmpty()
+    if (coords.size != 4) return null
+    val x = coords[0].toInt()
+    val y = coords[1].toInt()
+    return PixelBox(x, y, x + coords[2].toInt(), y + coords[3].toInt())
 }

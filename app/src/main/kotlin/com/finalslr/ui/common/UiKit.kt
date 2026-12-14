@@ -430,7 +430,7 @@ internal object UiKit {
         iconResId: Int,
         tintColor: Int,
         description: String,
-        sizeDp: Int = 34,
+        sizeDp: Int = 48,
         iconPaddingDp: Int = 8,
         fillColor: Int = Color.TRANSPARENT,
         strokeColor: Int? = null,
@@ -497,8 +497,17 @@ internal object UiKit {
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = dp(context, 52)
         setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12))
+        // Satu node accessibility untuk seluruh baris: judul + subtitle +
+        // nilai trailing dibaca gabungan, chevron dekoratif tidak dibaca.
+        contentDescription = listOfNotNull(
+            title.takeIf { it.isNotBlank() },
+            subtitle?.takeIf { it.isNotBlank() },
+            trailingText?.takeIf { it.isNotBlank() },
+        ).joinToString(", ")
         if (onClick != null && enabled) {
             background = rippleDrawable(context, Color.TRANSPARENT, 10)
+            isClickable = true
+            isFocusable = true
             setOnClickListener { onClick() }
         } else {
             isEnabled = enabled
@@ -506,6 +515,7 @@ internal object UiKit {
         }
 
         val textCol = LinearLayout(context).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -534,6 +544,7 @@ internal object UiKit {
         if (!trailingText.isNullOrBlank()) {
             addView(
                 TextView(context).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     text = trailingText
                     textSize = 12f
                     typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -547,6 +558,7 @@ internal object UiKit {
         if (showChevron) {
             addView(
                 TextView(context).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                     text = "›"
                     textSize = 18f
                     setTextColor(TEXT_TERTIARY)
@@ -571,7 +583,7 @@ internal object UiKit {
             )
             stateListAnimator = null
             gravity = Gravity.CENTER
-            minHeight = dp(context, 46)
+            minHeight = dp(context, 48)
             setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10))
             setOnClickListener { onClick() }
         }
@@ -586,7 +598,7 @@ internal object UiKit {
             background = rippleDrawable(context, BG_SURFACE, 12, BORDER_SUBTLE)
             stateListAnimator = null
             gravity = Gravity.CENTER
-            minHeight = dp(context, 46)
+            minHeight = dp(context, 48)
             setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10))
             setOnClickListener { onClick() }
         }

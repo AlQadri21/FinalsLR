@@ -1,5 +1,11 @@
 package com.finals.lr.ui.overlay
 
+import com.finals.lr.automation.bot.BotActivity
+import com.finals.lr.automation.bot.BotLog
+import com.finals.lr.automation.bot.FeatureRunGate
+import com.finals.lr.automation.bot.StateLog
+import com.finals.lr.automation.bot.NewConfig
+import com.finals.lr.automation.bot.RerollFeatureConfig
 import com.finals.lr.domain.model.AutomationState
 import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
@@ -58,6 +64,26 @@ class OverlayController(
         return mutableState.value
     }
 
+    /**
+     * Ambil gerbang bot tunggal untuk sumber fitur tertentu. Bila
+     * jadwal/sumber lain sedang jalan, start ditolak dengan kode jelas,
+     * bukan jalan bersamaan.
+     */
+    private fun acquireBotGate(source: String = SOURCE_OVERLAY_NEW): Boolean {
+        if (BotActivity.tryAcquire(source)) return true
+        val running = BotActivity.runningFeature()
+        val requested = FeatureRunGate.featureOf(source)
+        update {
+            it.copy(
+                lastError = BOT_ALREADY_RUNNING_ERROR,
+            )
+        }
+        if (running != null && requested != null) {
+            BotLog.log("BOT", FeatureRunGate.lockedMessage(running, requested))
+        }
+        return false
+    }
+
     private suspend fun navigate(previous: Boolean) {
         if (mutableState.value.isRunning) {
             update { it.copy(lastError = TASK_RUNNING_ERROR) }
@@ -94,6 +120,7 @@ class OverlayController(
             }
             return
         }
+        if (!acquireBotGate()) return
         update {
             it.copy(
                 profileId = profileId,
@@ -146,6 +173,10 @@ class OverlayController(
     }
 
     private suspend fun restart() {
+        if (BotActivity.isRunningByOther(SOURCE_OVERLAY_NEW) || BotActivity.isRunningByOther(SOURCE_OVERLAY_REROLL)) {
+            update { it.copy(lastError = BOT_ALREADY_RUNNING_ERROR) }
+            return
+        }
         if (mutableState.value.isRunning) {
             update { it.copy(lastError = TASK_RUNNING_ERROR) }
             return
@@ -180,6 +211,8 @@ class OverlayController(
             update { it.copy(profileId = profileId, lastError = TASKS_NOT_CONFIGURED_ERROR) }
             return
         }
+        if (!acquireBotGate(FeatureRunGate.SOURCE_OVERLAY_NEW)) return
+        val newCfg = dependencies.newConfigProvider()
         update {
             it.copy(
                 profileId = profileId,
@@ -187,6 +220,13 @@ class OverlayController(
                 state = AutomationState.CHECK_ROOT,
                 lastError = null,
                 isRunning = true,
+                featureMode = BotMode.NEW,
+                newStage = "Login",
+                activeAccount = profileId.value,
+                doneToday = 0,
+                totalToday = newCfg.checkedAccountIds.size,
+                claim7d = newCfg.claim7d,
+                claimGiftBox = newCfg.claimGiftBox,
             )
         }
         runJob = dependencies.scope.launch {
@@ -217,7 +257,7 @@ class OverlayController(
             startReroll(botLoop = true)
             return
         }
-        val firstProfile = dependencies.queue.currentProfileId ?: dependencies.queue.next()
+        val firstProfile = (dependencies.queue as? com.finals.lr.scheduler.ProfileQueue)?.let { it.resetCycle(); it.nextIncomplete(java.time.LocalDate.now()) } ?: dependencies.queue.currentProfileId ?: dependencies.queue.next()
         if (firstProfile == null) {
             update {
                 it.copy(
@@ -240,6 +280,8 @@ class OverlayController(
             }
             return
         }
+        if (!acquireBotGate(FeatureRunGate.SOURCE_OVERLAY_NEW)) return
+        val newCfg = dependencies.newConfigProvider()
         update {
             it.copy(
                 profileId = firstProfile,
@@ -248,6 +290,13 @@ class OverlayController(
                 lastError = null,
                 isRunning = true,
                 isBotActive = true,
+                featureMode = BotMode.NEW,
+                newStage = "Login",
+                activeAccount = firstProfile.value,
+                doneToday = 0,
+                totalToday = newCfg.checkedAccountIds.size,
+                claim7d = newCfg.claim7d,
+                claimGiftBox = newCfg.claimGiftBox,
             )
         }
         runJob = dependencies.scope.launch {
@@ -265,6 +314,7 @@ class OverlayController(
                             lastError = null,
                             isRunning = true,
                             isBotActive = true,
+                            activeAccount = activeId.value,
                         )
                     }
                     var fatalError: String? = null
@@ -297,6 +347,7 @@ class OverlayController(
                                         profileId = event.profileId,
                                         state = AutomationState.MARK_PROFILE_COMPLETE,
                                         lastError = null,
+                                        doneToday = if (it.totalToday > 0) (it.doneToday + 1).coerceAtMost(it.totalToday) else it.doneToday + 1,
                                     )
                                 }
                             }
@@ -330,7 +381,7 @@ class OverlayController(
                         }
                         break
                     }
-                    val nextId = dependencies.queue.next()
+                    val nextId = (dependencies.queue as? com.finals.lr.scheduler.ProfileQueue)?.nextIncomplete(java.time.LocalDate.now()) ?: dependencies.queue.next()
                     if (nextId == null || nextId == activeId) {
                         update {
                             it.copy(
@@ -371,7 +422,9 @@ class OverlayController(
 
     /** REROLL tidak memakai antrean profil; engine yang mengulang percobaan. */
     private fun startReroll(botLoop: Boolean) {
+        if (!acquireBotGate(FeatureRunGate.SOURCE_OVERLAY_REROLL)) return
         val rerollId = ProfileId("reroll")
+        val cfg = dependencies.rerollConfigProvider()
         update {
             it.copy(
                 profileId = rerollId,
@@ -379,6 +432,14 @@ class OverlayController(
                 lastError = null,
                 isRunning = true,
                 isBotActive = botLoop,
+                featureMode = BotMode.REROLL,
+                rerollStage = "Reset",
+                rerollAttempt = 0,
+                rerollMaxAttempts = cfg.maxAttemptsClamped,
+                rerollTargets = cfg.targets,
+                lastCard = null,
+                pullMode = cfg.pullMode.label,
+                backupFolder = cfg.backupFolder,
             )
         }
         runJob = dependencies.scope.launch {
@@ -401,21 +462,54 @@ class OverlayController(
             update { it.copy(isRunning = false, isBotActive = false) }
             return
         }
+        // Batalkan coroutine bot (NEW/REROLL/antrean akun). Aksi root yang
+        // sedang berjalan dibiarkan selesai satu langkah aman, tidak ada
+        // aksi baru sesudah pembatalan. Stop satu fitur tidak menyentuh
+        // setting, progres, atau log fitur lain (R10): hanya state jalan
+        // fitur ini yang direset.
         activeJob.cancelAndJoin()
         runJob = null
+        BotLog.log(
+            "BOT",
+            StateLog.summary(
+                mode = dependencies.modeProvider().label,
+                done = emptyList(),
+                failed = null,
+                reason = "dihentikan-pengguna",
+            ),
+        )
         update {
             it.copy(
-                state = if (botToggledOff) AutomationState.CHECK_ROOT else AutomationState.FAILED,
-                lastError = if (botToggledOff) null else RUN_CANCELLED_ERROR,
+                state = AutomationState.CHECK_ROOT,
+                lastError = null,
                 isRunning = false,
                 isBotActive = false,
+                featureMode = null,
+                newStage = null,
+                rerollStage = null,
             )
         }
     }
 
     private fun handleEvent(event: RunEvent) {
         when (event) {
-            is RunEvent.StateChanged -> update { it.copy(state = event.state) }
+            is RunEvent.StateChanged -> update {
+                val stage = if (it.featureMode == BotMode.NEW) {
+                    FeatureOverlayState.newStageFor(event.state)
+                } else {
+                    null
+                }
+                val live = BotActivity.live.value
+                val next = it.copy(
+                    state = event.state,
+                    newStage = stage ?: it.newStage,
+                    rerollStage = if (it.featureMode == BotMode.REROLL) live.stage ?: it.rerollStage else it.rerollStage,
+                    rerollAttempt = if (it.featureMode == BotMode.REROLL) live.attempt else it.rerollAttempt,
+                    lastCard = live.lastCard ?: it.lastCard,
+                )
+                BotActivity.updateLive { l -> l.copy(feature = next.featureMode, stage = next.newStage ?: next.rerollStage, account = next.activeAccount, doneToday = next.doneToday, totalToday = next.totalToday) }
+                next
+            }
             is RunEvent.Failed -> update {
                 it.copy(
                     state = AutomationState.FAILED,
@@ -429,6 +523,7 @@ class OverlayController(
                     state = AutomationState.FINISHED,
                     lastError = null,
                     isRunning = false,
+                    doneToday = if (it.totalToday > 0) (it.doneToday + 1).coerceAtMost(it.totalToday) else it.doneToday,
                 )
             }
             is RunEvent.TaskCompleted,
@@ -440,15 +535,27 @@ class OverlayController(
 
     private inline fun update(transform: (OverlayState) -> OverlayState) {
         mutableState.value = transform(mutableState.value)
+        // Gerbang hanya diambil lewat tryAcquire di jalur start; update
+        // state tidak boleh diam-diam menambah sumber jalan. Saat overlay
+        // kembali idle, gerbang milik overlay dilepas (semua sumber fitur
+        // + sumber lama, supaya tidak ada gerbang yang tertinggal).
+        if (!mutableState.value.isRunning && !mutableState.value.isBotActive) {
+            BotActivity.release(FeatureRunGate.SOURCE_OVERLAY_NEW)
+            BotActivity.release(FeatureRunGate.SOURCE_OVERLAY_REROLL)
+            BotActivity.release(FeatureRunGate.SOURCE_OVERLAY_LEGACY)
+        }
     }
 
     private companion object {
+        const val SOURCE_OVERLAY_NEW = FeatureRunGate.SOURCE_OVERLAY_NEW
+        const val SOURCE_OVERLAY_REROLL = FeatureRunGate.SOURCE_OVERLAY_REROLL
+        const val SOURCE = FeatureRunGate.SOURCE_OVERLAY_LEGACY
         const val TASK_RUNNING_ERROR = "TASK_RUNNING"
         const val NO_PROFILE_ERROR = "NO_PROFILE_SELECTED"
         const val TASKS_NOT_CONFIGURED_ERROR = "TASKS_NOT_CONFIGURED"
         const val SWITCHER_UNAVAILABLE_ERROR = "SWITCHER_UNAVAILABLE"
         const val RUN_FAILED_ERROR = "RUN_FAILED"
-        const val RUN_CANCELLED_ERROR = "RUN_CANCELLED"
+        const val BOT_ALREADY_RUNNING_ERROR = "BOT_ALREADY_RUNNING"
         val FATAL_BOT_ERRORS = setOf("ROOT_DENIED", "PERMISSION_DENIED", "PROFILE_ROLLBACK_REQUIRED")
     }
 }

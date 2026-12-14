@@ -6,10 +6,15 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
-class MlKitOcrEngine : OcrEngine, AutoCloseable {
+class MlKitOcrEngine(
+    private val processTimeoutMs: Long = DEFAULT_PROCESS_TIMEOUT_MS,
+) : OcrEngine, AutoCloseable {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
     override suspend fun read(frame: Bitmap, region: Rect?): OcrResult {
@@ -29,16 +34,37 @@ class MlKitOcrEngine : OcrEngine, AutoCloseable {
             ownsBitmap = true
         }
 
-        return try {
-            val recognized = suspendCancellableCoroutine<Text?> { continuation ->
-                recognizer.process(InputImage.fromBitmap(inputBitmap, 0))
-                    .addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
-                    .addOnFailureListener { if (continuation.isActive) continuation.resume(null) }
+        // Bitmap crop hanya boleh di-recycle sesudah task ML Kit benar-benar
+        // selesai. Timeout/pembatalan coroutine tidak menghentikan task,
+        // jadi recycle digantungkan ke complete-listener, bukan finally.
+        val recycled = AtomicBoolean(false)
+        fun recycleOwnedOnce() {
+            if (ownsBitmap && recycled.compareAndSet(false, true) && !inputBitmap.isRecycled) {
+                inputBitmap.recycle()
             }
-            recognized?.toOcrResult(region?.left ?: 0, region?.top ?: 0) ?: OcrResult(OcrStatus.FAILED, null)
-        } finally {
-            if (ownsBitmap) inputBitmap.recycle()
         }
+
+        val recognized: Text? = try {
+            withTimeoutOrNull(processTimeoutMs.coerceAtLeast(1L)) {
+                suspendCancellableCoroutine<Text?> { continuation ->
+                    val task = recognizer.process(InputImage.fromBitmap(inputBitmap, 0))
+                    task.addOnSuccessListener { if (continuation.isActive) continuation.resume(it) }
+                    task.addOnFailureListener { if (continuation.isActive) continuation.resume(null) }
+                    task.addOnCompleteListener { recycleOwnedOnce() }
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            // Task ML Kit mungkin masih memakai bitmap; complete-listener
+            // yang akan me-recycle. Jangan recycle di sini.
+            throw cancelled
+        } catch (_: Exception) {
+            recycleOwnedOnce()
+            return OcrResult(OcrStatus.FAILED, null)
+        }
+        // Timeout (recognized == null dari withTimeoutOrNull) juga tidak
+        // me-recycle di sini; complete-listener tetap terpasang.
+        return recognized?.toOcrResult(region?.left ?: 0, region?.top ?: 0)
+            ?: OcrResult(OcrStatus.FAILED, null)
     }
 
     override fun close() {
@@ -46,8 +72,6 @@ class MlKitOcrEngine : OcrEngine, AutoCloseable {
     }
 
     private fun Text.toOcrResult(offsetX: Int, offsetY: Int): OcrResult {
-        val textValue = text.trim()
-        if (textValue.isEmpty()) return OcrResult(OcrStatus.EMPTY, null)
         val ocrLines = textBlocks.flatMap { block -> block.lines }.mapNotNull { line ->
             val box = line.boundingBox ?: return@mapNotNull null
             OcrTextLine(
@@ -59,21 +83,11 @@ class MlKitOcrEngine : OcrEngine, AutoCloseable {
             )
         }
         val elements = textBlocks.flatMap { block -> block.lines.flatMap { it.elements } }
-        val lowConfidence = elements.filter { it.confidence < MIN_ELEMENT_CONFIDENCE }
-        return if (lowConfidence.isNotEmpty()) {
-            OcrResult(
-                status = OcrStatus.AMBIGUOUS,
-                text = null,
-                candidates = lowConfidence.map { it.text }.filter { it.isNotBlank() }.distinct()
-                    .ifEmpty { listOf(textValue) },
-                lines = ocrLines,
-            )
-        } else {
-            OcrResult(OcrStatus.SUCCESS, textValue, lines = ocrLines)
-        }
+            .map { OcrElementConfidence(it.text, it.confidence) }
+        return ocrResultFromElements(text, elements, ocrLines)
     }
 
     private companion object {
-        const val MIN_ELEMENT_CONFIDENCE = 0.55f
+        const val DEFAULT_PROCESS_TIMEOUT_MS = 5_000L
     }
 }

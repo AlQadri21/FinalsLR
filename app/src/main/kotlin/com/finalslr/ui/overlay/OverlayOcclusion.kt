@@ -1,5 +1,8 @@
 package com.finals.lr.ui.overlay
 
+import com.finals.lr.domain.model.ActiveDisplayMapping
+import com.finals.lr.domain.model.ScreenPoint
+
 /**
  * Where our own windows are, in screen pixels, for whoever consumes a capture.
  *
@@ -27,5 +30,34 @@ object OverlayOcclusion {
         provider = null
     }
 
-    fun regions(): List<ScreenRegion> = provider?.invoke() ?: emptyList()
+    /**
+     * Region overlay dalam koordinat kanonik HP, bahasa yang sama
+     * dengan frame hasil normalisasi dan titik tap bot. Provider
+     * melaporkan piksel perangkat; di HP pemetaannya identity
+     * (tidak berubah), di emulator 1280x720 region diskalakan ke
+     * kanvas 2340x1080 supaya penolakan match di bawah overlay tetap
+     * tepat.
+     */
+    fun regions(): List<ScreenRegion> {
+        val deviceRegions = provider?.invoke() ?: return emptyList()
+        val mapping = ActiveDisplayMapping.current()
+        if (mapping.isIdentity) return deviceRegions
+        return deviceRegions.map { region ->
+            val topLeft = mapping.deviceToCanonical(
+                ScreenPoint(region.left, region.top),
+            )
+            val bottomRight = mapping.deviceToCanonical(
+                ScreenPoint(
+                    (region.right - 1).coerceAtLeast(region.left),
+                    (region.bottom - 1).coerceAtLeast(region.top),
+                ),
+            )
+            ScreenRegion(
+                left = topLeft.x,
+                top = topLeft.y,
+                right = bottomRight.x + 1,
+                bottom = bottomRight.y + 1,
+            )
+        }
+    }
 }

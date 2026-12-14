@@ -10,6 +10,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import com.finals.lr.FinalsLRApplication
+import com.finals.lr.automation.bot.BotActivity
+import com.finals.lr.automation.bot.BotLog
+import com.finals.lr.automation.bot.FeatureRunGate
+import com.finals.lr.automation.bot.StateLog
+import com.finals.lr.domain.model.BotMode
 import com.finals.lr.domain.model.ProfileId
 import com.finals.lr.domain.runner.BotPacingConfig
 import com.finals.lr.domain.runner.RunEvent
@@ -31,6 +36,8 @@ data class BatchRunSummary(
     val completedProfiles: List<ProfileId>,
     val failedProfiles: List<Pair<ProfileId, String>>,
     val haltedByFatalError: Boolean,
+    /** Kode penolakan batch sebelum profil apa pun disentuh, bila ada. */
+    val rejectionCode: String? = null,
 )
 
 class TaskWorker(
@@ -41,12 +48,45 @@ class TaskWorker(
     private val maxProfilesPerRun: Int = Int.MAX_VALUE,
     private val pacing: BotPacingConfig = BotPacingConfig.NONE,
     private val pacingProvider: () -> BotPacingConfig = { pacing },
+    /**
+     * Mode yang sedang dipilih pengguna/OTA. Jadwal harian HANYA boleh NEW:
+     * mode lain (terutama REROLL yang me-reset sesi) ditolak sebelum runner
+     * disentuh, apa pun runner yang terpasang.
+     */
+    private val scheduledModeProvider: () -> BotMode = { BotMode.NEW },
 ) {
     init {
         require(maxProfilesPerRun > 0) { "Maximum profiles per run must be positive" }
     }
 
     suspend fun runScheduledBatch(): BatchRunSummary {
+        // Jadwal SELALU NEW: mode lokal terakhir (mis. REROLL) diabaikan
+        // khusus jadwal, bukan menolak batch diam-diam. Runner yang
+        // terpasang di AppContainer adalah runner NEW saja.
+        val localMode = scheduledModeProvider()
+        if (localMode != BotMode.NEW) {
+            BotLog.log("JADWAL", "Jadwal memaksa NEW (mode lokal terakhir=${localMode.label} diabaikan untuk jadwal)")
+        }
+        if (!BotActivity.tryAcquire(SOURCE)) {
+            BotLog.log("JADWAL", "Batch jadwal ditolak: bot lain sedang berjalan")
+            return rejectedBatch("BOT_ALREADY_RUNNING")
+        }
+        try {
+            return runScheduledBatchLocked()
+        } finally {
+            BotActivity.release(SOURCE)
+        }
+    }
+
+    private fun rejectedBatch(code: String): BatchRunSummary = BatchRunSummary(
+        processedProfiles = emptyList(),
+        completedProfiles = emptyList(),
+        failedProfiles = emptyList(),
+        haltedByFatalError = true,
+        rejectionCode = code,
+    )
+
+    private suspend fun runScheduledBatchLocked(): BatchRunSummary {
         val definitions = taskDefinitions()
         if (definitions.isEmpty()) {
             return BatchRunSummary(
@@ -75,6 +115,7 @@ class TaskWorker(
                 pendingWaitMs = 0L
             }
             processed += profileId
+            BotActivity.updateLive { it.copy(feature = BotMode.NEW, stage = "Login", account = profileId.value, doneToday = completed.size, totalToday = processed.size) }
             var profileFailed: Pair<ProfileId, String>? = null
             var fatalStop = false
             var profileSucceeded = false
@@ -114,6 +155,7 @@ class TaskWorker(
             }
             if (profileSucceeded) {
                 completed += profileId
+                BotActivity.updateLive { it.copy(doneToday = completed.size) }
             } else if (profileFailed != null) {
                 failed += profileFailed!!
             }
@@ -145,6 +187,8 @@ class TaskWorker(
     }
 
     private companion object {
+        /** Jadwal harian NEW-only: sumber gerbang `jadwal-new`, bukan `jadwal`. */
+        const val SOURCE = FeatureRunGate.SOURCE_SCHEDULE_NEW
         val FATAL_STOP_ERRORS = setOf(
             "ROOT_DENIED",
             "PERMISSION_DENIED",
@@ -160,10 +204,15 @@ class ScheduledTaskService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        BotActivity.registerStopHandler(SOURCE) { stopBatch("stop-keseluruhan") }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(NOTIFICATION_ID, buildNotification("Menjalankan antrean jadwal harian…"))
+        if (intent?.action == ACTION_STOP_BOT) {
+            BotActivity.requestStop("notifikasi-jadwal")
+            return START_NOT_STICKY
+        }
         if (batchJob?.isActive == true) return START_NOT_STICKY
 
         val app = application as? FinalsLRApplication
@@ -190,10 +239,22 @@ class ScheduledTaskService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        BotActivity.unregisterStopHandler(SOURCE)
         batchJob?.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun stopBatch(reason: String) {
+        if (batchJob?.isActive != true) return
+        BotLog.log(
+            "BOT",
+            StateLog.summaryReadable(mode = "JADWAL", done = emptyList(), failed = null, reason = reason),
+        )
+        batchJob?.cancel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun releaseForegroundAndStop(startId: Int) {
@@ -203,6 +264,21 @@ class ScheduledTaskService : Service() {
 
     private fun buildNotification(content: String): Notification =
         Notification.Builder(this, CHANNEL_ID)
+            .addAction(
+                Notification.Action.Builder(
+                    android.graphics.drawable.Icon.createWithResource(
+                        this,
+                        com.finals.lr.R.drawable.ic_stop,
+                    ),
+                    "Stop",
+                    PendingIntent.getService(
+                        this,
+                        1,
+                        Intent(this, ScheduledTaskService::class.java).setAction(ACTION_STOP_BOT),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                ).build(),
+            )
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle("FinalsLR Jadwal Harian")
             .setContentText(content)
@@ -227,6 +303,20 @@ class ScheduledTaskService : Service() {
     private companion object {
         const val CHANNEL_ID = "finalslr_scheduler"
         const val NOTIFICATION_ID = 9403
+        const val SOURCE = FeatureRunGate.SOURCE_SCHEDULE_NEW
+        const val ACTION_STOP_BOT = "com.finals.lr.scheduler.STOP_BOT"
+    }
+}
+
+/** Jadwal hilang sesudah reboot: pasang ulang alarm, jangan jalankan bot saat boot. */
+class BootCompletedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent?) {
+        if (intent?.action != Intent.ACTION_BOOT_COMPLETED) return
+        val store = SharedPreferencesScheduleStore(context)
+        val config = store.load() ?: return
+        if (!config.enabled) return
+        DailyScheduler(store, AlarmManagerScheduleAlarm(context)).schedule(config)
+        BotLog.log("JADWAL", "Jadwal NEW dipasang ulang sesudah reboot")
     }
 }
 
