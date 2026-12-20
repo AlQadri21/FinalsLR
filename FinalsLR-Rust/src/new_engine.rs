@@ -76,6 +76,8 @@ const LOBBY_IDLE_TIMEOUT_MS: u64 = 300_000;
 const SEVEN_DAY_TIMEOUT_MS: u64 = 60_000;
 const GIFTBOX_TIMEOUT_MS: u64 = 30_000;
 const GIFT_EXIT_TIMEOUT_MS: u64 = 25_000;
+/// Pakai & masuk: lobby tanpa popup selama ini baru dianggap siap.
+const LOGIN_ONLY_CLEAN_MS: u64 = 4_000;
 /// Ronde ACCEPT satuan per akun sebelum sisa diserahkan manual.
 const GIFT_SINGLE_ROUNDS: u32 = 2;
 /// Respons klik (laporan HP 2026-12-15): tunggu sesudah tap dan
@@ -174,6 +176,7 @@ pub struct NewEngine {
     gift_inactive_gate: StableGate,
     gift_started: bool,
     gift_single_rounds: u32,
+    login_lobby_since_ms: Option<u64>,
     gift_any_accept: bool,
     exit_backs: u32,
     exit_close_taps: u32,
@@ -260,6 +263,7 @@ impl NewEngine {
             gift_inactive_gate: StableGate::new(),
             gift_started: false,
             gift_single_rounds: 0,
+            login_lobby_since_ms: None,
             gift_any_accept: false,
             exit_backs: 0,
             exit_close_taps: 0,
@@ -868,6 +872,8 @@ impl NewEngine {
         let popup = ok_usable.or(close_usable);
 
         if let Some(popup_match) = popup {
+            // Popup susulan sesudah lobby: jeda bersih mulai ulang.
+            self.login_lobby_since_ms = None;
             // Panel Database: stamp attendance dibaca sebelum
             // popup ditutup, hanya bila banner attendance terbukti.
             if let Some(stamp) = read_attendance_stamp(frame) {
@@ -1036,6 +1042,14 @@ impl NewEngine {
                     fmt_score(gift), fmt_score(home7d), fmt_score(gacha))));
             if self.config.login_only {
                 // Pakai manual: berhenti di Lobby, James main sendiri.
+                // Lobby harus bersih dari popup stabil dulu: popup
+                // event sering muncul susulan beberapa detik sesudah
+                // lobby, dan harus ditutup bot, bukan James.
+                let since = *self.login_lobby_since_ms.get_or_insert(now_ms);
+                if now_ms.saturating_sub(since) < LOGIN_ONLY_CLEAN_MS {
+                    return self.out(EngineAction::Wait { wait_ms: 300 }, "Lobby",
+                        "Lobby terlihat, menunggu popup susulan", logs);
+                }
                 self.phase = Phase::Finished;
                 logs.push(Self::log("Lobby", "login-saja-selesai",
                     "outcome=login-only".into(), "evt=login-only-lobby".into()));
@@ -2784,16 +2798,52 @@ mod tests {
         paste(&mut lobby, HOME_GIFTBOX, 1778, 922);
         paste(&mut lobby, HOME_7D, 1660, 922);
         let mut out = e.poll(0, &lobby);
-        for t in [400, 800, 1200] {
-            if out.terminal_outcome.is_some() { break; }
+        let mut t = 0;
+        while out.terminal_outcome.is_none() && t < 10_000 {
+            t += 400;
             out = e.poll(t, &lobby);
         }
         assert_eq!(out.terminal_outcome, Some("login-only"), "{out:?}");
+        assert!(t >= 4_000, "harus menunggu popup susulan, selesai di {t}");
         assert!(matches!(out.action, EngineAction::Done { outcome: "login-only" }), "{out:?}");
         assert!(!out.logs.iter().any(|l| l.stage == "7D" || l.stage == "Gift Box"), "{out:?}");
         // Sesudah selesai tidak ada tap lagi.
-        let out = e.poll(2000, &lobby);
+        let out = e.poll(t + 400, &lobby);
         assert!(matches!(out.action, EngineAction::Wait { .. }), "{out:?}");
+    }
+
+    #[test]
+    fn login_only_popup_susulan_ditutup_dulu() {
+        let mut e = NewEngine::new(NewConfig {
+            checked_accounts: vec!["Uji".into()],
+            login_only: true,
+            ..Default::default()
+        });
+        let mut lobby = blank();
+        paste(&mut lobby, HOME_GIFTBOX, 1778, 922);
+        e.poll(0, &lobby);
+        e.poll(400, &lobby);
+        e.poll(1200, &lobby);
+        // Popup event muncul susulan: bot menutupnya, belum selesai.
+        let mut popup = blank();
+        paste(&mut popup, TUTUP_POPUP, 1964, 76);
+        let mut tapped = false;
+        let mut t = 1600;
+        for _ in 0..6 {
+            let out = e.poll(t, &popup);
+            t += 400;
+            assert!(out.terminal_outcome.is_none(), "{out:?}");
+            if matches!(out.action, EngineAction::Tap { .. }) { tapped = true; break; }
+        }
+        assert!(tapped, "popup susulan harus ditutup bot");
+        let mut out = e.poll(t, &lobby);
+        let start = t;
+        while out.terminal_outcome.is_none() && t < start + 20_000 {
+            t += 400;
+            out = e.poll(t, &lobby);
+        }
+        assert_eq!(out.terminal_outcome, Some("login-only"), "{out:?}");
+        assert!(t - start >= 4_000, "jeda bersih dihitung ulang sesudah popup");
     }
 
     #[test]

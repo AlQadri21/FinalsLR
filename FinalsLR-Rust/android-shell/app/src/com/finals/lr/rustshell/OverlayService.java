@@ -820,12 +820,9 @@ public final class OverlayService extends Service {
 
     /** Akun sisa hari ini (belum selesai), urutan folder. */
     private java.util.List<ProfileStore.Account> swRemaining() {
-        java.util.Set<String> done = new ProfileStore(this).doneToday();
-        java.util.List<ProfileStore.Account> out = new java.util.ArrayList<>();
-        for (ProfileStore.Account a : swAccounts) {
-            if (!done.contains(a.name)) out.add(a);
-        }
-        return out;
+        // Semua akun bisa dipilih (permintaan James 2026-12-20), bukan
+        // hanya sisa; status Selesai tetap ditampilkan.
+        return new java.util.ArrayList<>(swAccounts);
     }
 
     private void swStep(int delta) {
@@ -878,8 +875,8 @@ public final class OverlayService extends Service {
         if (locked) return;
         java.util.List<ProfileStore.Account> list = swRemaining();
         if (list.isEmpty()) {
-            swName.setText(swAccounts.isEmpty() ? "Belum ada akun" : "Semua akun selesai");
-            swStatus.setText(swAccounts.isEmpty() ? "Pilih folder di aplikasi" : "Tidak ada sisa hari ini");
+            swName.setText("Belum ada akun");
+            swStatus.setText("Pilih folder di aplikasi");
             swCount.setText("");
             swRun.setEnabled(false);
             swManual.setEnabled(false);
@@ -896,13 +893,24 @@ public final class OverlayService extends Service {
         AccountDatabaseStore.Row row = AccountDatabaseStore.rows(this).get(acc.name);
         String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(new java.util.Date());
+        java.util.Set<String> doneSet = new ProfileStore(this).doneToday();
+        int remaining = 0;
+        for (ProfileStore.Account a : list) {
+            if (!doneSet.contains(a.name)) remaining++;
+        }
         String status = "Belum";
         int color = MUTED;
-        if (row != null && row.lastLogin.startsWith(today)) {
+        if (doneSet.contains(acc.name)) {
+            status = "Selesai hari ini";
+            color = Color.rgb(0x86, 0xEF, 0xAC);
+        } else if (row != null && row.lastLogin.startsWith(today)) {
             String st = row.status.toLowerCase(java.util.Locale.US);
             if (st.startsWith("gagal") || st.startsWith("dihentikan")) {
                 status = "Gagal \u00B7 " + FailReason.fromStatus(row.status).shortLabel;
                 color = Color.rgb(0xFC, 0xA5, 0xA5);
+            } else if (st.contains("login manual")) {
+                status = "Dipakai manual";
+                color = Color.rgb(0x93, 0xC5, 0xFD);
             } else if (st.contains("manual")) {
                 status = "Klaim manual";
                 color = Color.rgb(0xFC, 0xD3, 0x4D);
@@ -911,7 +919,7 @@ public final class OverlayService extends Service {
         swName.setText(acc.name);
         swStatus.setText(status);
         swStatus.setTextColor(color);
-        swCount.setText((i + 1) + " dari " + list.size() + " sisa \u25BE");
+        swCount.setText((i + 1) + "/" + list.size() + " \u00B7 " + remaining + " sisa \u25BE");
         swRun.setEnabled(true);
         swManual.setEnabled(true);
         swRun.setAlpha(1f);

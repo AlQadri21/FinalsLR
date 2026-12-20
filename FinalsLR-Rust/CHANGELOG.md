@@ -1,5 +1,62 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.20-rust (versionCode 25) — 2026-12-20
+
+Switcher overlay bisa memilih semua akun. Engine Rust tidak diubah.
+packVersion: tidak berubah.
+
+### Update/Fitur
+
+- ‹ › di overlay sekarang melewati **semua akun** di folder, termasuk
+  yang sudah selesai hari ini (dulu hanya sisa).
+- Status akun: "Selesai hari ini" (hijau), "Dipakai manual" (biru),
+  "Gagal · alasan", "Klaim manual", atau "Belum".
+- Penghitung: "3/61 · 12 sisa ▾".
+
+### Perbaikan
+
+- Tidak ada.
+
+### Bug yang diperbaiki
+
+- Akun yang dipakai lewat "Pakai & masuk" (status "Login manual overlay")
+  salah tampil sebagai "Klaim manual".
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Hanya build lulus.
+- Belum commit/push (1.0.19 juga belum), tidak ada OTA.
+
+## 1.0.19-rust (versionCode 24) — 2026-12-20
+
+"Pakai & masuk" sampai Lobby benar-benar bersih. packVersion: tidak
+berubah.
+
+### Update/Fitur
+
+- Mode Login saja baru berhenti sesudah Lobby terlihat **tanpa popup
+  selama 4 detik**. Popup event yang muncul susulan ditutup bot (X/OK,
+  centang don't show), lalu jeda 4 detik dihitung ulang.
+- Terms (centang checkbox + Agree) sudah dikerjakan otomatis oleh engine
+  NEW yang sama; tidak berubah.
+
+### Perbaikan
+
+- Tidak ada.
+
+### Bug yang diperbaiki
+
+- 1.0.18: Login saja berhenti di frame lobby pertama, sehingga popup
+  susulan tertinggal untuk James.
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Lulus tes Rust baru
+  `login_only_popup_susulan_ditutup_dulu` dan build.
+- Popup yang tidak dikenali template (tanpa X/OK) tetap tidak disentuh
+  (aturan tanpa tap buta).
+- Belum commit/push, tidak ada OTA.
+
 ## 1.0.18-rust (versionCode 23) — 2026-12-20
 
 Overlay "Pakai & masuk": pilih akun lalu tekan, bot swap + buka game +
