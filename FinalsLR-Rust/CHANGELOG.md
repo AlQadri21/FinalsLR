@@ -5,9 +5,14 @@
 Audit dari log NEW HP James 2026-12-20 (4 selesai, gagal
 GUEST_LOGIN_STUCK + POPUP_CLOSE_FAILED, sisa claim manual 3,
 tahap Catat ±117 dtk angka kosong) + panel database + overlay
-pemilih akun. Aplikasi lama tidak diubah, tidak push/merge,
-package berdampingan, tanda tangan permanen sama. BELUM
-teruji di HP. OTA paket server lokal diperbarui, belum publish.
+pemilih akun. Aplikasi lama tidak diubah, package berdampingan,
+tanda tangan permanen sama. BELUM teruji di HP.
+
+Push GitHub 2026-12-20 atas permintaan James: kode teks +
+HANDOFF-CLAUDE.md ke main folder FinalsLR-Rust/ commit
+b5a74868b1f7f5c1bf553c3f9591690694cc3989 (67 file). Template
+binary dan paket OTA server/rust-releases belum di repo,
+menunggu unggahan web James; OTA belum publish.
 
 ### Bot tidak diam / tidak terlalu cepat
 
