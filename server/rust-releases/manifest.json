@@ -1,0 +1,347 @@
+{
+  "packVersion": 3,
+  "apkVersionCode": 15,
+  "apkVersionName": "1.0.10-rust",
+  "files": [
+    {
+      "path": "apk/latest.apk",
+      "size": 1090067,
+      "sha256": "1d5657c72d2d5b2a0f8fe606bbbbd427b4a3423ee658ae55233ba80cd1313282"
+    },
+    {
+      "path": "templates/new/attendance_claimed_check.gray",
+      "size": 14070,
+      "sha256": "fe38f417422576b286899c5808e87d7fdde8eec46fc3eae4275600f11b3034b2"
+    },
+    {
+      "path": "templates/new/banner_attendance_event.gray",
+      "size": 126000,
+      "sha256": "615cec83377ff80a05646b76598f7bf814e686350b36db6b6919fc4f16de5cc0"
+    },
+    {
+      "path": "templates/new/btn_accept.gray",
+      "size": 16568,
+      "sha256": "ba83987af128030ebb4c5216bf51df8d9aebb2c6c7e1b309895335d074b9152f"
+    },
+    {
+      "path": "templates/new/chk_dont_show_today.gray",
+      "size": 40843,
+      "sha256": "d28b913f9c7849597d96702716e672157001f1d2bc5161a636743c327ddb4104"
+    },
+    {
+      "path": "templates/new/comeback_get_yellow.gray",
+      "size": 14280,
+      "sha256": "d446f0f93701ab38591e91cd2630a91deed4b6af466f6c6c0b1139c67d057936"
+    },
+    {
+      "path": "templates/new/end_game_cancel.gray",
+      "size": 31900,
+      "sha256": "a0b3178bd8c22300c55c86fc04d419750b2902e7422f36d60c262129896771c6"
+    },
+    {
+      "path": "templates/new/end_game_text.gray",
+      "size": 78400,
+      "sha256": "0b06245214992d30464adf3d8b3e1f4ffc8fc148566ff5703ed02bf2ff829ae5"
+    },
+    {
+      "path": "templates/new/error_retry.gray",
+      "size": 30210,
+      "sha256": "e2d658e92e450feb0f7b4901b4712e38623a84a7e3381f0633a457022b05e294"
+    },
+    {
+      "path": "templates/new/error_unstable_network.gray",
+      "size": 102087,
+      "sha256": "a2e12bc0a4940d6010c5c90c899c395d9be80a14f2ebc29571617427f03a47f5"
+    },
+    {
+      "path": "templates/new/gift_friendship_tab.gray",
+      "size": 20800,
+      "sha256": "2a45f187d77f1a33d32e15960a7dd886c6c588adac92c75a876022e827cb8ea9"
+    },
+    {
+      "path": "templates/new/giftbox_accept_all.gray",
+      "size": 26796,
+      "sha256": "b8444fe97edda3e1778ac61cd82595ccea99d944ccda8138d49f95e95a171f73"
+    },
+    {
+      "path": "templates/new/giftbox_counter_empty_0.gray",
+      "size": 12636,
+      "sha256": "7dd24e181d8155e055a22995300543bab37699170e177bd418ca06ab3003b0ed"
+    },
+    {
+      "path": "templates/new/giftbox_free_ads.gray",
+      "size": 20925,
+      "sha256": "5a24273893981a8a9cc233fd17a2503b3da4e696205bdd476458dc4f2dae0b60"
+    },
+    {
+      "path": "templates/new/giftbox_header.gray",
+      "size": 27716,
+      "sha256": "243ad50aed5fa8709dbe90d1ced5279ff7eb096706230254059516f8b793ef4b"
+    },
+    {
+      "path": "templates/new/guest_confirm.gray",
+      "size": 38610,
+      "sha256": "406b5214938df804145769f2eade0b571b73e0e585226fc305fed5ffba393d30"
+    },
+    {
+      "path": "templates/new/home_7d.gray",
+      "size": 5880,
+      "sha256": "095da4f3c3fcf87700255f7f01e88e994b49877ce8cd4f3563a0bcad50897d4c"
+    },
+    {
+      "path": "templates/new/home_gacha.gray",
+      "size": 12420,
+      "sha256": "40cf9b08bc9543b8f2cd68dcf6dc05e1db7f7b5d125d814529275b1c0b4e5568"
+    },
+    {
+      "path": "templates/new/home_giftbox.gray",
+      "size": 20250,
+      "sha256": "cf6af1a0f4fa8195fbdb139e8b9846105193c9a89c3c3170417e7a1e567c161a"
+    },
+    {
+      "path": "templates/new/home_shop.gray",
+      "size": 15660,
+      "sha256": "1aa35f401b91b300edc7f689e62ff9e7b11c2c73d65570a80baba9aef41c370d"
+    },
+    {
+      "path": "templates/new/login_guest.gray",
+      "size": 27384,
+      "sha256": "d4f5e83fef4780c05c9ad7da2fe51cbf53cd26a3d4cb01684bad2e5384aa5b13"
+    },
+    {
+      "path": "templates/new/new_players_glow.gray",
+      "size": 11664,
+      "sha256": "a7332109d7c29ec85a78baa9fd28dff0d41971bded447278c058b84a4b93e81d"
+    },
+    {
+      "path": "templates/new/new_players_header.gray",
+      "size": 44100,
+      "sha256": "71f213f51f5635ca0d3a7d26c594ca760eb39fad4d7a4ebad323f655052e6ce4"
+    },
+    {
+      "path": "templates/new/popup_ok.gray",
+      "size": 14560,
+      "sha256": "76cc95d436625299522e49803482a969d908f2d1c55adfc54299915e660efd14"
+    },
+    {
+      "path": "templates/new/popup_ok_rewards.gray",
+      "size": 29640,
+      "sha256": "58321b65914284624be989cb5e2e4b4927afb89c4888803d11e0ad07c746411b"
+    },
+    {
+      "path": "templates/new/rewards_obtained.gray",
+      "size": 89460,
+      "sha256": "54016bea59edea7811f8604d5676f40f9a844038a927713ae92475124170ba4b"
+    },
+    {
+      "path": "templates/new/stamp_reward_earned.gray",
+      "size": 19035,
+      "sha256": "f881fdb6d9d840936462b2ce1ebdd14a6b5780aad47dbafb76954043a25ad514"
+    },
+    {
+      "path": "templates/new/tap_to_start.gray",
+      "size": 28125,
+      "sha256": "c837359719151f67df8209cab6c86c7ea0045bc10b82c6ca1ab1ca3fc2c0527b"
+    },
+    {
+      "path": "templates/new/title_you_got_rewards.gray",
+      "size": 65208,
+      "sha256": "c4da8663403795ed6881eda9e39d692b9fb1ee817569b2387efbd65d42fbbcd5"
+    },
+    {
+      "path": "templates/new/tutup_popup.gray",
+      "size": 6561,
+      "sha256": "2b9581a05a12d6dcc14ec3fb8569c6362416f59e26fdd129208d72744a7bb4c1"
+    },
+    {
+      "path": "templates/reroll/arrow_up.gray",
+      "size": 14742,
+      "sha256": "0c84ba1d6d3afd447548c094af53ad72fb167bb6821ea6264c72873e0cd9df74"
+    },
+    {
+      "path": "templates/reroll/battle_hud.gray",
+      "size": 3249,
+      "sha256": "7ffd2d9e4bf0aa91eb663d34b9c7cf308879059a5ee18a719658247c4136fbcd"
+    },
+    {
+      "path": "templates/reroll/battle_skip.gray",
+      "size": 5472,
+      "sha256": "f781a7ace6e5e45948705cdeb347075c8a8215525ed8de20444f3c61008ab5ab"
+    },
+    {
+      "path": "templates/reroll/beginner_bonus.gray",
+      "size": 51300,
+      "sha256": "caeaa969012a745caefefab46e246da1b0b3e27357e96007442d8ee7612b7f53"
+    },
+    {
+      "path": "templates/reroll/clear_bonus.gray",
+      "size": 31500,
+      "sha256": "fbde5399c97476f8398f222aa32c04a5632ed25cc56437f0fb9429c0d320c085"
+    },
+    {
+      "path": "templates/reroll/gacha_confirm.gray",
+      "size": 32400,
+      "sha256": "264a253900c579abaf08f97469c453a6a10311c5f5420cbf418c3168373a7012"
+    },
+    {
+      "path": "templates/reroll/gacha_header.gray",
+      "size": 14490,
+      "sha256": "880fc8f4378cf6532a43dead79d4d005499081eda82900607c6a21effaa5dc97"
+    },
+    {
+      "path": "templates/reroll/gacha_skip.gray",
+      "size": 15600,
+      "sha256": "8b3b2cf04131060409faea94827e5672ef46c3331a3ef142271442d67aa907ee"
+    },
+    {
+      "path": "templates/reroll/gacha_ticket_cost.gray",
+      "size": 4810,
+      "sha256": "894acbd4622e0856e6d5611a42fcb49fb280e96e38fe9a15ef91afe87a766983"
+    },
+    {
+      "path": "templates/reroll/go_to_team.gray",
+      "size": 19800,
+      "sha256": "ef41d80eaa447691f478feed93a50b51c661d4de4bb047fd73845c3f3968cfbb"
+    },
+    {
+      "path": "templates/reroll/home_level_3.gray",
+      "size": 9604,
+      "sha256": "692a7cfee85f6cdf925c55356b7944a2514fa7e5cac4471634526531ca303e32"
+    },
+    {
+      "path": "templates/reroll/home_myteam.gray",
+      "size": 15660,
+      "sha256": "c280fd3518ff01cac8e8171b800c2a69d0cbf246267f4326bc7d48ec2997da03"
+    },
+    {
+      "path": "templates/reroll/home_quest_2_3.gray",
+      "size": 3150,
+      "sha256": "e1f8dffe9653cf847403c2cbc4eeb6aeca68cf21af7b80865fa965ea59aad2a4"
+    },
+    {
+      "path": "templates/reroll/item_free.gray",
+      "size": 11484,
+      "sha256": "d163596cb430b275fc447a5a9980b3e3962909d1c88e716b8a963cf902975034"
+    },
+    {
+      "path": "templates/reroll/izin_notifikasi.gray",
+      "size": 56684,
+      "sha256": "52a3ed9a39294220b86bf46a26a81908e8014ed393a7f6bc6e3da5ee6ab6c80c"
+    },
+    {
+      "path": "templates/reroll/level_up.gray",
+      "size": 50400,
+      "sha256": "72532c1acefba13e3af23c7d9d0091e456b0e5768fa72a1abacd2eaebfc080ff"
+    },
+    {
+      "path": "templates/reroll/loading_12th.gray",
+      "size": 31680,
+      "sha256": "814105f507d4cceb7e84cbe03b200389cf7cd733f9796e92cad41fc7ffacba57"
+    },
+    {
+      "path": "templates/reroll/loading_data.gray",
+      "size": 17472,
+      "sha256": "4ef816da11fa2d05c682e1bdde370fb00d0b4ba6d494b8b890bbd85de61be0cc"
+    },
+    {
+      "path": "templates/reroll/loading_line_game.gray",
+      "size": 167700,
+      "sha256": "7701dbbf66d7ef272b38466eb6c92989520e788431e25f93d538523122780e85"
+    },
+    {
+      "path": "templates/reroll/loading_user.gray",
+      "size": 32670,
+      "sha256": "6131ff0e086dd9f047ab42f59e0fc5d2de7968787cff534ce59e2eaed2beeb09"
+    },
+    {
+      "path": "templates/reroll/nickname_input.gray",
+      "size": 33660,
+      "sha256": "3490aff0a0cf7533821c64919613bbd1583225de088006480bd7df77ecc3a3c0"
+    },
+    {
+      "path": "templates/reroll/quest_1_3.gray",
+      "size": 3024,
+      "sha256": "516cde9f0d746959d0c0b8f2786028ef1f7661ac53bf684764628f08bc405b88"
+    },
+    {
+      "path": "templates/reroll/quest_2_3.gray",
+      "size": 3024,
+      "sha256": "fdf6d616507e9777659434ab059a30f5eea566bd91814ba9b328b42ae2ef942f"
+    },
+    {
+      "path": "templates/reroll/restart_check.gray",
+      "size": 53550,
+      "sha256": "a2ab2b62930e017c1e415f751cc5e35cd92f410e6ce6905734a2d471f9dbf8e2"
+    },
+    {
+      "path": "templates/reroll/select_language.gray",
+      "size": 35640,
+      "sha256": "d586849d35f89c84cedcb991f6c344be2c987baaffadc3f59d6741d957c0b8de"
+    },
+    {
+      "path": "templates/reroll/set_nickname.gray",
+      "size": 26910,
+      "sha256": "579a84d8cacd6c5a53aec3c80cf04ba33bf280a71b3348c02535127c6495adbf"
+    },
+    {
+      "path": "templates/reroll/setup_complete.gray",
+      "size": 38250,
+      "sha256": "19c577c3bbc4f49c043ee2cdd6b6b469ee78380d7e5f82d636c48e704c7ec7d7"
+    },
+    {
+      "path": "templates/reroll/skip_tutorial.gray",
+      "size": 48960,
+      "sha256": "f90dd844e5dde27b60397fc0e476c07e33ecfc12a6ec40a8b5244536e68dcb94"
+    },
+    {
+      "path": "templates/reroll/stage_satu.gray",
+      "size": 4356,
+      "sha256": "e7247fc3883e62705ce317c7a3e627b81f3b4cd110ecb0bf26a90e28ae57511b"
+    },
+    {
+      "path": "templates/reroll/stage_start.gray",
+      "size": 23940,
+      "sha256": "a684d2b54ebd00be28ebcbf986de8445073a243aa51d6958fae2cb0e10409ba0"
+    },
+    {
+      "path": "templates/reroll/team_add_hint.gray",
+      "size": 43974,
+      "sha256": "4d820b74d5695c41a696b746ddca298faf0a95f3a590d4120d4ab56145fa60e0"
+    },
+    {
+      "path": "templates/reroll/team_drag_hint.gray",
+      "size": 26910,
+      "sha256": "a561292ba412de7dbfcf569dd5d3b3adfc965780d75fe19383edf5a41fbcef35"
+    },
+    {
+      "path": "templates/reroll/team_header.gray",
+      "size": 10890,
+      "sha256": "dbe371b2db1dffe4d9980b833e23226b6fbd82a0107ac472bfc76ab4d988f944"
+    },
+    {
+      "path": "templates/reroll/team_leonard.gray",
+      "size": 31500,
+      "sha256": "b38bdc8b1c45d254470092646f4acaac08b282a2255c6c0cab2546aa11f71b84"
+    },
+    {
+      "path": "templates/reroll/terms_page.gray",
+      "size": 16680,
+      "sha256": "ccee2f6bc6e851c5633c8b7e6b87a0a52f5d5ace9e0db60315401881f51750e0"
+    },
+    {
+      "path": "templates/reroll/touch_screen.gray",
+      "size": 19665,
+      "sha256": "fdc9176a624d3c9e47d48d7507aba5ca8e8dfea28f1dc0a0b1533871d1560685"
+    },
+    {
+      "path": "templates/reroll/touch_screen_bawah.gray",
+      "size": 18540,
+      "sha256": "6c52afb4ff7430610debca592042fef54cb178328941fdfa54e0e9f8b37487b3"
+    },
+    {
+      "path": "templates/reroll/tutorial_arrow.gray",
+      "size": 18630,
+      "sha256": "410d51a7bf2a1c430801027183707b517aa6a4e5629d16df848eb27232fe126c"
+    }
+  ]
+}
