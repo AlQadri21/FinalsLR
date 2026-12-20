@@ -368,7 +368,11 @@ impl RerollObserver {
                     self.gift.empty_gate.reset();
                     self.gift.accept_tapped = true;
                     self.last_evidence = "giftbox_accept_all aktif".into();
-                    let point = Self::center(GIFTBOX_ACCEPT_ALL, frame).unwrap();
+                    // accept_active sudah memastikan template terbukti; tanpa
+                    // titik, tidak ada tap yang dikirim (bukan panic).
+                    let Some(point) = Self::center(GIFTBOX_ACCEPT_ALL, frame) else {
+                        return;
+                    };
                     obs.gift_box_point = self.throttle("gift-accept-all", point, now_ms);
                 } else if self.gift.inactive_gate.observe(true, now_ms, 900, 2) {
                     // Kosong stabil = sudah di-claim: tutup sekali,

@@ -124,10 +124,11 @@ impl ScheduleConfig {
         if !self.enabled {
             return ScheduleDecision::Disabled;
         }
-        let next_run_ms = self.next_run_ms(now_ms).expect("config valid + enabled");
-        let recent = self
-            .most_recent_scheduled_ms(now_ms)
-            .expect("config valid + enabled");
+        let (Some(next_run_ms), Some(recent)) =
+            (self.next_run_ms(now_ms), self.most_recent_scheduled_ms(now_ms))
+        else {
+            return ScheduleDecision::Invalid("SCHEDULE_CONFIG_INVALID");
+        };
         let due = last_fired_ms.map(|fired| fired < recent).unwrap_or(false);
         if !due {
             return ScheduleDecision::Wait { next_run_ms };

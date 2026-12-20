@@ -66,8 +66,9 @@ fn sha256_bytes(data: &[u8]) -> [u8; 32] {
     let bytes = hex.as_bytes();
     let mut out = [0u8; 32];
     for i in 0..32 {
-        let hi = (bytes[i * 2] as char).to_digit(16).expect("hex sha256");
-        let lo = (bytes[i * 2 + 1] as char).to_digit(16).expect("hex sha256");
+        // Input selalu keluaran sha256_hex (hex huruf kecil), jadi 0 tidak pernah dipakai.
+        let hi = (bytes[i * 2] as char).to_digit(16).unwrap_or(0);
+        let lo = (bytes[i * 2 + 1] as char).to_digit(16).unwrap_or(0);
         out[i] = ((hi << 4) | lo) as u8;
     }
     out

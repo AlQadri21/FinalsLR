@@ -13,6 +13,7 @@ pub mod digit_ocr;
 pub mod gate;
 pub mod inventory;
 pub mod log;
+pub mod login;
 pub mod new_bot;
 pub mod new_engine;
 pub mod ota;
@@ -37,7 +38,7 @@ pub mod vision;
 pub mod yellow;
 
 /// Versi core, dicatat di log supaya run bisa dilacak ke susunan ini.
-pub const CORE_VERSION: &str = "1.0.10-rust";
+pub const CORE_VERSION: &str = "1.0.11-rust";
 
 /// Kanvas kanonik HP James. Satu-satunya profil yang didukung rebuild ini.
 pub const CANVAS_LANDSCAPE: (u32, u32) = (2340, 1080);

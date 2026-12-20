@@ -884,7 +884,14 @@ impl RerollEngine {
                         folder.as_deref().unwrap_or("-"), hash_verified))],
             );
         }
-        let folder = folder.expect("folder terbukti ada");
+        // Tidak terjadi: cabang None/hash-gagal sudah keluar di atas.
+        let Some(folder) = folder else {
+            return self.out(
+                RerollAction::Fail { code: "REROLL_BACKUP_FAILED" },
+                "Backup belum terbukti, akun tidak di-reset",
+                Vec::new(),
+            );
+        };
         self.archive_proven = true;
         let kind = self.archive_kind.unwrap_or(ArchiveKind::NeedsReview);
         let verdict = self.pending_verdict.unwrap_or(AttemptVerdict::NeedsReview);

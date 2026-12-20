@@ -23,8 +23,26 @@ unsafe fn to_jstring(env: JNIEnv, text: &str) -> JString {
     let slot = *table.add(NEW_STRING_UTF_INDEX);
     let new_string_utf: unsafe extern "C" fn(JNIEnv, *const c_char) -> JString =
         std::mem::transmute(slot);
-    let c_text = CString::new(text).unwrap_or_else(|_| CString::new("").unwrap());
+    let c_text = CString::new(text).unwrap_or_default();
     new_string_utf(env, c_text.as_ptr())
+}
+
+/// Panic di core tidak boleh menembus batas JNI: profil release memakai
+/// panic=unwind, dan panic diubah jadi balasan `ERR:RUST_PANIC:<fungsi>`
+/// supaya shell bisa menghentikan akun dengan aman, bukan mati total.
+fn jni_guard(env: JNIEnv, name: &str, body: impl FnOnce() -> JString) -> JString {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+        Ok(value) => value,
+        Err(_) => unsafe { to_jstring(env, &format!("ERR:RUST_PANIC:{name}")) },
+    }
+}
+
+/// Bentuk pembungkus teks tanpa JNI, agar bisa diuji di host.
+pub(crate) fn guard_text<T>(body: impl FnOnce() -> T, on_panic: impl FnOnce() -> T) -> T {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
+        Ok(value) => value,
+        Err(_) => on_panic(),
+    }
 }
 
 /// Uji nyata state machine core, bukan mock: replay NEW utuh dan vonis
@@ -132,7 +150,9 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeCoreVersion(
     env: JNIEnv,
     _this: JObject,
 ) -> JString {
-    unsafe { to_jstring(env, finalslr_core::CORE_VERSION) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeCoreVersion", move || -> JString {
+        unsafe { to_jstring(env, finalslr_core::CORE_VERSION) }
+    })
 }
 
 #[no_mangle]
@@ -140,7 +160,9 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeSelfTest(
     env: JNIEnv,
     _this: JObject,
 ) -> JString {
-    unsafe { to_jstring(env, &self_test()) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeSelfTest", move || -> JString {
+        unsafe { to_jstring(env, &self_test()) }
+    })
 }
 
 
@@ -310,9 +332,11 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeOverlayCommand
     action: JString,
     arg: JString,
 ) -> JString {
-    let action = unsafe { from_jstring(env, action) };
-    let arg = unsafe { from_jstring(env, arg) };
-    unsafe { to_jstring(env, &overlay_command(&action, &arg)) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeOverlayCommand", move || -> JString {
+        let action = unsafe { from_jstring(env, action) };
+        let arg = unsafe { from_jstring(env, arg) };
+        unsafe { to_jstring(env, &overlay_command(&action, &arg)) }
+    })
 }
 
 #[no_mangle]
@@ -321,8 +345,10 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeScanProfiles(
     _this: JObject,
     input: JString,
 ) -> JString {
-    let input = unsafe { from_jstring(env, input) };
-    unsafe { to_jstring(env, &scan_profiles(&input)) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeScanProfiles", move || -> JString {
+        let input = unsafe { from_jstring(env, input) };
+        unsafe { to_jstring(env, &scan_profiles(&input)) }
+    })
 }
 
 #[no_mangle]
@@ -333,10 +359,12 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeSwapPlan(
     backup_name: JString,
     staging_name: JString,
 ) -> JString {
-    let account = unsafe { from_jstring(env, account) };
-    let backup_name = unsafe { from_jstring(env, backup_name) };
-    let staging_name = unsafe { from_jstring(env, staging_name) };
-    unsafe { to_jstring(env, &swap_plan(&account, &backup_name, &staging_name)) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeSwapPlan", move || -> JString {
+        let account = unsafe { from_jstring(env, account) };
+        let backup_name = unsafe { from_jstring(env, backup_name) };
+        let staging_name = unsafe { from_jstring(env, staging_name) };
+        unsafe { to_jstring(env, &swap_plan(&account, &backup_name, &staging_name)) }
+    })
 }
 
 #[no_mangle]
@@ -347,10 +375,12 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeSwapCommand(
     backup_path: JString,
     staging_path: JString,
 ) -> JString {
-    let step = unsafe { from_jstring(env, step) };
-    let backup_path = unsafe { from_jstring(env, backup_path) };
-    let staging_path = unsafe { from_jstring(env, staging_path) };
-    unsafe { to_jstring(env, &swap_command(&step, &backup_path, &staging_path)) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeSwapCommand", move || -> JString {
+        let step = unsafe { from_jstring(env, step) };
+        let backup_path = unsafe { from_jstring(env, backup_path) };
+        let staging_path = unsafe { from_jstring(env, staging_path) };
+        unsafe { to_jstring(env, &swap_command(&step, &backup_path, &staging_path)) }
+    })
 }
 
 #[no_mangle]
@@ -360,14 +390,16 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeHashesMatch(
     expected: JString,
     actual: JString,
 ) -> JString {
-    let expected = unsafe { from_jstring(env, expected) };
-    let actual = unsafe { from_jstring(env, actual) };
-    unsafe {
-        to_jstring(
-            env,
-            if hashes_match(&expected, &actual) { "1" } else { "0" },
-        )
-    }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeHashesMatch", move || -> JString {
+        let expected = unsafe { from_jstring(env, expected) };
+        let actual = unsafe { from_jstring(env, actual) };
+        unsafe {
+            to_jstring(
+                env,
+                if hashes_match(&expected, &actual) { "1" } else { "0" },
+            )
+        }
+    })
 }
 
 #[no_mangle]
@@ -381,15 +413,17 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeReadableLog(
     result: JString,
     evidence: JString,
 ) -> JString {
-    let line = readable_line(
-        &unsafe { from_jstring(env, time) },
-        &unsafe { from_jstring(env, feature) },
-        &unsafe { from_jstring(env, stage) },
-        &unsafe { from_jstring(env, action) },
-        &unsafe { from_jstring(env, result) },
-        &unsafe { from_jstring(env, evidence) },
-    );
-    unsafe { to_jstring(env, &line) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeReadableLog", move || -> JString {
+        let line = readable_line(
+            &unsafe { from_jstring(env, time) },
+            &unsafe { from_jstring(env, feature) },
+            &unsafe { from_jstring(env, stage) },
+            &unsafe { from_jstring(env, action) },
+            &unsafe { from_jstring(env, result) },
+            &unsafe { from_jstring(env, evidence) },
+        );
+        unsafe { to_jstring(env, &line) }
+    })
 }
 
 /// Ringkasan tampilan log dari core: 8 baris manusia terakhir,
@@ -400,8 +434,10 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeLogSummary(
     _this: JObject,
     log_text: JString,
 ) -> JString {
-    let log_text = unsafe { from_jstring(env, log_text) };
-    unsafe { to_jstring(env, &display_summary(&log_text, 8)) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeLogSummary", move || -> JString {
+        let log_text = unsafe { from_jstring(env, log_text) };
+        unsafe { to_jstring(env, &display_summary(&log_text, 8)) }
+    })
 }
 
 #[cfg(test)]
@@ -491,10 +527,25 @@ fn new_poll(rgb: Vec<u8>, width: u32, height: u32, now_ms: u64) -> String {
         return "FAIL\tFRAME_TIDAK_VALID\tLogin\tFrame tidak valid\t0".into();
     };
     let mut slot = new_engine().lock().unwrap_or_else(|e| e.into_inner());
-    let Some(engine) = slot.as_mut() else {
-        return "FAIL\tENGINE_BELUM_MULAI\tLogin\tEngine belum mulai\t0".into();
-    };
-    let out = engine.poll(now_ms, &frame);
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(engine) = slot.as_mut() else {
+            return String::from("FAIL\tENGINE_BELUM_MULAI\tLogin\tEngine belum mulai\t0");
+        };
+        new_poll_reply(engine, &frame, now_ms)
+    }));
+    match outcome {
+        Ok(text) => text,
+        Err(_) => {
+            // State engine tidak lagi dipercaya: dibuang, akun berikutnya
+            // harus mulai dari nol lewat new_start.
+            *slot = None;
+            String::from("FAIL\tCORE_PANIC\tLogin\tCore error internal, akun dihentikan aman\t0")
+        }
+    }
+}
+
+fn new_poll_reply(engine: &mut NewEngine, frame: &RgbFrame, now_ms: u64) -> String {
+    let out = engine.poll(now_ms, frame);
     let terms_hold = if out.terms_hold { 1 } else { 0 };
     let terminal = out.terminal_outcome.unwrap_or("");
     let mut lines = vec![match &out.action {
@@ -564,7 +615,9 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeNewStart(
     claim_7d: i32,
     claim_gift_box: i32,
 ) -> JString {
-    unsafe { to_jstring(env, &new_start(claim_7d != 0, claim_gift_box != 0)) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeNewStart", move || -> JString {
+        unsafe { to_jstring(env, &new_start(claim_7d != 0, claim_gift_box != 0)) }
+    })
 }
 
 #[no_mangle]
@@ -572,7 +625,9 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeNewStop(
     env: JNIEnv,
     _this: JObject,
 ) -> JString {
-    unsafe { to_jstring(env, &new_stop()) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeNewStop", move || -> JString {
+        unsafe { to_jstring(env, &new_stop()) }
+    })
 }
 
 #[no_mangle]
@@ -582,9 +637,11 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeBotCommand(
     action: JString,
     arg: JString,
 ) -> JString {
-    let action = unsafe { from_jstring(env, action) };
-    let arg = unsafe { from_jstring(env, arg) };
-    unsafe { to_jstring(env, &bot_command(&action, &arg)) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeBotCommand", move || -> JString {
+        let action = unsafe { from_jstring(env, action) };
+        let arg = unsafe { from_jstring(env, arg) };
+        unsafe { to_jstring(env, &bot_command(&action, &arg)) }
+    })
 }
 
 #[no_mangle]
@@ -596,36 +653,38 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeNewPoll(
     height: i32,
     now_ms: i64,
 ) -> JString {
-    let bytes = unsafe {
-        if rgb.is_null() || width <= 0 || height <= 0 {
-            Vec::new()
-        } else {
-            let table = *(env as *const *const usize);
-            let len_fn: unsafe extern "C" fn(JNIEnv, JObject) -> i32 =
-                std::mem::transmute(*table.add(GET_ARRAY_LENGTH_INDEX));
-            let get_fn: unsafe extern "C" fn(JNIEnv, JObject, *mut u8) -> *mut i8 =
-                std::mem::transmute(*table.add(GET_BYTE_ARRAY_ELEMENTS_INDEX));
-            let release_fn: unsafe extern "C" fn(JNIEnv, JObject, *mut i8, i32) =
-                std::mem::transmute(*table.add(RELEASE_BYTE_ARRAY_ELEMENTS_INDEX));
-            let len = len_fn(env, rgb);
-            if len <= 0 {
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeNewPoll", move || -> JString {
+        let bytes = unsafe {
+            if rgb.is_null() || width <= 0 || height <= 0 {
                 Vec::new()
             } else {
-                let elems = get_fn(env, rgb, std::ptr::null_mut());
-                if elems.is_null() {
+                let table = *(env as *const *const usize);
+                let len_fn: unsafe extern "C" fn(JNIEnv, JObject) -> i32 =
+                    std::mem::transmute(*table.add(GET_ARRAY_LENGTH_INDEX));
+                let get_fn: unsafe extern "C" fn(JNIEnv, JObject, *mut u8) -> *mut i8 =
+                    std::mem::transmute(*table.add(GET_BYTE_ARRAY_ELEMENTS_INDEX));
+                let release_fn: unsafe extern "C" fn(JNIEnv, JObject, *mut i8, i32) =
+                    std::mem::transmute(*table.add(RELEASE_BYTE_ARRAY_ELEMENTS_INDEX));
+                let len = len_fn(env, rgb);
+                if len <= 0 {
                     Vec::new()
                 } else {
-                    let slice = std::slice::from_raw_parts(elems as *const u8, len as usize);
-                    let copied = slice.to_vec();
-                    // JNI_ABORT=2: salinan tidak ditulis balik.
-                    release_fn(env, rgb, elems, 2);
-                    copied
+                    let elems = get_fn(env, rgb, std::ptr::null_mut());
+                    if elems.is_null() {
+                        Vec::new()
+                    } else {
+                        let slice = std::slice::from_raw_parts(elems as *const u8, len as usize);
+                        let copied = slice.to_vec();
+                        // JNI_ABORT=2: salinan tidak ditulis balik.
+                        release_fn(env, rgb, elems, 2);
+                        copied
+                    }
                 }
             }
-        }
-    };
-    let result = new_poll(bytes, width as u32, height as u32, now_ms.max(0) as u64);
-    unsafe { to_jstring(env, &result) }
+        };
+        let result = new_poll(bytes, width as u32, height as u32, now_ms.max(0) as u64);
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[cfg(test)]
@@ -825,9 +884,24 @@ fn reroll_poll(rgb: Vec<u8>, width: u32, height: u32, now_ms: u64) -> String {
         return "FAIL\tFRAME_TIDAK_VALID\tLogin\tFrame tidak valid\t0\t0".into();
     };
     let mut slot = reroll_session().lock().unwrap_or_else(|e| e.into_inner());
-    let Some(session) = slot.as_mut() else {
-        return "FAIL\tENGINE_BELUM_MULAI\tSiap\tEngine REROLL belum mulai\t0\t0".into();
-    };
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let Some(session) = slot.as_mut() else {
+            return String::from("FAIL\tENGINE_BELUM_MULAI\tSiap\tEngine REROLL belum mulai\t0\t0");
+        };
+        reroll_poll_reply(session, &frame, now_ms)
+    }));
+    match outcome {
+        Ok(text) => text,
+        Err(_) => {
+            // Sesi REROLL yang panic tidak boleh lanjut reset akun.
+            // Arsip yang sudah tersimpan tetap ada di folder backup.
+            *slot = None;
+            String::from("FAIL\tCORE_PANIC\tSiap\tCore error internal, REROLL dihentikan aman\t0\t0")
+        }
+    }
+}
+
+fn reroll_poll_reply(session: &mut RerollSession, frame: &RgbFrame, now_ms: u64) -> String {
     let phase = session.engine.phase();
     let obs = session.observer.observe(phase, &frame, now_ms);
     let out = session.engine.poll(now_ms, &obs);
@@ -1053,8 +1127,10 @@ macro_rules! jni_string {
     ($name:ident, $body:expr) => {
         #[no_mangle]
         pub extern "C" fn $name(env: JNIEnv, _this: JObject) -> JString {
-            let result: String = $body;
-            unsafe { to_jstring(env, &result) }
+            jni_guard(env, stringify!($name), move || {
+                let result: String = $body;
+                unsafe { to_jstring(env, &result) }
+            })
         }
     };
 }
@@ -1075,17 +1151,19 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeRerollStart(
     backup_folder: JString, reset_session: i32, banner_confirmed: i32,
     reset_confirmed: i32, now_ms: i64,
 ) -> JString {
-    let result = reroll_start(
-        &unsafe { from_jstring(env, targets) },
-        max_attempts.max(1) as u32,
-        pull_single != 0,
-        &unsafe { from_jstring(env, backup_folder) },
-        reset_session != 0,
-        banner_confirmed != 0,
-        reset_confirmed != 0,
-        now_ms.max(0) as u64,
-    );
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeRerollStart", move || -> JString {
+        let result = reroll_start(
+            &unsafe { from_jstring(env, targets) },
+            max_attempts.max(1) as u32,
+            pull_single != 0,
+            &unsafe { from_jstring(env, backup_folder) },
+            reset_session != 0,
+            banner_confirmed != 0,
+            reset_confirmed != 0,
+            now_ms.max(0) as u64,
+        );
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1093,12 +1171,14 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeRerollRestore(
     env: JNIEnv, _this: JObject,
     saved: JString, banner_confirmed: i32, now_ms: i64,
 ) -> JString {
-    let result = reroll_restore(
-        &unsafe { from_jstring(env, saved) },
-        banner_confirmed != 0,
-        now_ms.max(0) as u64,
-    );
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeRerollRestore", move || -> JString {
+        let result = reroll_restore(
+            &unsafe { from_jstring(env, saved) },
+            banner_confirmed != 0,
+            now_ms.max(0) as u64,
+        );
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1106,10 +1186,12 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeRerollPoll(
     env: JNIEnv, _this: JObject,
     rgb: JObject, width: i32, height: i32, now_ms: i64,
 ) -> JString {
-    let bytes = unsafe { read_byte_array(env, rgb) };
-    let result = reroll_poll(bytes, width.max(0) as u32, height.max(0) as u32,
-        now_ms.max(0) as u64);
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeRerollPoll", move || -> JString {
+        let bytes = unsafe { read_byte_array(env, rgb) };
+        let result = reroll_poll(bytes, width.max(0) as u32, height.max(0) as u32,
+            now_ms.max(0) as u64);
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1117,12 +1199,14 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeRerollEvent(
     env: JNIEnv, _this: JObject,
     event: JString, arg: JString, now_ms: i64,
 ) -> JString {
-    let result = reroll_event(
-        &unsafe { from_jstring(env, event) },
-        &unsafe { from_jstring(env, arg) },
-        now_ms.max(0) as u64,
-    );
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeRerollEvent", move || -> JString {
+        let result = reroll_event(
+            &unsafe { from_jstring(env, event) },
+            &unsafe { from_jstring(env, arg) },
+            now_ms.max(0) as u64,
+        );
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1130,9 +1214,11 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeScheduleSaved(
     env: JNIEnv, _this: JObject,
     enabled: i32, hour: i32, minute: i32, offset: i32,
 ) -> JString {
-    let result = schedule_saved(enabled != 0, hour.clamp(0, 255) as u8,
-        minute.clamp(0, 255) as u8, offset);
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeScheduleSaved", move || -> JString {
+        let result = schedule_saved(enabled != 0, hour.clamp(0, 255) as u8,
+            minute.clamp(0, 255) as u8, offset);
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1140,18 +1226,22 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeScheduleEval(
     env: JNIEnv, _this: JObject,
     saved: JString, now_ms: i64, last_fired_ms: i64, running: JString,
 ) -> JString {
-    let result = schedule_eval(
-        &unsafe { from_jstring(env, saved) }, now_ms, last_fired_ms,
-        &unsafe { from_jstring(env, running) });
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeScheduleEval", move || -> JString {
+        let result = schedule_eval(
+            &unsafe { from_jstring(env, saved) }, now_ms, last_fired_ms,
+            &unsafe { from_jstring(env, running) });
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeScheduleNext(
     env: JNIEnv, _this: JObject, saved: JString, now_ms: i64,
 ) -> JString {
-    let result = schedule_next(&unsafe { from_jstring(env, saved) }, now_ms);
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeScheduleNext", move || -> JString {
+        let result = schedule_next(&unsafe { from_jstring(env, saved) }, now_ms);
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1159,23 +1249,27 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeOtaCheck(
     env: JNIEnv, _this: JObject,
     installed_pack: i32, installed_code: i32, pack: i32, code: i32, name: JString,
 ) -> JString {
-    let result = ota_check(
-        installed_pack.max(0) as u32, installed_code.max(0) as u32,
-        pack.max(0) as u32, code.max(0) as u32,
-        &unsafe { from_jstring(env, name) });
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeOtaCheck", move || -> JString {
+        let result = ota_check(
+            installed_pack.max(0) as u32, installed_code.max(0) as u32,
+            pack.max(0) as u32, code.max(0) as u32,
+            &unsafe { from_jstring(env, name) });
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeOtaValidateUrl(
     env: JNIEnv, _this: JObject, url: JString,
 ) -> JString {
-    let url = unsafe { from_jstring(env, url) };
-    let result = match validate_base_url(url.trim()) {
-        Ok(()) => "OK".to_string(),
-        Err(code) => format!("ERR:{code}"),
-    };
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeOtaValidateUrl", move || -> JString {
+        let url = unsafe { from_jstring(env, url) };
+        let result = match validate_base_url(url.trim()) {
+            Ok(()) => "OK".to_string(),
+            Err(code) => format!("ERR:{code}"),
+        };
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1183,13 +1277,15 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeOtaVerify(
     env: JNIEnv, _this: JObject,
     path: JString, size: i64, sha256: JString, bytes: JObject,
 ) -> JString {
-    let data = unsafe { read_byte_array(env, bytes) };
-    let result = ota_verify(
-        &unsafe { from_jstring(env, path) },
-        size.max(0) as u64,
-        &unsafe { from_jstring(env, sha256) },
-        &data);
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeOtaVerify", move || -> JString {
+        let data = unsafe { read_byte_array(env, bytes) };
+        let result = ota_verify(
+            &unsafe { from_jstring(env, path) },
+            size.max(0) as u64,
+            &unsafe { from_jstring(env, sha256) },
+            &data);
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1197,22 +1293,26 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeVaultEncrypt(
     env: JNIEnv, _this: JObject,
     password: JString, plain_b64: JString, salt_b64: JString, nonce_b64: JString,
 ) -> JString {
-    let result = vault_encrypt_b64(
-        &unsafe { from_jstring(env, password) },
-        &unsafe { from_jstring(env, plain_b64) },
-        &unsafe { from_jstring(env, salt_b64) },
-        &unsafe { from_jstring(env, nonce_b64) });
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeVaultEncrypt", move || -> JString {
+        let result = vault_encrypt_b64(
+            &unsafe { from_jstring(env, password) },
+            &unsafe { from_jstring(env, plain_b64) },
+            &unsafe { from_jstring(env, salt_b64) },
+            &unsafe { from_jstring(env, nonce_b64) });
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeVaultDecrypt(
     env: JNIEnv, _this: JObject, password: JString, sealed_b64: JString,
 ) -> JString {
-    let result = vault_decrypt_b64(
-        &unsafe { from_jstring(env, password) },
-        &unsafe { from_jstring(env, sealed_b64) });
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeVaultDecrypt", move || -> JString {
+        let result = vault_decrypt_b64(
+            &unsafe { from_jstring(env, password) },
+            &unsafe { from_jstring(env, sealed_b64) });
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1220,12 +1320,14 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeInventoryRow(
     env: JNIEnv, _this: JObject,
     date: JString, game_id: JString, status: JString, rangers: JString,
 ) -> JString {
-    let result = inventory_row(
-        &unsafe { from_jstring(env, date) },
-        &unsafe { from_jstring(env, game_id) },
-        &unsafe { from_jstring(env, status) },
-        &unsafe { from_jstring(env, rangers) });
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeInventoryRow", move || -> JString {
+        let result = inventory_row(
+            &unsafe { from_jstring(env, date) },
+            &unsafe { from_jstring(env, game_id) },
+            &unsafe { from_jstring(env, status) },
+            &unsafe { from_jstring(env, rangers) });
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
@@ -1234,22 +1336,26 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeInventoryRowSt
     date: JString, game_id: JString, status: JString, rangers: JString,
     stats: JString,
 ) -> JString {
-    let result = inventory_row_stats(
-        &unsafe { from_jstring(env, date) },
-        &unsafe { from_jstring(env, game_id) },
-        &unsafe { from_jstring(env, status) },
-        &unsafe { from_jstring(env, rangers) },
-        &unsafe { from_jstring(env, stats) });
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeInventoryRowStats", move || -> JString {
+        let result = inventory_row_stats(
+            &unsafe { from_jstring(env, date) },
+            &unsafe { from_jstring(env, game_id) },
+            &unsafe { from_jstring(env, status) },
+            &unsafe { from_jstring(env, rangers) },
+            &unsafe { from_jstring(env, stats) });
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeRedactLog(
     env: JNIEnv, _this: JObject, text: JString,
 ) -> JString {
-    let text = unsafe { from_jstring(env, text) };
-    let result = text.lines().map(redact).collect::<Vec<_>>().join("\n");
-    unsafe { to_jstring(env, &result) }
+    jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeRedactLog", move || -> JString {
+        let text = unsafe { from_jstring(env, text) };
+        let result = text.lines().map(redact).collect::<Vec<_>>().join("\n");
+        unsafe { to_jstring(env, &result) }
+    })
 }
 
 #[cfg(test)]
@@ -1293,5 +1399,15 @@ mod integration_bridge_tests {
             "2026-12-15", "AkunUji", "Baru", "", "12,1400,35");
         assert_eq!(row, "2026-12-15,AkunUji,12,1400,35,Baru,,,,");
         assert!(finalslr_core::inventory::export_csv(&[]).starts_with(super::CSV_HEADER));
+    }
+
+    #[test]
+    fn guard_text_panic_menjadi_balasan_aman() {
+        // Panic di core tidak boleh menembus JNI: balasan fallback.
+        assert_eq!(super::guard_text(|| "OK".to_string(), || "X".into()), "OK");
+        let got = super::guard_text::<String>(
+            || panic!("uji panic"),
+            || "ERR:RUST_PANIC:uji".into());
+        assert_eq!(got, "ERR:RUST_PANIC:uji");
     }
 }

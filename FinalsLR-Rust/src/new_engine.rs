@@ -6,6 +6,7 @@
 //! manual. Shell hanya screencap, tap, overlay, log.
 
 use crate::config::NewConfig;
+use crate::login::{LoginDecision, LoginPacer, LoginScreen};
 use crate::cutpack_rules::{error_action, point_in_free_ads, ErrorAction, ErrorKind};
 use crate::popup::{PopupDecision, PopupId, PopupTracker};
 use crate::templates::*;
@@ -78,12 +79,9 @@ const POST_TAP_MS: u64 = 180;
 const POLL_MS: u64 = 120;
 /// Loading terbukti: poll lebih lambat, layar memang belum bergerak.
 const LOADING_POLL_MS: u64 = 600;
-const MAX_LOGIN_TAPS: u32 = 8;
-/// Jeda antar tap login/popup: log HP 2026-12-20 tap guest 6x
-/// dalam 2 dtk dan tutup popup 3x dalam 1 dtk, layar belum
-/// sempat berubah lalu divonis stuck/gagal. Tap berikutnya
-/// hanya sesudah jeda ini dan frame segar membuktikan perlu.
-const LOGIN_TAP_COOLDOWN_MS: u64 = 1_500;
+/// Jeda tutup popup: log HP 2026-12-20 tutup popup 3x dalam
+/// 1 dtk, layar belum sempat berubah lalu divonis gagal. Jeda
+/// tap Guest Login diatur [`LoginPacer`] (bertambah per tap).
 const POPUP_CLOSE_COOLDOWN_MS: u64 = 900;
 const MAX_TAP_START_TAPS: u32 = 8;
 const MAX_POPUP_TAPS: u32 = 40;
@@ -122,8 +120,7 @@ pub struct NewEngine {
     terms_active: bool,
     terms_absent_gate: StableGate,
     terms_scrolls: u32,
-    login_taps: u32,
-    login_last_tap_ms: Option<u64>,
+    login: LoginPacer,
     popup_last_close_ms: Option<u64>,
     end_game_last_tap_ms: Option<u64>,
     gift_congrats_taps: u32,
@@ -207,8 +204,7 @@ impl NewEngine {
             terms_active: false,
             terms_absent_gate: StableGate::new(),
             terms_scrolls: 0,
-            login_taps: 0,
-            login_last_tap_ms: None,
+            login: LoginPacer::new(),
             popup_last_close_ms: None,
             end_game_last_tap_ms: None,
             gift_congrats_taps: 0,
@@ -474,14 +470,53 @@ impl NewEngine {
         })
     }
 
-    fn login_tap(&mut self, frame: &RgbFrame) -> Option<(Point, String)> {
+    fn login_tap(&mut self, frame: &RgbFrame) -> Option<(Point, LoginScreen, String)> {
         if let Some(m) = GUEST_CONFIRM.usable(frame) {
-            return Some((Point::new(1356, 812), format!("guest_confirm:{:.3}", m.score)));
+            return Some((Point::new(1356, 812), LoginScreen::GuestConfirm,
+                format!("guest_confirm:{:.3}", m.score)));
         }
         if let Some(m) = LOGIN_GUEST.usable(frame) {
-            return Some((Point::new(m.center_x, m.center_y), format!("login_guest:{:.3}", m.score)));
+            return Some((Point::new(m.center_x, m.center_y), LoginScreen::GuestButton,
+                format!("login_guest:{:.3}", m.score)));
         }
         None
+    }
+
+    /// Tap Guest Login lewat [`LoginPacer`]: jeda bertambah selama
+    /// layar login tidak berubah, GUEST_LOGIN_STUCK hanya sesudah
+    /// ±40 dtk layar login yang sama tanpa progres.
+    fn guest_login(
+        &mut self,
+        now_ms: u64,
+        point: Point,
+        screen: LoginScreen,
+        evidence: String,
+    ) -> EngineOut {
+        match self.login.on_login_screen(now_ms, screen) {
+            LoginDecision::Wait => self.wait("Login",
+                "Guest Login diklik, menunggu game menjawab"),
+            LoginDecision::Stuck { streak, total, since_first_ms } => self.fail(
+                "GUEST_LOGIN_STUCK", "Login",
+                format!("{evidence} tapBeruntun={streak} tapTotal={total} \
+                    layarSamaDtk={}", since_first_ms / 1000)),
+            LoginDecision::Tap { streak, total } => {
+                self.idle_since_ms = None;
+                let point = if streak % 2 == 0 && screen == LoginScreen::GuestButton {
+                    Point::new(1170, 975)
+                } else {
+                    point
+                };
+                let mut out = self.tap(point, "Login", "Menekan Guest Login", vec![
+                    Self::log("Login", "tekan-guest-login",
+                        format!("percobaan={streak} total={total} jedaBerikut={}dtk",
+                            LoginPacer::cooldown_ms(streak) as f64 / 1000.0),
+                        evidence)]);
+                if let EngineAction::Tap { wait_ms, .. } = &mut out.action {
+                    *wait_ms = 900;
+                }
+                out
+            }
+        }
     }
 
     /// Bukti layar loading/download (template pack lama). Loading
@@ -628,28 +663,14 @@ impl NewEngine {
         if self.phase_elapsed(now_ms) > BOOT_TIMEOUT_MS {
             return self.fail("GAME_BOOT_TIMEOUT", "Login", "evt=boot-timeout".into());
         }
-        if let Some((point, evidence)) = self.login_tap(frame) {
-            if self.login_last_tap_ms
-                .map(|last| now_ms.saturating_sub(last) < LOGIN_TAP_COOLDOWN_MS)
-                .unwrap_or(false)
-            {
-                return self.wait("Login",
-                    "Guest Login diklik, menunggu layar berubah");
-            }
-            self.login_taps += 1;
-            self.login_last_tap_ms = Some(now_ms);
-            self.goto(Phase::Popup, now_ms);
-            let point = if self.login_taps % 2 == 0 && evidence.starts_with("login_guest") {
-                Point::new(1170, 975)
-            } else { point };
-            let mut out = self.tap(point, "Login", "Menekan Guest Login", vec![
-                Self::log("Login", "tekan-guest-login",
-                    format!("percobaan={}", self.login_taps), evidence)]);
-            if let EngineAction::Tap { wait_ms, .. } = &mut out.action {
-                *wait_ms = 900;
+        if let Some((point, screen, evidence)) = self.login_tap(frame) {
+            let out = self.guest_login(now_ms, point, screen, evidence);
+            if matches!(out.action, EngineAction::Tap { .. }) {
+                self.goto(Phase::Popup, now_ms);
             }
             return out;
         }
+        self.login.on_other_screen();
         if let Some(m) = TAP_TO_START.usable(frame) {
             self.goto(Phase::Popup, now_ms);
             return self.tap_to_start(m);
@@ -750,12 +771,23 @@ impl NewEngine {
         popup_match: Match,
         mut logs: Vec<EngineLog>,
     ) -> EngineOut {
+        // Jeda tutup: 900 ms untuk popup baru, bertambah untuk popup
+        // yang sama yang belum hilang (HP lambat menjawab X).
+        let cooldown = self.tracker.close_cooldown_ms(id, now_ms)
+            .max(POPUP_CLOSE_COOLDOWN_MS);
         if self.popup_last_close_ms
-            .map(|last| now_ms.saturating_sub(last) < POPUP_CLOSE_COOLDOWN_MS)
+            .map(|last| now_ms.saturating_sub(last) < cooldown)
             .unwrap_or(false)
         {
             return self.wait("Popup",
                 "Popup ditutup, menunggu popup berikutnya tampil");
+        }
+        // Banner berganti sejak X terakhir tapi belum stabil: satu
+        // poll lagi supaya popup antrean berikutnya dikenali baru,
+        // bukan dihitung sebagai X ulang popup yang sama.
+        if self.tracker.settle_pending(id, now_ms) {
+            return self.wait("Popup",
+                "Popup berikutnya tampil, menunggu banner stabil");
         }
         match self.tracker.note_close_at(id, now_ms) {
             Err(code) => self.fail(code, "Popup",
@@ -928,7 +960,10 @@ impl NewEngine {
         // Tidak ada popup penghalang: verifikasi hilang stabil
         // dulu (audit 1.0.8) sebelum guard don't-show lepas dan
         // lobby diterima. Popup yang baru ditutup tidak boleh
-        // divonis hilang dari 1-2 poll fade-out.
+        // divonis hilang dari 1-2 poll fade-out. Frame kosong ini
+        // tetap bukti X terakhir berhasil (1.0.11): popup berikutnya
+        // di posisi sama adalah popup baru.
+        self.tracker.note_absent_frame();
         if self.tracker.has_current()
             && !self.popup_absent_gate.observe(true, now_ms, 900, 2)
         {
@@ -985,31 +1020,10 @@ impl NewEngine {
             }
             return self.start_gift_box(now_ms, logs);
         }
-        if let Some((point, evidence)) = self.login_tap(frame) {
-            if self.login_last_tap_ms
-                .map(|last| now_ms.saturating_sub(last) < LOGIN_TAP_COOLDOWN_MS)
-                .unwrap_or(false)
-            {
-                return self.wait("Login",
-                    "Guest Login diklik, menunggu layar berubah");
-            }
-            if self.login_taps >= MAX_LOGIN_TAPS {
-                return self.fail("GUEST_LOGIN_STUCK", "Login", evidence);
-            }
-            self.login_taps += 1;
-            self.login_last_tap_ms = Some(now_ms);
-            self.idle_since_ms = None;
-            let point = if self.login_taps % 2 == 0 && evidence.starts_with("login_guest") {
-                Point::new(1170, 975)
-            } else { point };
-            let mut out = self.tap(point, "Login", "Menekan Guest Login", vec![
-                Self::log("Login", "tekan-guest-login",
-                    format!("percobaan={}", self.login_taps), evidence)]);
-            if let EngineAction::Tap { wait_ms, .. } = &mut out.action {
-                *wait_ms = 900;
-            }
-            return out;
+        if let Some((point, screen, evidence)) = self.login_tap(frame) {
+            return self.guest_login(now_ms, point, screen, evidence);
         }
+        self.login.on_other_screen();
         if let Some(m) = TAP_TO_START.usable(frame) {
             return self.tap_to_start(m);
         }
@@ -1147,8 +1161,8 @@ impl NewEngine {
             return self.wait("7D", "Menunggu panel 7D tertutup");
         }
         // Claim attendance hanya bila panel terbukti terbuka (X ada).
-        if close_u.is_some() && panel_evidence && attendance.is_some() && self.seven_glow_taps < 2 {
-            let point = attendance.unwrap();
+        let claim_wanted = close_u.is_some() && panel_evidence && self.seven_glow_taps < 2;
+        if let (true, Some(point)) = (claim_wanted, attendance) {
             self.seven_panel_seen = true;
             self.seven_claim_tapped = true;
             self.seven_glow_taps += 1;
@@ -1665,8 +1679,7 @@ impl NewEngine {
             }
             return self.gift_done("claimed", logs);
         }
-        if accept_active {
-            let m = accept_u.unwrap();
+        if let (true, Some(m)) = (accept_active, accept_u) {
             self.gift_inactive_gate.reset();
             self.gift_empty_gate.reset();
             if self.gift_accept_taps == 0
@@ -2191,6 +2204,133 @@ mod tests {
             panic!("tap kedua sesudah cooldown: {out:?}");
         };
         assert_eq!((point.x, point.y), (1170, 975), "titik alternatif");
+    }
+
+    /// Popup dengan isi banner berbeda per `i` (bucket gray berbeda
+    /// untuk `i` berurutan) di posisi X yang sama.
+    fn banner(i: u32) -> RgbFrame {
+        let mut f = blank();
+        paste(&mut f, TUTUP_POPUP, 1964, 76);
+        let v = (((i * 3 + 1) % 7) * 32 + 16) as u8;
+        let mut rgb = f.rgb.clone();
+        for y in 300..700usize {
+            for x in 700..1700usize {
+                let k = (y * 2340 + x) * 3;
+                rgb[k] = v;
+                rgb[k + 1] = v;
+                rgb[k + 2] = v;
+            }
+        }
+        RgbFrame::new(2340, 1080, rgb).unwrap()
+    }
+
+    #[test]
+    fn replay_antrean_popup_cepat_tidak_popup_close_failed() {
+        // Log HP 2026-12-20 (sebelum 1.0.11): akun baru antrean
+        // 20+ popup di posisi X yang sama, popup berikutnya muncul
+        // ±1 dtk sesudah X. Batas tutup hanya reset bila jeda
+        // >=1500 ms, jadi popup ke-4 divonis "popup yang sama"
+        // dan run mati POPUP_CLOSE_FAILED padahal tiap X berhasil.
+        let mut e = engine();
+        e.poll(0, &banner(0)); // enter -> popup
+        let mut t = 400u64;
+        for i in 0..20u32 {
+            let f = banner(i);
+            let mut tapped = false;
+            for _ in 0..6 {
+                let out = e.poll(t, &f);
+                assert!(!matches!(out.action, EngineAction::Fail { .. }),
+                    "popup ke-{} t={t}: {out:?}", i + 1);
+                if matches!(out.action, EngineAction::Tap { .. }) {
+                    tapped = true;
+                    break;
+                }
+                t += 150;
+            }
+            assert!(tapped, "popup ke-{} tidak pernah ditutup", i + 1);
+            t += 1_000;
+        }
+    }
+
+    #[test]
+    fn replay_antrean_popup_mirip_hilang_sebentar_bukan_popup_sama() {
+        // Popup antrean dengan isi tengah mirip (hash sama) tetap
+        // popup baru bila layar sempat bersih di antaranya.
+        let mut e = engine();
+        let f = banner(1);
+        e.poll(0, &f);
+        let mut t = 400u64;
+        for i in 0..8 {
+            let out = e.poll(t, &f);
+            assert!(matches!(out.action, EngineAction::Tap { .. }),
+                "popup ke-{} harus ditutup t={t}: {out:?}", i + 1);
+            let out = e.poll(t + 500, &blank());
+            assert!(!matches!(out.action, EngineAction::Fail { .. }), "{out:?}");
+            t += 1_000;
+        }
+    }
+
+    #[test]
+    fn replay_guest_login_lambat_tidak_stuck_dalam_30_detik() {
+        // Log HP 2026-12-20 (sebelum 1.0.11): sesudah Guest Login
+        // server lambat, tombol masih terlihat di balik spinner.
+        // Tap tiap 1,5 dtk maks 8 = vonis GUEST_LOGIN_STUCK dalam
+        // ±12 dtk. Sekarang jeda tap bertambah; 30 dtk login lambat
+        // bukan stuck, tapi layar yang benar-benar macet tetap
+        // berhenti dengan kode jelas.
+        let mut e = engine();
+        let mut f = blank();
+        paste(&mut f, LOGIN_GUEST, 1170, 960);
+        let mut taps = 0;
+        let mut t = 0u64;
+        while t <= 30_000 {
+            let out = e.poll(t, &f);
+            assert!(!matches!(out.action, EngineAction::Fail { .. }),
+                "login lambat t={t} bukan stuck: {out:?}");
+            if matches!(out.action, EngineAction::Tap { .. }) {
+                taps += 1;
+            }
+            t += 500;
+        }
+        assert!(taps <= 7, "tap guest terlalu rapat: {taps}");
+        let mut stuck = None;
+        while t <= 120_000 {
+            let out = e.poll(t, &f);
+            if let EngineAction::Fail { code } = out.action {
+                stuck = Some(code);
+                break;
+            }
+            t += 500;
+        }
+        assert_eq!(stuck, Some("GUEST_LOGIN_STUCK"), "macet sungguhan tetap divonis");
+    }
+
+    #[test]
+    fn guest_login_progres_ke_confirm_tidak_menghabiskan_jatah() {
+        // Guest Login -> dialog konfirmasi -> kembali layar login
+        // (mis. server menolak sekali) adalah progres, bukan stuck.
+        let mut e = engine();
+        let mut login = blank();
+        paste(&mut login, LOGIN_GUEST, 1170, 960);
+        let mut confirm = blank();
+        paste(&mut confirm, GUEST_CONFIRM, 1208, 654);
+        let mut t = 0u64;
+        for round in 0..4 {
+            for f in [&login, &confirm] {
+                let mut tapped = false;
+                for _ in 0..30 {
+                    let out = e.poll(t, f);
+                    t += 500;
+                    assert!(!matches!(out.action, EngineAction::Fail { .. }),
+                        "putaran {round} t={t}: {out:?}");
+                    if matches!(out.action, EngineAction::Tap { .. }) {
+                        tapped = true;
+                        break;
+                    }
+                }
+                assert!(tapped, "putaran {round} tidak tap");
+            }
+        }
     }
 
     #[test]

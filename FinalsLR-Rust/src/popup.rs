@@ -21,6 +21,20 @@
 //! berikutnya untuk batas tutup saja (antrean 20+ popup di HP
 //! tidak boleh mati di popup ke-4), penjaga don't-show tetap
 //! tidak lepas sampai popup hilang stabil.
+//!
+//! 1.0.11 (log HP 2026-12-20, POPUP_CLOSE_FAILED di antrean): popup
+//! berikutnya sering muncul ±1 dtk sesudah X, sebelum jeda 1500 ms,
+//! jadi popup ke-4 antrean dianggap "popup yang sama" dan run mati
+//! padahal tiap X berhasil. Bukti popup baru sekarang juga:
+//! - hash banner beda dari saat tutup terakhir DAN sama di >=2
+//!   observasi beruntun (banner statis baru, bukan animasi), atau
+//! - layar sempat tanpa popup sejak tutup terakhir.
+//!
+//! Engine menunggu satu poll bila hash baru belum stabil
+//! ([`PopupTracker::settle_pending`]). Popup yang benar-benar beku
+//! (hash sama) diberi jeda tutup bertambah 0,9 / 1,8 / 2,7 dtk
+//! ([`PopupTracker::close_cooldown_ms`]) sebelum POPUP_CLOSE_FAILED,
+//! karena HP kadang lambat menjawab X.
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PopupId {
@@ -69,7 +83,16 @@ pub struct PopupTracker {
     dont_show_position: Option<(&'static str, u32, u32)>,
     last_close_ms: Option<u64>,
     last_close_hash: Option<u64>,
+    /// Hash observasi terakhir dan berapa kali beruntun terlihat.
+    last_obs_hash: Option<u64>,
+    obs_streak: u32,
+    /// Ada frame tanpa popup sejak tutup terakhir.
+    absent_since_close: bool,
 }
+
+pub const CLOSE_COOLDOWN_MS: u64 = 900;
+/// Jeda tutup dianggap banner antrean berikutnya (audit 1.0.8).
+pub const QUEUE_SETTLE_MS: u64 = 1_500;
 
 impl PopupTracker {
     pub fn new() -> Self {
@@ -103,6 +126,63 @@ impl PopupTracker {
         self.current.is_some() || self.dont_show_position.is_some()
     }
 
+    fn same_position(&self, id: &PopupId) -> bool {
+        self.current
+            .as_ref()
+            .map(|c| c.position_key() == id.position_key())
+            .unwrap_or(false)
+    }
+
+    /// Bukti `id` adalah popup baru di posisi yang sama dengan
+    /// popup yang terakhir ditutup.
+    fn is_new_popup(&self, id: &PopupId, now_ms: u64) -> bool {
+        if self.closes == 0 {
+            return false;
+        }
+        if self.absent_since_close {
+            return true;
+        }
+        if self.last_close_hash == Some(id.banner_hash) {
+            return false;
+        }
+        let stable = self.last_obs_hash == Some(id.banner_hash) && self.obs_streak >= 2;
+        let settled = self.last_close_ms
+            .map(|last| now_ms.saturating_sub(last) >= QUEUE_SETTLE_MS)
+            .unwrap_or(false);
+        stable || settled
+    }
+
+    /// Hash banner sudah berganti sejak tutup terakhir tapi belum
+    /// stabil: tunggu satu poll lagi sebelum menutup, supaya popup
+    /// antrean berikutnya dikenali sebagai popup baru.
+    pub fn settle_pending(&self, id: &PopupId, now_ms: u64) -> bool {
+        self.same_position(id)
+            && self.closes > 0
+            && self.last_close_hash != Some(id.banner_hash)
+            && !self.is_new_popup(id, now_ms)
+    }
+
+    /// Jeda minimum sejak tutup terakhir sebelum X/OK boleh ditekan
+    /// lagi. Popup baru: 900 ms. Popup yang sama: 900 ms x jumlah
+    /// tutup sebelumnya (HP lambat menjawab X).
+    pub fn close_cooldown_ms(&self, id: &PopupId, now_ms: u64) -> u64 {
+        if self.same_position(id) && self.closes > 0 && !self.is_new_popup(id, now_ms) {
+            CLOSE_COOLDOWN_MS * self.closes as u64
+        } else {
+            CLOSE_COOLDOWN_MS
+        }
+    }
+
+    /// Frame tanpa popup (belum tentu stabil). Bukti tutup terakhir
+    /// berhasil; penjaga don't-show tetap menunggu hilang stabil.
+    pub fn note_absent_frame(&mut self) {
+        if self.last_close_ms.is_some() {
+            self.absent_since_close = true;
+        }
+        self.last_obs_hash = None;
+        self.obs_streak = 0;
+    }
+
     /// Catat satu tekanan X/OK sungguhan. Err = batas tutup popup
     /// yang sama tercapai, gagal tertutup dengan bukti.
     pub fn note_close(&mut self, id: &PopupId) -> Result<u32, &'static str> {
@@ -117,23 +197,10 @@ impl PopupTracker {
         if self.total_taps >= MAX_POPUP_TAPS {
             return Err("POPUP_DISMISS_TIMEOUT");
         }
-        // Batas tutup dikunci ke posisi (audit 1.0.8): hash banner
-        // berubah di posisi yang sama tidak mereset hitungan,
-        // kecuali jeda sejak tutup terakhir >=1500 ms (banner
-        // antrean berikutnya, bukan animasi popup yang sama).
-        let same_position = self
-            .current
-            .as_ref()
-            .map(|c| c.position_key() == id.position_key())
-            .unwrap_or(false);
-        if !same_position {
-            self.closes = 0;
-        } else if self.last_close_hash != Some(id.banner_hash)
-            && self.closes > 0
-            && self.last_close_ms
-                .map(|last| now_ms.saturating_sub(last) >= 1_500)
-                .unwrap_or(false)
-        {
+        // Batas tutup dikunci ke posisi (audit 1.0.8). Popup baru
+        // di posisi yang sama (lihat is_new_popup) mereset hitungan;
+        // animasi popup yang sama tidak.
+        if !self.same_position(id) || self.is_new_popup(id, now_ms) {
             self.closes = 0;
         }
         self.current = Some(id.clone());
@@ -144,6 +211,7 @@ impl PopupTracker {
         self.total_taps += 1;
         self.last_close_ms = Some(now_ms);
         self.last_close_hash = Some(id.banner_hash);
+        self.absent_since_close = false;
         Ok(self.closes)
     }
 
@@ -153,6 +221,9 @@ impl PopupTracker {
                 self.dont_show_position = None;
                 self.last_close_ms = None;
                 self.last_close_hash = None;
+                self.last_obs_hash = None;
+                self.obs_streak = 0;
+                self.absent_since_close = false;
                 if self.current.take().is_some() {
                     self.closes = 0;
                     self.cleared += 1;
@@ -162,6 +233,12 @@ impl PopupTracker {
                 }
             }
             Some(id) => {
+                if self.last_obs_hash == Some(id.banner_hash) {
+                    self.obs_streak += 1;
+                } else {
+                    self.last_obs_hash = Some(id.banner_hash);
+                    self.obs_streak = 1;
+                }
                 let same_position = self
                     .current
                     .as_ref()
@@ -218,6 +295,61 @@ mod tests {
         assert_eq!(t.note_close(&a), Ok(3));
         assert_eq!(t.note_close(&a), Err("POPUP_CLOSE_FAILED"));
     }
+    #[test]
+    fn antrean_cepat_banner_stabil_reset_batas_tutup() {
+        // Log HP 2026-12-20: popup berikutnya muncul 1 dtk sesudah
+        // X (< 1500 ms). Banner baru yang stabil 2 observasi adalah
+        // popup baru, bukan popup yang sama.
+        let mut t = PopupTracker::new();
+        let mut now = 0u64;
+        for i in 0..10u64 {
+            let id = PopupId::new("tutup_popup", 1964, 76, 100 + i);
+            t.observe(Some(id.clone()));
+            if i > 0 {
+                assert!(t.settle_pending(&id, now), "banner {i} belum stabil");
+                now += 120;
+                t.observe(Some(id.clone()));
+                assert!(!t.settle_pending(&id, now));
+            }
+            assert_eq!(t.close_cooldown_ms(&id, now), CLOSE_COOLDOWN_MS);
+            assert_eq!(t.note_close_at(&id, now), Ok(1), "banner {i}");
+            now += 1_000;
+        }
+    }
+
+    #[test]
+    fn layar_bersih_sesaat_berarti_popup_baru() {
+        let mut t = PopupTracker::new();
+        let a = PopupId::new("tutup_popup", 1964, 76, 111);
+        for i in 0..6u64 {
+            t.observe(Some(a.clone()));
+            assert_eq!(t.note_close_at(&a, i * 1_000), Ok(1));
+            t.note_absent_frame();
+        }
+        // Guard don't-show tidak lepas oleh frame kosong sesaat.
+        t.note_dont_show_clicked(&a);
+        t.note_absent_frame();
+        assert!(t.dont_show_already_clicked(&a));
+    }
+
+    #[test]
+    fn popup_beku_jeda_bertambah_lalu_gagal() {
+        let mut t = PopupTracker::new();
+        let a = PopupId::new("tutup_popup", 1964, 76, 111);
+        t.observe(Some(a.clone()));
+        assert_eq!(t.close_cooldown_ms(&a, 0), CLOSE_COOLDOWN_MS);
+        assert_eq!(t.note_close_at(&a, 0), Ok(1));
+        t.observe(Some(a.clone()));
+        assert_eq!(t.close_cooldown_ms(&a, 900), 900);
+        assert_eq!(t.note_close_at(&a, 900), Ok(2));
+        t.observe(Some(a.clone()));
+        assert_eq!(t.close_cooldown_ms(&a, 2_700), 1_800);
+        assert_eq!(t.note_close_at(&a, 2_700), Ok(3));
+        t.observe(Some(a.clone()));
+        assert_eq!(t.close_cooldown_ms(&a, 5_400), 2_700);
+        assert_eq!(t.note_close_at(&a, 5_400), Err("POPUP_CLOSE_FAILED"));
+    }
+
     #[test]
     fn hash_berubah_tidak_melepas_guard_dan_batas_tutup() {
         // Audit 1.0.8: hash berubah (animasi/antrean tanpa jeda

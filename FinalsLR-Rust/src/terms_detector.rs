@@ -374,7 +374,7 @@ pub fn detect_terms(frame: &RgbFrame) -> Option<TermsLayout> {
     let checkboxes = pills.iter()
         .map(|pill| checkbox_above_pill(frame, header.bottom, *pill))
         .collect();
-    let agree = find_agree(frame, pills.last().unwrap().bottom);
+    let agree = find_agree(frame, pills.last()?.bottom);
     Some(TermsLayout { checkboxes, agree })
 }
 

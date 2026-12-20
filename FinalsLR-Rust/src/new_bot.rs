@@ -78,7 +78,10 @@ impl NewRun {
     }
 
     fn advance_to(&mut self, stage: NewStage) {
-        let idx = NewStage::ALL.iter().position(|s| *s == stage).unwrap();
+        // Semua stage ada di ALL; tanpa kecocokan tidak ada yang dimajukan.
+        let Some(idx) = NewStage::ALL.iter().position(|s| *s == stage) else {
+            return;
+        };
         if idx > self.stage_idx {
             self.stage_idx = idx;
         }

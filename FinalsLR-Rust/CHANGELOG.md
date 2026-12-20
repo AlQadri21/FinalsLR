@@ -1,5 +1,75 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.11-rust (versionCode 16) — 2026-12-20
+
+Perbaikan akar GUEST_LOGIN_STUCK dan POPUP_CLOSE_FAILED dari run
+NEW HP terakhir (4 selesai, 57 tidak diproses). Kedua kegagalan
+direproduksi dulu sebagai test yang gagal di 1.0.10, lalu
+diperbaiki. Aplikasi lama tidak diubah, package berdampingan.
+BELUM teruji di HP. APK belum dibangun (keystore permanen tidak
+ada di mesin ini), belum push, OTA belum publish.
+
+### Perbaikan
+
+- **GUEST_LOGIN_STUCK terlalu cepat.** 1.0.10 menekan Guest Login
+  tiap 1,5 dtk maks 8 kali total, jadi login server yang lambat
+  (tombol masih terlihat di balik spinner) divonis stuck dalam
+  ±12 dtk. Modul baru `login.rs` (LoginPacer): jeda tap bertambah
+  1,5 / 3 / 4,5 / 6 dtk selama layar login tidak berubah; layar
+  login hilang atau berganti ke dialog konfirmasi = progres dan
+  hitungan mulai lagi. Stuck hanya sesudah 8 tap beruntun tanpa
+  progres (±39 dtk) atau 20 tap total per akun. Log tap
+  menyebut percobaan, total, dan jeda berikutnya; log gagal
+  menyebut berapa detik layar login sama.
+- **POPUP_CLOSE_FAILED di antrean popup.** Batas tutup popup
+  hanya reset bila jeda sejak X terakhir >=1500 ms. Di HP popup
+  berikutnya sering muncul ±1 dtk sesudah X, jadi popup ke-4
+  antrean di posisi X yang sama dianggap "popup yang sama yang
+  tidak mau tertutup" dan akun gagal padahal tiap X berhasil.
+  Sekarang popup baru juga dikenali bila banner berganti dan
+  stabil di 2 frame beruntun (bot menunggu satu poll), atau bila
+  layar sempat bersih sejak X terakhir. Animasi popup yang sama
+  tetap tidak mereset batas.
+- **Popup yang benar-benar beku** diberi jeda X bertambah
+  0,9 / 1,8 / 2,7 dtk (dulu 0,9 dtk rata, gagal dalam ±2,7 dtk)
+  sebelum POPUP_CLOSE_FAILED, karena HP kadang lambat menjawab X.
+  Kode gagal dan batas 40 tap popup tidak berubah.
+
+### Stabilitas: panic dan unwrap
+
+- Panic di core tidak lagi mematikan aplikasi. Profil release
+  sekarang `panic = "unwind"` (sebelumnya `abort`), dan setiap
+  fungsi JNI dibungkus `jni_guard`: panic menjadi balasan
+  `ERR:RUST_PANIC:<fungsi>` alih-alih menutup proses.
+- Panic di jalur poll NEW/REROLL: engine dibuang dan balasannya
+  `FAIL\tCORE_PANIC`, sehingga akun berjalan sebagai gagal aman
+  dan akun berikutnya mulai dari new_start. REROLL tidak mereset
+  akun setelah panic; arsip yang sudah tersimpan tetap ada.
+- Unwrap di jalur produksi diganti penanganan eksplisit:
+  Attendance 7D, Accept All Gift Box, Gift Box accept, folder
+  backup REROLL, jadwal (config tidak valid = `SCHEDULE_CONFIG_INVALID`),
+  advance stage NEW, terms agree, dan CString shell.
+- Tersisa dengan sengaja: `templates.rs` dan `digit_ocr.rs`
+  (ukuran template konstanta compile-time, dijaga tes registry).
+
+### Tidak diubah
+
+- REROLL masih memakai batas Guest Login lama (6 tap, throttle
+  observer). Belum pernah jalan di HP; disamakan sesudah NEW
+  1.0.11 terbukti di HP.
+- Perilaku 7D, Gift Box, Terms, don't-show, dialog keluar game
+  CANCEL: tidak disentuh.
+
+### Uji
+
+Core 147 unit + 2 replay lulus, bridge 5/5. Test baru: antrean
+20 popup cepat tidak gagal, popup mirip dengan layar bersih di
+antaranya, Guest Login lambat 30 dtk bukan stuck tapi layar macet
+tetap GUEST_LOGIN_STUCK, Guest -> konfirmasi = progres, plus unit
+LoginPacer dan PopupTracker. Tes HP: NEW 3-5 akun baru diawasi,
+perhatikan log `tekan-guest-login` (jeda bertambah) dan
+`tutup-popup` (percobaan kembali 1 tiap popup antrean baru).
+
 ## 1.0.10-rust (versionCode 15) — 2026-12-20
 
 Audit dari log NEW HP James 2026-12-20 (4 selesai, gagal
