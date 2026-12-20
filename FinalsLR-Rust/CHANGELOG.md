@@ -1,5 +1,38 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.17-rust (versionCode 22) — 2026-12-20
+
+Overlay dikecilkan atas permintaan James (terlalu besar, takut menutupi
+layar game yang dibaca bot). Engine Rust tidak diubah. packVersion: tidak
+berubah.
+
+### Update/Fitur
+
+- Overlay dibuka **kecil** secara default: baris judul + Stop + "+", lalu
+  ‹ nama akun · status ›. Tekan "+" untuk tombol Pakai manual / Jalankan.
+- Posisi awal pojok kiri atas (8 dp); tetap bisa diseret dari judul.
+
+### Perbaikan
+
+- Lebar 210 dp (kecil) / 260 dp (besar), sebelumnya 280–320 dp.
+- Tinggi baris switcher 40 dp (sebelumnya 72), panah 36 dp, tombol aksi
+  34 dp, Stop/± 32 dp, teks 11–13 sp, padding 8/6 dp.
+- Daftar akun (ketuk nama) 340 × 240 dp, sebelumnya 430 × 360 dp.
+- Lebar awal overlay kini mengikuti mode (dulu selalu 320 dp).
+
+### Bug yang diperbaiki
+
+- Menutup daftar akun mengembalikan lebar ke 320 dp apa pun modenya.
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Hanya build lulus.
+- Target sentuh panah 36×40 dp sedikit di bawah anjuran 48 dp (kompromi
+  ukuran).
+- Overlay ikut terekam di screencap bot; sebaiknya diseret ke area yang
+  tidak dipakai template (mis. pojok kiri atas).
+- Belum commit/push, tidak ada OTA.
+
 ## 1.0.16-rust (versionCode 21) — 2026-12-20
 
 Audit overlay switcher ganti akun. Engine Rust tidak diubah.

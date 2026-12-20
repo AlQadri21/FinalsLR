@@ -76,9 +76,13 @@ public final class OverlayService extends Service {
     private LinearLayout bottomRow;
     // Default besar: switcher ‹ › langsung terlihat (laporan James
     // 2026-12-20: overlay ganti akun tidak muncul karena default ringkas).
-    private boolean compact = false;
+    // Default kecil (permintaan James 2026-12-20: overlay terlalu besar
+    // dan bisa menutupi template bot). Baris ‹ nama › tetap tampil.
+    private boolean compact = true;
     private Button hideButton;
     private LinearLayout swActions;
+    private static final int WIDTH_COMPACT_DP = 210;
+    private static final int WIDTH_FULL_DP = 260;
     private Button stopButton;
     private Button accountButton;
     private LinearLayout pickerView;
@@ -397,8 +401,8 @@ public final class OverlayService extends Service {
         }
         overlayView = new LinearLayout(this);
         overlayView.setOrientation(LinearLayout.VERTICAL);
-        overlayView.setBackground(rounded(SURFACE, 16));
-        overlayView.setPadding(dp(14), dp(12), dp(14), dp(12));
+        overlayView.setBackground(rounded(SURFACE, 12));
+        overlayView.setPadding(dp(8), dp(6), dp(8), dp(6));
 
         // Baris atas selalu tampil: judul (ketuk = kecil/besar,
         // seret = pindah) + Stop. Mode kecil menyembunyikan sisanya.
@@ -409,16 +413,17 @@ public final class OverlayService extends Service {
 
         titleView = new TextView(this);
         titleView.setTextColor(TEXT);
-        titleView.setTextSize(15);
+        titleView.setTextSize(12);
         titleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        titleView.setMaxLines(2);
+        titleView.setMaxLines(1);
+        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         titleView.setContentDescription("Ketuk untuk perbesar atau perkecil overlay");
         topRow.addView(titleView, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         detailView = new TextView(this);
         detailView.setTextColor(MUTED);
-        detailView.setTextSize(14);
+        detailView.setTextSize(12);
         LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -431,26 +436,28 @@ public final class OverlayService extends Service {
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        rowParams.topMargin = dp(10);
+        rowParams.topMargin = dp(6);
         overlayView.addView(row, rowParams);
 
         accountButton = null;
         stopButton = new Button(this);
         stopButton.setText("Stop");
-        stopButton.setTextSize(14);
+        stopButton.setTextSize(12);
         stopButton.setTextColor(Color.WHITE);
         stopButton.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        stopButton.setBackground(rounded(DANGER, 12));
+        stopButton.setBackground(rounded(DANGER, 8));
         stopButton.setAllCaps(false);
         stopButton.setContentDescription("Stop bot");
         stopButton.setFocusable(false);
-        stopButton.setMinHeight(dp(44));
-        stopButton.setMinWidth(dp(72));
-        stopButton.setPadding(dp(12), 0, dp(12), 0);
+        stopButton.setMinHeight(0);
+        stopButton.setMinimumHeight(0);
+        stopButton.setMinWidth(dp(52));
+        stopButton.setMinimumWidth(dp(52));
+        stopButton.setPadding(dp(8), 0, dp(8), 0);
         stopButton.setOnClickListener(view -> stopActivity("Dihentikan James", "overlay"));
         LinearLayout.LayoutParams stopParams =
-                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
-        stopParams.leftMargin = dp(8);
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(32));
+        stopParams.leftMargin = dp(6);
         topRow.addView(stopButton, stopParams);
         bottomRow.setOrientation(LinearLayout.VERTICAL);
         buildSwitcher(bottomRow);
@@ -458,9 +465,13 @@ public final class OverlayService extends Service {
         // Kecilkan = sembunyikan isi (panel jadi baris judul saja).
         hideButton = new Button(this);
         hideButton.setText("\u2212");
-        hideButton.setTextSize(20);
+        hideButton.setTextSize(16);
+        hideButton.setMinHeight(0);
+        hideButton.setMinimumHeight(0);
+        hideButton.setMinWidth(0);
+        hideButton.setMinimumWidth(0);
         hideButton.setTextColor(MUTED);
-        hideButton.setBackground(rounded(SURFACE_ALT, 24));
+        hideButton.setBackground(rounded(SURFACE_ALT, 16));
         hideButton.setAllCaps(false);
         hideButton.setPadding(0, 0, 0, 0);
         hideButton.setContentDescription("Kecilkan overlay");
@@ -468,8 +479,8 @@ public final class OverlayService extends Service {
             compact = !compact;
             applyCompact();
         });
-        LinearLayout.LayoutParams hideParams = new LinearLayout.LayoutParams(dp(44), dp(44));
-        hideParams.leftMargin = dp(8);
+        LinearLayout.LayoutParams hideParams = new LinearLayout.LayoutParams(dp(32), dp(32));
+        hideParams.leftMargin = dp(6);
         topRow.addView(hideButton, 1, hideParams);
 
         buildPickerView();
@@ -477,7 +488,7 @@ public final class OverlayService extends Service {
         applyCompact();
 
         overlayParams = new WindowManager.LayoutParams(
-                dp(320),
+                dp(compact ? WIDTH_COMPACT_DP : WIDTH_FULL_DP),
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -485,8 +496,8 @@ public final class OverlayService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT);
         overlayParams.gravity = Gravity.TOP | Gravity.START;
-        overlayParams.x = dp(16);
-        overlayParams.y = dp(48);
+        overlayParams.x = dp(8);
+        overlayParams.y = dp(8);
 
         // Seret kartu dari area judul supaya tidak menutupi tombol game.
         final int[] drag = new int[4];
@@ -532,6 +543,7 @@ public final class OverlayService extends Service {
         // tetap tampil supaya ganti akun selalu bisa.
         detailView.setVisibility(state);
         if (swActions != null) swActions.setVisibility(state);
+        if (swCount != null) swCount.setVisibility(state);
         if (hideButton != null) {
             hideButton.setText(compact ? "+" : "\u2212");
             hideButton.setContentDescription(compact ? "Besarkan overlay" : "Kecilkan overlay");
@@ -540,7 +552,7 @@ public final class OverlayService extends Service {
             togglePicker(); // tutup pemilih + kembalikan flag fokus
         }
         if (overlayParams != null) {
-            overlayParams.width = dp(compact ? 280 : 320);
+            overlayParams.width = dp(compact ? WIDTH_COMPACT_DP : WIDTH_FULL_DP);
             if (overlayAttached) {
                 windowManager.updateViewLayout(overlayView, overlayParams);
             }
@@ -634,7 +646,7 @@ public final class OverlayService extends Service {
         pickerList.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(pickerList);
         LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(360));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(240));
         scrollParams.topMargin = dp(8);
         pickerView.addView(scroll, scrollParams);
 
@@ -707,7 +719,8 @@ public final class OverlayService extends Service {
             pickerConfirm.setVisibility(View.GONE);
         }
         pickerView.setVisibility(pickerOpen ? View.VISIBLE : View.GONE);
-        overlayParams.width = dp(pickerOpen ? 430 : 320);
+        overlayParams.width = dp(pickerOpen ? 340
+                : (compact ? WIDTH_COMPACT_DP : WIDTH_FULL_DP));
         // Pencarian butuh fokus keyboard hanya saat pemilih buka.
         overlayParams.flags = pickerOpen
                 ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -726,10 +739,13 @@ public final class OverlayService extends Service {
         b.setTextSize(sp);
         b.setTextColor(color);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        b.setBackground(rounded(fill, 12));
+        b.setBackground(rounded(fill, 8));
         b.setAllCaps(false);
-        b.setPadding(dp(4), 0, dp(4), 0);
-        b.setMinHeight(dp(48));
+        b.setPadding(dp(2), 0, dp(2), 0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
         b.setStateListAnimator(null);
         return b;
     }
@@ -740,10 +756,10 @@ public final class OverlayService extends Service {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        swPrev = swButton("\u2039", SURFACE_ALT, TEXT, 24);
+        swPrev = swButton("\u2039", SURFACE_ALT, TEXT, 18);
         swPrev.setContentDescription("Akun sebelumnya");
         swPrev.setOnClickListener(v -> swStep(-1));
-        row.addView(swPrev, new LinearLayout.LayoutParams(dp(48), dp(72)));
+        row.addView(swPrev, new LinearLayout.LayoutParams(dp(36), dp(40)));
         LinearLayout center = new LinearLayout(this);
         center.setOrientation(LinearLayout.VERTICAL);
         center.setGravity(Gravity.CENTER);
@@ -752,7 +768,7 @@ public final class OverlayService extends Service {
         center.setOnClickListener(v -> togglePicker());
         swName = new TextView(this);
         swName.setTextColor(TEXT);
-        swName.setTextSize(16);
+        swName.setTextSize(13);
         swName.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         swName.setSingleLine(true);
         swName.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -760,40 +776,41 @@ public final class OverlayService extends Service {
         center.addView(swName);
         swStatus = new TextView(this);
         swStatus.setTextColor(MUTED);
-        swStatus.setTextSize(12);
+        swStatus.setTextSize(11);
         swStatus.setSingleLine(true);
         swStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
         swStatus.setGravity(Gravity.CENTER);
         center.addView(swStatus);
         swCount = new TextView(this);
         swCount.setTextColor(MUTED);
-        swCount.setTextSize(12);
+        swCount.setTextSize(11);
         swCount.setGravity(Gravity.CENTER);
         center.addView(swCount);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(72), 1f);
-        cp.leftMargin = dp(8);
-        cp.rightMargin = dp(8);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        cp.leftMargin = dp(6);
+        cp.rightMargin = dp(6);
         row.addView(center, cp);
-        swNext = swButton("\u203A", SURFACE_ALT, TEXT, 24);
+        swNext = swButton("\u203A", SURFACE_ALT, TEXT, 18);
         swNext.setContentDescription("Akun berikutnya");
         swNext.setOnClickListener(v -> swStep(1));
-        row.addView(swNext, new LinearLayout.LayoutParams(dp(48), dp(72)));
+        row.addView(swNext, new LinearLayout.LayoutParams(dp(36), dp(40)));
         switcherBox.addView(row);
 
         LinearLayout actions = new LinearLayout(this);
         swActions = actions;
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        swManual = swButton("Pakai manual", SURFACE_ALT, TEXT, 14);
+        swManual = swButton("Pakai manual", SURFACE_ALT, TEXT, 12);
         swManual.setOnClickListener(v -> swAct(false));
-        actions.addView(swManual, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        swRun = swButton("\u25B6  Jalankan bot", ACCENT, ON_ACCENT, 14);
+        actions.addView(swManual, new LinearLayout.LayoutParams(0, dp(34), 1f));
+        swRun = swButton("\u25B6 Jalankan", ACCENT, ON_ACCENT, 12);
         swRun.setOnClickListener(v -> swAct(true));
-        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        rp.leftMargin = dp(8);
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, dp(34), 1f);
+        rp.leftMargin = dp(6);
         actions.addView(swRun, rp);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ap.topMargin = dp(8);
+        ap.topMargin = dp(6);
         switcherBox.addView(actions, ap);
         parent.addView(switcherBox);
     }
