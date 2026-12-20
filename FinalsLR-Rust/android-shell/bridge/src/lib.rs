@@ -31,10 +31,7 @@ unsafe fn to_jstring(env: JNIEnv, text: &str) -> JString {
 /// panic=unwind, dan panic diubah jadi balasan `ERR:RUST_PANIC:<fungsi>`
 /// supaya shell bisa menghentikan akun dengan aman, bukan mati total.
 fn jni_guard(env: JNIEnv, name: &str, body: impl FnOnce() -> JString) -> JString {
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(body)) {
-        Ok(value) => value,
-        Err(_) => unsafe { to_jstring(env, &format!("ERR:RUST_PANIC:{name}")) },
-    }
+    guard_text(body, || unsafe { to_jstring(env, &format!("ERR:RUST_PANIC:{name}")) })
 }
 
 /// Bentuk pembungkus teks tanpa JNI, agar bisa diuji di host.

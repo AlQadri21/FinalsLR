@@ -103,6 +103,14 @@ final class ProfileStore {
                 .putStringSet("done_accounts", done).commit();
     }
 
+    /** Untuk Urungkan "Tandai selesai". */
+    void unmarkDoneToday(String account) {
+        java.util.Set<String> done = doneToday();
+        if (done.remove(account)) {
+            prefs().edit().putStringSet("done_accounts", done).commit();
+        }
+    }
+
     boolean hasUnfinishedSwap() {
         return !prefs().getString(KEY_JOURNAL, "").isEmpty();
     }

@@ -59,20 +59,25 @@ import java.util.zip.ZipOutputStream;
 
 /**
  * UI FinalsLR Rust, arah Dark-Slate Control Room:
- * Kontrol hub NEW/REROLL, Setting NEW, Setting REROLL, Log, Lainnya.
+ * Tiga tab sederhana: Beranda (hari ini + Mulai NEW), Akun, Lainnya.
  * Shell tidak mengambil keputusan bot; engine, overlay, jadwal,
  * OTA, vault, dan inventaris diputuskan core Rust.
  */
 public final class MainActivity extends Activity {
-    private static final int CANVAS = Color.rgb(0x12, 0x14, 0x17);
-    private static final int SURFACE = Color.rgb(0x1B, 0x1F, 0x24);
-    private static final int SURFACE_ALT = Color.rgb(0x2A, 0x31, 0x3A);
+    // Token DESIGN-UI-1.0.13 bagian 6 (kontras dihitung).
+    private static final int CANVAS = Color.rgb(0x0B, 0x0F, 0x17);
+    private static final int NAV_BG = Color.rgb(0x0E, 0x13, 0x1D);
+    private static final int SURFACE = Color.rgb(0x12, 0x18, 0x26);
+    private static final int SURFACE_ALT = Color.rgb(0x1A, 0x22, 0x33);
+    private static final int DIVIDER = Color.rgb(0x1F, 0x27, 0x37);
     private static final int TEXT = Color.rgb(0xF1, 0xF5, 0xF9);
-    private static final int MUTED = Color.rgb(0xA8, 0xB6, 0xC6);
-    private static final int ACCENT = Color.rgb(0x22, 0xD4, 0x7F);
-    private static final int ON_ACCENT = Color.rgb(0x0B, 0x1F, 0x14);
-    private static final int DANGER = Color.rgb(0xC2, 0x26, 0x26);
-    private static final int WARNING = Color.rgb(0xFF, 0xB4, 0x54);
+    private static final int MUTED = Color.rgb(0x94, 0xA3, 0xB8);
+    private static final int ACCENT = Color.rgb(0x22, 0xC5, 0x5E);
+    private static final int ON_ACCENT = Color.rgb(0x05, 0x2E, 0x16);
+    private static final int DANGER = Color.rgb(0xDC, 0x26, 0x26);
+    private static final int WARNING = Color.rgb(0xF5, 0x9E, 0x0B);
+    private static final int BAR_PENDING = Color.rgb(0x64, 0x74, 0x8B);
+    private static final int CHEVRON = Color.rgb(0x64, 0x74, 0x8B);
 
     private static final int REQUEST_FOLDER = 101;
     private static final int REQUEST_NOTIFICATIONS = 102;
@@ -174,12 +179,14 @@ public final class MainActivity extends Activity {
     private final List<ProfileStore.Account> accounts = new ArrayList<>();
     private final List<String> checkedOrder = new ArrayList<>();
     private String accountsSignature = "";
-    private String currentTab = "Kontrol";
+    private String currentTab = "Beranda";
     private LinearLayout content;
     private final Map<String, Button> tabButtons = new LinkedHashMap<>();
 
     // Referensi view dinamis per tab (null bila tab lain aktif).
     private TextView statusView;
+    private TextView todayView;
+    private String accountQuery = "";
     private TextView newCardStatus;
     private TextView rerollCardStatus;
     private Button newCardButton;
@@ -202,6 +209,15 @@ public final class MainActivity extends Activity {
     private boolean vpnCheckInFlight;
     private String pendingBackupPassword = "";
     private final Map<String, byte[]> pendingImportFiles = new LinkedHashMap<>();
+
+    // Hari ini (1.0.13)
+    private LinearLayout actionBar;
+    private View actionDivider;
+    private Button primaryAction;
+    private TextView actionHint;
+    private LinearLayout todayBox;
+    private String todaySignature = "";
+    private String todayFilter = "Sisa";
 
     private final ShellState.Listener listener = () -> handler.post(this::refresh);
 
@@ -250,14 +266,15 @@ public final class MainActivity extends Activity {
         button.setText(label);
         button.setTextSize(16);
         button.setTextColor(textColor);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setBackground(rounded(fill, 14));
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setBackground(rounded(fill, 12));
         button.setAllCaps(false);
         button.setGravity(Gravity.CENTER);
         button.setContentDescription(label);
-        button.setMinHeight(dp(52));
+        button.setMinHeight(dp(48));
+        button.setStateListAnimator(null);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
         params.topMargin = dp(12);
         button.setLayoutParams(params);
         return button;
@@ -333,46 +350,70 @@ public final class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(CANVAS);
-        root.setPadding(dp(20), dp(24), dp(20), dp(12));
-
-        TextView eyebrow = text("FINALLR RUST " + versionName().replace("-rust", ""), 12, ACCENT, true);
-        eyebrow.setLetterSpacing(0.12f);
-        root.addView(eyebrow);
-        TextView title = text("Kontrol bot", 28, TEXT, true);
-        addSpaced(root, title, 8);
-        root.addView(text(
-                "NEW dan REROLL terpisah, satu bot jalan dalam satu waktu. "
-                        + "Aplikasi lama tidak disentuh; jangan jalankan bot lama bersamaan.",
-                15, MUTED, false));
-
-        LinearLayout tabRow = new LinearLayout(this);
-        tabRow.setOrientation(LinearLayout.HORIZONTAL);
-        String[] tabs = {"Kontrol", "Database", "Setting NEW", "Setting REROLL", "Log", "Lainnya"};
-        for (String tab : tabs) {
-            Button tabButton = button(tab, SURFACE_ALT, TEXT);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(52));
-            params.topMargin = dp(16);
-            params.rightMargin = dp(8);
-            tabButton.setLayoutParams(params);
-            tabButton.setPadding(dp(16), 0, dp(16), 0);
-            tabButton.setOnClickListener(view -> showTab(tab));
-            tabButtons.put(tab, tabButton);
-            tabRow.addView(tabButton);
-        }
-        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
-        tabScroll.setHorizontalScrollBarEnabled(false);
-        tabScroll.addView(tabRow);
-        root.addView(tabScroll);
+        getWindow().setStatusBarColor(CANVAS);
+        getWindow().setNavigationBarColor(NAV_BG);
 
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(8), dp(16), dp(24));
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(CANVAS);
         scroll.addView(content);
         LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         root.addView(scroll, scrollParams);
+
+        // Bilah aksi tetap di bawah (hanya Hari ini): Jalankan / Stop
+        // selalu di tempat yang sama, dekat jempol.
+        actionBar = new LinearLayout(this);
+        actionBar.setOrientation(LinearLayout.VERTICAL);
+        actionBar.setPadding(dp(16), dp(12), dp(16), dp(8));
+        GradientDrawable barBg = new GradientDrawable();
+        barBg.setColor(CANVAS);
+        actionBar.setBackground(barBg);
+        View topLine = new View(this);
+        topLine.setBackgroundColor(DIVIDER);
+        root.addView(topLine, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        actionDivider = topLine;
+        primaryAction = button("Jalankan", ACCENT, ON_ACCENT);
+        LinearLayout.LayoutParams pa = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+        primaryAction.setLayoutParams(pa);
+        primaryAction.setOnClickListener(view -> startOrStopNew());
+        actionBar.addView(primaryAction);
+        actionHint = text("", 12, MUTED, false);
+        actionHint.setGravity(Gravity.CENTER);
+        addSpaced(actionBar, actionHint, 8);
+        root.addView(actionBar);
+
+        // Navigasi bawah 3 tab: ikon teks + label, aktif = pil.
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setBackgroundColor(NAV_BG);
+        nav.setPadding(0, dp(8), 0, dp(8));
+        String[] tabs = {"Beranda", "Akun", "Lainnya"};
+        String[] labels = {"Hari ini", "Akun", "Lainnya"};
+        for (int i = 0; i < tabs.length; i++) {
+            String tab = tabs[i];
+            Button tabButton = new Button(this);
+            tabButton.setText(labels[i]);
+            tabButton.setAllCaps(false);
+            tabButton.setTextSize(12);
+            tabButton.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            tabButton.setGravity(Gravity.CENTER);
+            tabButton.setPadding(0, 0, 0, 0);
+            tabButton.setStateListAnimator(null);
+            tabButton.setContentDescription(labels[i]);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1f);
+            params.leftMargin = dp(12);
+            params.rightMargin = dp(12);
+            tabButton.setLayoutParams(params);
+            tabButton.setOnClickListener(view -> showTab(tab));
+            tabButtons.put(tab, tabButton);
+            nav.addView(tabButton);
+        }
+        root.addView(nav);
         setContentView(root);
 
         restoreCheckedOrder();
@@ -380,7 +421,7 @@ public final class MainActivity extends Activity {
         restoreSavedFolder();
         ScheduleManager.arm(this);
         ShellState.addListener(listener);
-        showTab("Kontrol");
+        showTab("Beranda");
     }
 
     @Override
@@ -391,11 +432,17 @@ public final class MainActivity extends Activity {
 
     private void showTab(String tab) {
         currentTab = tab;
+        String parentTab = parentTab(tab);
         for (Map.Entry<String, Button> entry : tabButtons.entrySet()) {
-            boolean active = entry.getKey().equals(tab);
-            entry.getValue().setBackground(rounded(active ? ACCENT : SURFACE_ALT, 14));
-            entry.getValue().setTextColor(active ? ON_ACCENT : TEXT);
+            boolean active = entry.getKey().equals(parentTab);
+            entry.getValue().setBackground(active ? rounded(SURFACE_ALT, 24) : null);
+            entry.getValue().setTextColor(active ? TEXT : MUTED);
         }
+        boolean today = "Beranda".equals(tab);
+        actionBar.setVisibility(today ? View.VISIBLE : View.GONE);
+        actionDivider.setVisibility(today ? View.VISIBLE : View.GONE);
+        todayBox = null;
+        todaySignature = "";
         statusView = null;
         newCardStatus = null;
         rerollCardStatus = null;
@@ -413,11 +460,12 @@ public final class MainActivity extends Activity {
         reviewAccessButton = null;
         bannerStatusView = null;
         bannerButton = null;
+        todayView = null;
         accountsSignature = "";
         content.removeAllViews();
         switch (tab) {
-            case "Database":
-                buildDatabase(content);
+            case "Akun":
+                buildAkun(content);
                 break;
             case "Setting NEW":
                 buildSettingNew(content);
@@ -435,10 +483,36 @@ public final class MainActivity extends Activity {
                 buildLainnya(content);
                 break;
             default:
-                buildKontrol(content);
+                buildBeranda(content);
                 break;
         }
         refresh();
+    }
+
+    /** Sub-halaman tetap menyalakan tab induknya. */
+    private static String parentTab(String tab) {
+        switch (tab) {
+            case "Akun":
+                return "Akun";
+            case "Setting NEW":
+            case "Setting REROLL":
+            case "Log":
+            case "Lainnya":
+                return "Lainnya";
+            default:
+                return "Beranda";
+        }
+    }
+
+    private void addBack(LinearLayout parent, String target) {
+        Button back = secondaryButton("< Kembali");
+        back.setOnClickListener(view -> showTab(target));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
+        params.topMargin = dp(12);
+        back.setLayoutParams(params);
+        back.setPadding(dp(16), 0, dp(16), 0);
+        parent.addView(back);
     }
 
     // --- Kontrol ---
@@ -509,7 +583,7 @@ public final class MainActivity extends Activity {
             return "Belum siap: target REROLL kosong.";
         }
         if (!Prefs.rerollBannerStillValid(this)) {
-            return "Belum siap: banner target belum dikonfirmasi di Setting REROLL.";
+            return "Belum siap: banner target belum dikonfirmasi di Lainnya > Pengaturan REROLL.";
         }
         return "Siap: target " + Prefs.rerollTargets(this).replace('\n', ',')
                 + ", maks " + Prefs.rerollMaxAttempts(this)
@@ -543,64 +617,644 @@ public final class MainActivity extends Activity {
         parent.addView(reviewAccessButton);
     }
 
-    private void buildKontrol(LinearLayout parent) {
-        LinearLayout statusCard = card(parent);
-        String version;
-        try {
-            version = nativeCoreVersion();
-        } catch (Throwable error) {
-            version = "tidak terbaca";
+    // --- Status hari ini per akun ---
+
+    static final int TODAY_DONE = 0;
+    static final int TODAY_FAILED = 1;
+    static final int TODAY_MANUAL = 2;
+    static final int TODAY_PENDING = 3;
+
+    private static String todayDate() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    }
+
+    /** Selesai dari doneToday; gagal/sisa manual dari status
+     *  database bila login tercatat hari ini; selain itu belum. */
+    private static int todayStatus(String name, java.util.Set<String> done,
+                                   Map<String, AccountDatabaseStore.Row> rows,
+                                   String today) {
+        if (done.contains(name)) return TODAY_DONE;
+        AccountDatabaseStore.Row row = rows.get(name);
+        if (row != null && row.lastLogin.startsWith(today)) {
+            String status = row.status.toLowerCase(Locale.US);
+            if (status.startsWith("gagal")) return TODAY_FAILED;
+            if (status.contains("manual")) return TODAY_MANUAL;
         }
-        statusCard.addView(text("Status keseluruhan | core " + version, 12, MUTED, true));
-        statusView = text("Siap", 22, TEXT, true);
-        statusCard.addView(statusView);
-        addSpaced(statusCard, text(activeText(), 15, MUTED, false), 4);
+        return TODAY_PENDING;
+    }
+
+    private static String todayLabel(int status) {
+        switch (status) {
+            case TODAY_DONE: return "Selesai";
+            case TODAY_FAILED: return "Gagal";
+            case TODAY_MANUAL: return "Klaim manual";
+            default: return "Belum";
+        }
+    }
+
+    private static int todayColor(int status) {
+        switch (status) {
+            case TODAY_DONE: return ACCENT;
+            case TODAY_FAILED: return Color.rgb(0xF8, 0x71, 0x71);
+            case TODAY_MANUAL: return WARNING;
+            default: return MUTED;
+        }
+    }
+
+    /** Akun target NEW: yang dicentang, atau semua bila belum ada. */
+    private List<ProfileStore.Account> targetAccounts() {
+        List<ProfileStore.Account> out = new ArrayList<>();
+        for (String name : checkedOrder) {
+            for (ProfileStore.Account account : accounts) {
+                if (account.name.equals(name)) out.add(account);
+            }
+        }
+        return out.isEmpty() ? new ArrayList<>(accounts) : out;
+    }
+
+    private String todaySummary() {
+        List<ProfileStore.Account> targets = targetAccounts();
+        if (targets.isEmpty()) {
+            return "Belum ada akun. Pilih folder profil di tab Akun.";
+        }
+        java.util.Set<String> done = profileStore.doneToday();
+        Map<String, AccountDatabaseStore.Row> rows = AccountDatabaseStore.rows(this);
+        String today = todayDate();
+        int[] count = new int[4];
+        for (ProfileStore.Account account : targets) {
+            count[todayStatus(account.name, done, rows, today)]++;
+        }
+        return "Selesai      " + count[TODAY_DONE] + " / " + targets.size()
+                + "\nGagal        " + count[TODAY_FAILED]
+                + "\nKlaim manual " + count[TODAY_MANUAL]
+                + "\nBelum        " + count[TODAY_PENDING];
+    }
+
+    /** Daftar akun belum selesai hari ini: nama file XML + status. */
+    private String unfinishedListText() {
+        java.util.Set<String> done = profileStore.doneToday();
+        Map<String, AccountDatabaseStore.Row> rows = AccountDatabaseStore.rows(this);
+        String today = todayDate();
+        StringBuilder out = new StringBuilder("Akun belum selesai " + today + "\n");
+        int n = 0;
+        for (ProfileStore.Account account : targetAccounts()) {
+            int status = todayStatus(account.name, done, rows, today);
+            if (status == TODAY_DONE) continue;
+            AccountDatabaseStore.Row row = rows.get(account.name);
+            String detail = status == TODAY_PENDING || row == null
+                    ? "" : " (" + row.status + ")";
+            out.append(++n).append(". ").append(account.sourceFilename)
+                    .append(" - ").append(todayLabel(status)).append(detail)
+                    .append('\n');
+        }
+        if (n == 0) out.append("Semua akun sudah selesai.\n");
+        return out.toString();
+    }
+
+    private void shareUnfinishedList() {
+        Intent intent = new Intent(Intent.ACTION_SEND)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, "Akun belum selesai")
+                .putExtra(Intent.EXTRA_TEXT, unfinishedListText());
+        startActivity(Intent.createChooser(intent, "Bagikan daftar"));
+    }
+
+    // --- Beranda ---
+
+    private void buildBeranda(LinearLayout parent) {
         if (profileStore.hasUnfinishedSwap()) {
-            addSpaced(statusCard, text(
-                    "Ada swap yang terputus. Pulihkan backup terakhir di Setting NEW "
-                            + "sebelum membuka game.",
-                    15, WARNING, true), 8);
+            LinearLayout warn = card(parent);
+            warn.addView(text("Ada swap yang terputus. Buka tab Akun lalu "
+                    + "tekan Pulihkan backup swap terakhir sebelum membuka game.",
+                    15, WARNING, true));
         }
-        overlayButton = secondaryButton("Tampilkan overlay");
+
+        // Isi Hari ini dibangun ulang hanya bila datanya berubah.
+        todayBox = new LinearLayout(this);
+        todayBox.setOrientation(LinearLayout.VERTICAL);
+        parent.addView(todayBox);
+
+        // Alat lain: kelompok terpisah 24dp di bawah daftar.
+        TextView tools = overline("ALAT LAIN");
+        addSpaced(parent, tools, 24);
+        statusView = text("Siap", 14, MUTED, false);
+        addSpaced(parent, statusView, 8);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        overlayButton = outlinedButton("Tampilkan overlay");
+        row.addView(overlayButton, weighted(0));
         overlayButton.setOnClickListener(view -> toggleOverlay());
-        statusCard.addView(overlayButton);
+        Button share = outlinedButton("Bagikan daftar sisa");
+        share.setOnClickListener(view -> shareUnfinishedList());
+        row.addView(share, weighted(8));
+        addSpaced(parent, row, 8);
 
-        LinearLayout newCard = card(parent);
-        newCard.addView(text("NEW", 20, TEXT, true));
-        addSpaced(newCard, text(
-                "Login harian akun dicentang: login, popup, lobby, 7D, Gift Box.",
-                15, MUTED, false), 4);
-        newCardStatus = text("", 15, TEXT, false);
-        addSpaced(newCard, newCardStatus, 8);
-        newCardButton = button("Mulai NEW", ACCENT, ON_ACCENT);
-        newCardButton.setOnClickListener(view -> startOrStopNew());
-        newCard.addView(newCardButton);
-        Button newSetting = secondaryButton("Setting NEW");
-        newSetting.setOnClickListener(view -> showTab("Setting NEW"));
-        newCard.addView(newSetting);
-
-        LinearLayout rerollCard = card(parent);
-        rerollCard.addView(text("REROLL", 20, TEXT, true));
-        addSpaced(rerollCard, text(
-                "Cari Ranger target: reset sesi, guest login, tutorial, stage 1, "
-                        + "7D, Gift Box, gacha, TEAM, backup. Manual saja, tanpa jadwal.",
-                15, MUTED, false), 4);
-        rerollCardStatus = text("", 15, TEXT, false);
-        addSpaced(rerollCard, rerollCardStatus, 8);
-        rerollCardButton = button("Mulai REROLL", ACCENT, ON_ACCENT);
+        LinearLayout rerollRow = new LinearLayout(this);
+        rerollRow.setOrientation(LinearLayout.HORIZONTAL);
+        rerollCardButton = outlinedButton("Mulai REROLL");
         rerollCardButton.setOnClickListener(view -> startOrStopReroll());
-        rerollCard.addView(rerollCardButton);
-        Button rerollSetting = secondaryButton("Setting REROLL");
-        rerollSetting.setOnClickListener(view -> showTab("Setting REROLL"));
-        rerollCard.addView(rerollSetting);
-        addReviewAccessButton(rerollCard);
+        rerollRow.addView(rerollCardButton, weighted(0));
+        addSpaced(parent, rerollRow, 8);
+        rerollCardStatus = text("", 12, MUTED, false);
+        addSpaced(parent, rerollCardStatus, 4);
+        addReviewAccessButton(parent);
+    }
 
-        LinearLayout locked = card(parent);
-        locked.addView(text("MID dan PROGRES", 18, MUTED, true));
-        addSpaced(locked, text(
-                "Terkunci. Mode masa depan, belum dibangun di rebuild Rust ini. "
-                        + "Tidak ada tombol pajangan untuk keduanya.",
-                15, MUTED, false), 4);
+    private LinearLayout.LayoutParams weighted(int leftDp) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        p.leftMargin = dp(leftDp);
+        return p;
+    }
+
+    private Button outlinedButton(String label) {
+        Button b = button(label, SURFACE, TEXT);
+        GradientDrawable d = rounded(CANVAS, 12);
+        d.setStroke(dp(1), Color.rgb(0x2A, 0x34, 0x47));
+        b.setBackground(d);
+        b.setTextSize(14);
+        return b;
+    }
+
+    private TextView overline(String value) {
+        TextView v = text(value, 12, MUTED, false);
+        v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        v.setLetterSpacing(0.06f);
+        v.setLineSpacing(0f, 1f);
+        return v;
+    }
+
+    private static final int TODAY_DONE_MANUAL_TINT = 0;
+
+    private int statusIconColor(int status) {
+        switch (status) {
+            case TODAY_DONE: return Color.rgb(0x4A, 0xDE, 0x80);
+            case TODAY_FAILED: return Color.rgb(0xF8, 0x71, 0x71);
+            case TODAY_MANUAL: return Color.rgb(0xFB, 0xBF, 0x24);
+            default: return MUTED;
+        }
+    }
+
+    private int statusCircleColor(int status) {
+        switch (status) {
+            case TODAY_DONE: return Color.rgb(0x0F, 0x2C, 0x22);
+            case TODAY_FAILED: return Color.rgb(0x2C, 0x13, 0x19);
+            case TODAY_MANUAL: return Color.rgb(0x30, 0x26, 0x15);
+            default: return SURFACE_ALT;
+        }
+    }
+
+    private int statusWordColor(int status) {
+        switch (status) {
+            case TODAY_DONE: return Color.rgb(0x86, 0xEF, 0xAC);
+            case TODAY_FAILED: return Color.rgb(0xFC, 0xA5, 0xA5);
+            case TODAY_MANUAL: return Color.rgb(0xFC, 0xD3, 0x4D);
+            default: return MUTED;
+        }
+    }
+
+    private static String statusGlyph(int status) {
+        switch (status) {
+            case TODAY_DONE: return "\u2713";
+            case TODAY_FAILED: return "\u2715";
+            case TODAY_MANUAL: return "\u270B";
+            default: return "\u25F7";
+        }
+    }
+
+    private TextView statusIcon(int status, int sizeDp) {
+        TextView icon = new TextView(this);
+        icon.setText(statusGlyph(status));
+        icon.setTextSize(16);
+        icon.setTextColor(statusIconColor(status));
+        icon.setGravity(Gravity.CENTER);
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(statusCircleColor(status));
+        icon.setBackground(circle);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        icon.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        return icon;
+    }
+
+    /** "Gagal · Gift Box terlalu lama diklaim" dengan kata status berwarna. */
+    private CharSequence statusLine(int status, String reason) {
+        String word = todayLabel(status);
+        String full = reason == null || reason.isEmpty() ? word : word + " \u00B7 " + reason;
+        android.text.SpannableString span = new android.text.SpannableString(full);
+        span.setSpan(new android.text.style.ForegroundColorSpan(statusWordColor(status)),
+                0, word.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return span;
+    }
+
+    private String rowReason(int status, AccountDatabaseStore.Row row) {
+        if (status == TODAY_FAILED && row != null) {
+            return FailReason.fromStatus(row.status).title;
+        }
+        if (status == TODAY_MANUAL) return "Ada sisa hadiah, klaim sendiri";
+        if (status == TODAY_DONE) {
+            if (row == null) return "";
+            return "Lv " + dash(row.level) + " \u00B7 Ruby " + dash(row.ruby)
+                    + " \u00B7 Tiket " + dash(row.ticket);
+        }
+        if (row != null && !row.lastLogin.isEmpty()) {
+            return "terakhir dijalankan " + row.lastLogin;
+        }
+        return "belum pernah dijalankan";
+    }
+
+    private static String dash(String v) {
+        return v == null || v.isEmpty() ? "\u2013" : v;
+    }
+
+    /** Bangun isi Hari ini: angka sisa, bilah, rincian, kendala, tab, daftar. */
+    private void renderToday() {
+        if (todayBox == null) return;
+        List<ProfileStore.Account> targets = targetAccounts();
+        java.util.Set<String> done = profileStore.doneToday();
+        Map<String, AccountDatabaseStore.Row> rows = AccountDatabaseStore.rows(this);
+        String today = todayDate();
+        int[] count = new int[4];
+        int[] status = new int[targets.size()];
+        StringBuilder sig = new StringBuilder(todayFilter).append('|')
+                .append(ShellState.running).append(ShellState.mode).append('|');
+        for (int i = 0; i < targets.size(); i++) {
+            ProfileStore.Account a = targets.get(i);
+            status[i] = todayStatus(a.name, done, rows, today);
+            count[status[i]]++;
+            AccountDatabaseStore.Row r = rows.get(a.name);
+            sig.append(a.name).append(status[i])
+                    .append(r == null ? "" : r.status + r.level + r.ruby + r.ticket + r.lastLogin)
+                    .append(';');
+        }
+        String s = sig.toString();
+        if (s.equals(todaySignature)) return;
+        todaySignature = s;
+        todayBox.removeAllViews();
+
+        // Kepala: judul layar + tanggal.
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setMinimumHeight(dp(56));
+        TextView title = text("Hari ini", 20, TEXT, false);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        head.addView(title, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(text(new SimpleDateFormat("EEEE, d MMM", new Locale("id"))
+                .format(new Date()), 14, MUTED, false));
+        todayBox.addView(head);
+
+        if (targets.isEmpty()) {
+            TextView empty = text("Belum ada akun. Pilih folder berisi file XML akun "
+                    + "di tab Akun.", 16, TEXT, false);
+            addSpaced(todayBox, empty, 8);
+            Button pick = button("Pilih folder", ACCENT, ON_ACCENT);
+            pick.setOnClickListener(v -> showTab("Akun"));
+            todayBox.addView(pick);
+            return;
+        }
+
+        int remaining = targets.size() - count[TODAY_DONE];
+        // Angka utama: satu-satunya elemen besar di layar.
+        LinearLayout big = new LinearLayout(this);
+        big.setOrientation(LinearLayout.HORIZONTAL);
+        big.setGravity(Gravity.BOTTOM);
+        TextView number = text(String.valueOf(remaining), 40, TEXT, false);
+        number.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        number.setFontFeatureSettings("tnum");
+        number.setLineSpacing(0f, 1f);
+        number.setIncludeFontPadding(false);
+        big.addView(number);
+        TextView of = text(remaining == 0 ? "Semua " + targets.size() + " akun selesai"
+                : "dari " + targets.size() + " akun belum selesai", 16, MUTED, false);
+        LinearLayout.LayoutParams ofp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ofp.leftMargin = dp(10);
+        ofp.bottomMargin = dp(4);
+        big.addView(of, ofp);
+        addSpaced(todayBox, big, 8);
+
+        // Bilah progres bertumpuk.
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        int[] order = {TODAY_DONE, TODAY_FAILED, TODAY_MANUAL, TODAY_PENDING};
+        int[] colors = {ACCENT, DANGER, WARNING, BAR_PENDING};
+        boolean first = true;
+        for (int k = 0; k < order.length; k++) {
+            if (count[order[k]] == 0) continue;
+            View seg = new View(this);
+            seg.setBackground(rounded(colors[k], 4));
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, dp(8), count[order[k]]);
+            if (!first) sp.leftMargin = dp(2);
+            first = false;
+            bar.addView(seg, sp);
+        }
+        addSpaced(todayBox, bar, 12);
+        TextView legend = text(count[TODAY_DONE] + " selesai \u00B7 " + count[TODAY_FAILED]
+                + " gagal \u00B7 " + count[TODAY_MANUAL] + " klaim manual \u00B7 "
+                + count[TODAY_PENDING] + " belum", 12, MUTED, false);
+        addSpaced(todayBox, legend, 8);
+
+        // Kendala: label pendek dikelompokkan.
+        Map<String, Integer> problems = new LinkedHashMap<>();
+        for (int i = 0; i < targets.size(); i++) {
+            if (status[i] != TODAY_FAILED) continue;
+            AccountDatabaseStore.Row r = rows.get(targets.get(i).name);
+            String label = r == null ? "Lainnya" : FailReason.fromStatus(r.status).shortLabel;
+            Integer n = problems.get(label);
+            problems.put(label, n == null ? 1 : n + 1);
+        }
+        if (!problems.isEmpty()) {
+            StringBuilder k = new StringBuilder("\u24D8  Kendala: ");
+            boolean firstP = true;
+            for (Map.Entry<String, Integer> e : problems.entrySet()) {
+                if (!firstP) k.append(" \u00B7 ");
+                firstP = false;
+                k.append(e.getKey()).append(' ').append(e.getValue());
+            }
+            addSpaced(todayBox, text(k.toString(), 12, Color.rgb(0xCB, 0xD5, 0xE1), false), 8);
+        }
+
+        // Tab garis bawah, tanpa angka; "Atur akun" rata kanan.
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        tabs.setGravity(Gravity.CENTER_VERTICAL);
+        for (String f : new String[] {"Sisa", "Selesai", "Semua"}) {
+            boolean on = f.equals(todayFilter);
+            TextView t = text(f, 14, on ? TEXT : MUTED, false);
+            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            t.setGravity(Gravity.CENTER);
+            t.setMinHeight(dp(48));
+            t.setPadding(dp(4), 0, dp(4), 0);
+            if (on) {
+                GradientDrawable under = new GradientDrawable();
+                under.setColor(TEXT);
+                android.graphics.drawable.LayerDrawable ld =
+                        new android.graphics.drawable.LayerDrawable(
+                                new android.graphics.drawable.Drawable[] {under});
+                ld.setLayerInset(0, 0, dp(46), 0, 0);
+                t.setBackground(ld);
+            }
+            t.setOnClickListener(v -> {
+                todayFilter = f;
+                todaySignature = "";
+                renderToday();
+            });
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(48));
+            tp.rightMargin = dp(20);
+            tabs.addView(t, tp);
+        }
+        View spacer = new View(this);
+        tabs.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView manage = text("Atur akun", 14, TEXT, false);
+        manage.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        manage.setGravity(Gravity.CENTER);
+        manage.setMinHeight(dp(48));
+        manage.setOnClickListener(v -> showTab("Akun"));
+        tabs.addView(manage);
+        addSpaced(todayBox, tabs, 24);
+        View line = new View(this);
+        line.setBackgroundColor(DIVIDER);
+        todayBox.addView(line, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1));
+
+        // Urutan Sisa: Gagal -> Klaim manual -> Belum.
+        List<Integer> idx = new ArrayList<>();
+        for (int i = 0; i < targets.size(); i++) idx.add(i);
+        java.util.Collections.sort(idx, (x, y) -> rank(status[x]) - rank(status[y]));
+        int shown = 0;
+        for (int i : idx) {
+            boolean isDone = status[i] == TODAY_DONE;
+            if ("Sisa".equals(todayFilter) && isDone) continue;
+            if ("Selesai".equals(todayFilter) && !isDone) continue;
+            ProfileStore.Account a = targets.get(i);
+            todayBox.addView(accountRow(a, status[i], rows.get(a.name)));
+            shown++;
+        }
+        if (shown == 0) {
+            TextView empty = text("Sisa".equals(todayFilter)
+                    ? "Tidak ada sisa. Semua akun selesai hari ini."
+                    : "Belum ada akun selesai hari ini.", 14, MUTED, false);
+            addSpaced(todayBox, empty, 16);
+        }
+    }
+
+    private static int rank(int status) {
+        switch (status) {
+            case TODAY_FAILED: return 0;
+            case TODAY_MANUAL: return 1;
+            case TODAY_PENDING: return 2;
+            default: return 3;
+        }
+    }
+
+    /** Baris akun 64dp: ikon status 32dp, nama, "Status · alasan", chevron. */
+    private View accountRow(ProfileStore.Account account, int status,
+                            AccountDatabaseStore.Row row) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(64));
+        r.setClickable(true);
+        android.util.TypedValue tv = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        r.setBackgroundResource(tv.resourceId);
+        r.addView(statusIcon(status, 32));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        TextView name = text(account.name, 16, TEXT, false);
+        name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        name.setSingleLine(true);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(name);
+        TextView sub = text("", 14, MUTED, false);
+        sub.setText(statusLine(status, rowReason(status, row)));
+        sub.setSingleLine(true);
+        sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        texts.addView(sub);
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        tp.leftMargin = dp(12);
+        tp.rightMargin = dp(8);
+        r.addView(texts, tp);
+        TextView chev = text("\u203A", 22, CHEVRON, false);
+        chev.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        r.addView(chev);
+        r.setContentDescription(account.name + ", " + todayLabel(status));
+        r.setOnClickListener(v -> showAccountDetail(account));
+        return r;
+    }
+
+    /** Detail akun: masalah -> angka -> bukti; tombol di bawah. */
+    private void showAccountDetail(ProfileStore.Account account) {
+        java.util.Set<String> done = profileStore.doneToday();
+        Map<String, AccountDatabaseStore.Row> rows = AccountDatabaseStore.rows(this);
+        AccountDatabaseStore.Row row = rows.get(account.name);
+        int status = todayStatus(account.name, done, rows, todayDate());
+
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        LinearLayout sheet = new LinearLayout(this);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(SURFACE);
+        float r = dp(16);
+        bg.setCornerRadii(new float[] {r, r, r, r, 0, 0, 0, 0});
+        sheet.setBackground(bg);
+        sheet.setPadding(dp(16), dp(8), dp(16), dp(16));
+
+        View handle = new View(this);
+        handle.setBackground(rounded(Color.rgb(0x33, 0x41, 0x55), 2));
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(dp(32), dp(4));
+        hp.gravity = Gravity.CENTER_HORIZONTAL;
+        hp.bottomMargin = dp(8);
+        sheet.addView(handle, hp);
+
+        // Kepala: ikon status, nama 20, status.
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setMinimumHeight(dp(64));
+        head.addView(statusIcon(status, 32));
+        LinearLayout ht = new LinearLayout(this);
+        ht.setOrientation(LinearLayout.VERTICAL);
+        TextView nm = text(account.name, 20, TEXT, false);
+        nm.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        nm.setSingleLine(true);
+        nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        ht.addView(nm);
+        TextView st = text("", 14, MUTED, false);
+        st.setText(statusLine(status, row == null || row.lastLogin.isEmpty()
+                ? "" : row.lastLogin));
+        ht.addView(st);
+        LinearLayout.LayoutParams htp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        htp.leftMargin = dp(12);
+        head.addView(ht, htp);
+        sheet.addView(head);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        if (status == TODAY_FAILED && row != null) {
+            FailReason reason = FailReason.fromStatus(row.status);
+            TextView t = text(reason.title, 16, TEXT, false);
+            t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            addSpaced(body, t, 8);
+            addSpaced(body, text(reason.explanation, 14, MUTED, false), 4);
+            addSpaced(body, text("Kode " + reason.code, 12, MUTED, false), 8);
+        } else if (status == TODAY_MANUAL) {
+            addSpaced(body, text("Bot selesai, tapi ada hadiah yang perlu diklaim "
+                    + "sendiri. Pakai manual, klaim, lalu Tandai selesai.", 14, MUTED, false), 8);
+        }
+
+        addSpaced(body, overline("ANGKA AKUN"), 24);
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.HORIZONTAL);
+        String[][] cells = {
+            {"Level", row == null ? "" : row.level},
+            {"Ruby", row == null ? "" : row.ruby},
+            {"Tiket", row == null ? "" : row.ticket},
+            {"Stamp", row == null ? "" : row.stamp}};
+        for (String[] c : cells) {
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.addView(text(c[0], 12, MUTED, false));
+            TextView v = text(dash(c[1]), 20, TEXT, false);
+            v.setFontFeatureSettings("tnum");
+            cell.addView(v);
+            grid.addView(cell, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        addSpaced(body, grid, 8);
+        String when = row == null || row.lastLogin.isEmpty() ? "belum pernah"
+                : row.lastLogin;
+        addSpaced(body, text("Angka terakhir tercatat: " + when
+                + ". Ruby dan tiket dibaca sesudah Gift Box.", 12, MUTED, false), 8);
+
+        addSpaced(body, overline("BUKTI"), 24);
+        Button log = outlinedButton("Buka log dan screenshot");
+        log.setOnClickListener(v -> { dialog.dismiss(); showTab("Log"); });
+        addSpaced(body, log, 8);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(body);
+        sheet.addView(scroll, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Tombol tetap di bawah: satu utama.
+        boolean locked = ShellState.running || ShellState.swapping;
+        Button run = button("Jalankan bot", ACCENT, ON_ACCENT);
+        run.setEnabled(!locked);
+        run.setAlpha(locked ? 0.5f : 1f);
+        run.setOnClickListener(v -> { dialog.dismiss(); runSingleNew(account); });
+        sheet.addView(run);
+        LinearLayout pair = new LinearLayout(this);
+        pair.setOrientation(LinearLayout.HORIZONTAL);
+        Button manual = outlinedButton("Pakai manual");
+        manual.setEnabled(!locked);
+        manual.setOnClickListener(v -> { dialog.dismiss(); confirmSwap(account); });
+        pair.addView(manual, weighted(0));
+        boolean isDone = status == TODAY_DONE;
+        Button mark = outlinedButton(isDone ? "Batalkan selesai" : "Tandai selesai");
+        mark.setOnClickListener(v -> {
+            dialog.dismiss();
+            if (isDone) {
+                profileStore.unmarkDoneToday(account.name);
+                toast(account.name + " kembali ke Sisa.");
+            } else {
+                profileStore.markDoneToday(account.name);
+                AccountDatabaseStore.update(this, account.name, "Selesai manual", "");
+                showUndo(account.name);
+            }
+            todaySignature = "";
+            refresh();
+        });
+        pair.addView(mark, weighted(8));
+        addSpaced(sheet, pair, 8);
+
+        dialog.setContentView(sheet);
+        android.view.Window w = dialog.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(LinearLayout.LayoutParams.MATCH_PARENT,
+                    (int) (getResources().getDisplayMetrics().heightPixels * 0.85f));
+            w.setGravity(Gravity.BOTTOM);
+            w.setDimAmount(0.6f);
+        }
+        dialog.show();
+    }
+
+    private void showUndo(String name) {
+        new AlertDialog.Builder(this)
+                .setMessage(name + " ditandai selesai.")
+                .setPositiveButton("Oke", null)
+                .setNegativeButton("Urungkan", (d, w) -> {
+                    profileStore.unmarkDoneToday(name);
+                    todaySignature = "";
+                    refresh();
+                })
+                .show();
+    }
+
+    private void runSingleNew(ProfileStore.Account account) {
+        if (ShellState.running || ShellState.swapping) {
+            toast("Bot sedang jalan. Stop dulu.");
+            return;
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            toggleOverlay();
+            toast("Beri izin overlay dulu, lalu jalankan lagi.");
+            return;
+        }
+        List<ProfileStore.Account> one = new ArrayList<>();
+        one.add(account);
+        ShellState.pendingAccounts = one;
+        ShellState.pendingClaim7d = prefs().getBoolean("claim_7d", true);
+        ShellState.pendingClaimGiftBox = prefs().getBoolean("claim_giftbox", true);
+        startOverlayService(new Intent(this, OverlayService.class)
+                .setAction(OverlayService.ACTION_START_NEW));
+        toast("Bot jalan: " + account.name);
     }
 
     private void startOrStopNew() {
@@ -620,7 +1274,7 @@ public final class MainActivity extends Activity {
         List<ProfileStore.Account> selected = selectedNewAccounts();
         if (selected.isEmpty()) {
             toast(newReadiness());
-            showTab("Setting NEW");
+            showTab("Akun");
             return;
         }
         ShellState.pendingAccounts = selected;
@@ -666,20 +1320,20 @@ public final class MainActivity extends Activity {
         }
         String targets = Prefs.rerollTargets(this).trim();
         if (targets.isEmpty()) {
-            toast("Target REROLL kosong. Isi dulu di Setting REROLL.");
+            toast("Target REROLL kosong. Isi dulu di Lainnya > Pengaturan REROLL.");
             showTab("Setting REROLL");
             return;
         }
         if (!Prefs.rerollBannerStillValid(this)) {
             toast("Banner target belum dikonfirmasi. Cek banner di game, "
-                    + "lalu ketuk Konfirmasi banner sekarang di Setting REROLL.");
+                    + "lalu ketuk Konfirmasi banner sekarang di Lainnya > Pengaturan REROLL.");
             showTab("Setting REROLL");
             return;
         }
         boolean reset = Prefs.rerollResetSession(this);
         if (!reset && Prefs.rerollMaxAttempts(this) > 1) {
             toast("Reset sesi mati hanya boleh maks 1 percobaan. "
-                    + "Ubah di Setting REROLL.");
+                    + "Ubah di Lainnya > Pengaturan REROLL.");
             showTab("Setting REROLL");
             return;
         }
@@ -818,81 +1472,61 @@ public final class MainActivity extends Activity {
     /** Panel Database Akun: Nama File, Level, Ruby, Tiket,
      *  Stamp Reward Earned, Terakhir Login. Terisi dari run
      *  NEW/REROLL dan login manual overlay; belum terbaca jujur. */
-    private void buildDatabase(LinearLayout parent) {
-        LinearLayout card = card(parent);
-        card.addView(text("Database Akun", 20, TEXT, true));
-        addSpaced(card, text(
-                "Nama File | Level | Ruby | Tiket | Stamp Reward Earned | "
-                        + "Terakhir Login. Angka terisi dari run NEW/REROLL "
-                        + "dan login manual overlay. Belum terbaca tampil "
-                        + "apa adanya, tidak dikarang.",
-                15, MUTED, false), 4);
-        EditText search = editText("", "Cari nama file akun", false);
-        card.addView(search);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        card.addView(list);
-        Runnable rebuild = () -> {
-            list.removeAllViews();
-            String query = search.getText().toString().trim().toLowerCase();
-            java.util.Map<String, AccountDatabaseStore.Row> rows =
-                    AccountDatabaseStore.rows(this);
-            java.util.List<String> names = accountNames();
-            for (String name : rows.keySet()) {
-                if (!names.contains(name)) names.add(name);
-            }
-            java.util.Set<String> done = profileStore.doneToday();
-            int shown = 0;
-            for (String name : names) {
-                if (!query.isEmpty()
-                        && !name.toLowerCase().contains(query)) {
-                    continue;
-                }
-                shown++;
-                AccountDatabaseStore.Row row = rows.get(name);
-                boolean active = name.equals(ShellState.activeAccount);
-                int order = checkedOrder.indexOf(name);
-                String title = (active ? "AKTIF | " : "") + name
-                        + (order >= 0 ? " | NEW #" + (order + 1) : "")
-                        + (done.contains(name) ? " | selesai hari ini" : "");
-                String detail = row == null
-                        ? "Level belum terbaca | Ruby belum terbaca | "
-                        + "Tiket belum terbaca | Stamp belum terbaca"
-                        + "\nTerakhir login: belum tercatat | Status: Belum login"
-                        : row.summary()
-                        + "\nTerakhir login: "
-                        + (row.lastLogin.isEmpty() ? "belum tercatat" : row.lastLogin)
-                        + " | Status: "
-                        + (row.status.isEmpty() ? "Belum login" : row.status);
-                LinearLayout item = new LinearLayout(this);
-                item.setOrientation(LinearLayout.VERTICAL);
-                item.setBackground(rounded(SURFACE_ALT, 12));
-                item.setPadding(dp(14), dp(12), dp(14), dp(12));
-                item.addView(text(title, 16, TEXT, true));
-                item.addView(text(detail, 14, MUTED, false));
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT);
-                params.topMargin = dp(8);
-                list.addView(item, params);
-            }
-            if (shown == 0) {
-                addSpaced(list, text(names.isEmpty()
-                        ? "Folder profil belum dipilih atau kosong. "
-                        + "Pilih folder di Setting NEW."
-                        : "Tidak ada akun cocok dengan pencarian.",
-                        15, MUTED, false), 8);
-            }
-        };
+    private void buildAkun(LinearLayout parent) {
+        LinearLayout head = card(parent);
+        accountsView = text("Belum ada folder dipilih.", 15, MUTED, false);
+        head.addView(accountsView);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button all = secondaryButton("Centang semua");
+        all.setOnClickListener(view -> {
+            if (ShellState.running || ShellState.swapping) return;
+            checkedOrder.clear();
+            checkedOrder.addAll(accountNames());
+            saveCheckedOrder();
+            refresh();
+        });
+        Button none = secondaryButton("Kosongkan");
+        none.setOnClickListener(view -> {
+            if (ShellState.running || ShellState.swapping) return;
+            checkedOrder.clear();
+            saveCheckedOrder();
+            refresh();
+        });
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        left.topMargin = dp(10);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        right.topMargin = dp(10);
+        right.leftMargin = dp(8);
+        actions.addView(all, left);
+        actions.addView(none, right);
+        head.addView(actions);
+        EditText search = editText(accountQuery, "Cari nama akun", false);
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {
-                rebuild.run();
+                accountQuery = s.toString().trim().toLowerCase(Locale.US);
+                accountsSignature = "";
+                renderAccounts();
             }
             @Override public void afterTextChanged(android.text.Editable s) { }
         });
-        rebuild.run();
-        Button export = button("Ekspor database akun CSV", ACCENT, ON_ACCENT);
+        head.addView(search);
+
+        LinearLayout listCard = card(parent);
+        accountsList = new LinearLayout(this);
+        accountsList.setOrientation(LinearLayout.VERTICAL);
+        listCard.addView(accountsList);
+
+        LinearLayout tools = card(parent);
+        tools.addView(text("Folder dan data", 16, TEXT, true));
+        Button folderButton = secondaryButton("Pilih folder profil");
+        folderButton.setOnClickListener(view -> pickFolder());
+        tools.addView(folderButton);
+        Button list = secondaryButton("Bagikan daftar akun belum selesai");
+        list.setOnClickListener(view -> shareUnfinishedList());
+        tools.addView(list);
+        Button export = secondaryButton("Ekspor database akun CSV");
         export.setOnClickListener(view -> {
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
@@ -900,36 +1534,28 @@ public final class MainActivity extends Activity {
                     .putExtra(Intent.EXTRA_TITLE, "database-akun-line-rangers.csv");
             startActivityForResult(intent, REQUEST_DATABASE_CSV);
         });
-        card.addView(export);
-        Button share = secondaryButton("Bagikan database akun CSV");
-        share.setOnClickListener(view -> {
-            Intent intent = new Intent(Intent.ACTION_SEND)
-                    .setType("text/plain")
-                    .putExtra(Intent.EXTRA_SUBJECT, "Database Akun LINE Rangers")
-                    .putExtra(Intent.EXTRA_TEXT,
-                            AccountDatabaseStore.csv(this, accountNames()));
-            startActivity(Intent.createChooser(intent, "Bagikan database akun"));
-        });
-        card.addView(share);
+        tools.addView(export);
+        Button restoreButton = secondaryButton("Pulihkan backup swap terakhir");
+        restoreButton.setOnClickListener(view -> confirmRestore());
+        tools.addView(restoreButton);
+        addSpaced(tools, text("Isi file profil tidak pernah ditampilkan. Swap "
+                + "menghentikan game, membackup profil aktif, cek hash, lalu "
+                + "memasang akun pilihan.", 13, MUTED, false), 8);
     }
 
     // --- Setting NEW ---
 
     private void buildSettingNew(LinearLayout parent) {
+        addBack(parent, "Lainnya");
         LinearLayout newCard = card(parent);
-        newCard.addView(text("Setting NEW", 20, TEXT, true));
+        newCard.addView(text("Pengaturan NEW", 20, TEXT, true));
         addSpaced(newCard, text(
-                "Centang akun, urutan centang adalah urutan proses. "
-                        + "Akun selesai hari ini ditandai dan bisa dilewati.",
+                "Akun yang diproses dipilih di tab Akun. "
+                        + "Urutan centang adalah urutan proses.",
                 15, MUTED, false), 4);
         settingSwitch(newCard, "Claim tiket 7D", "claim_7d", true);
         settingSwitch(newCard, "Claim Gift Box", "claim_giftbox", true);
         settingSwitch(newCard, "Lewati akun selesai hari ini", "skip_done", true);
-        newCardButton = button("Mulai NEW", ACCENT, ON_ACCENT);
-        newCardButton.setOnClickListener(view -> startOrStopNew());
-        newCard.addView(newCardButton);
-        newCardStatus = text("", 15, MUTED, false);
-        addSpaced(newCard, newCardStatus, 8);
 
         LinearLayout scheduleCard = card(parent);
         scheduleCard.addView(text("Jadwal NEW", 18, TEXT, true));
@@ -984,51 +1610,46 @@ public final class MainActivity extends Activity {
         scheduleNextView = text(ScheduleManager.nextRunText(this), 15, MUTED, false);
         addSpaced(scheduleCard, scheduleNextView, 8);
 
-        LinearLayout profileCard = card(parent);
-        profileCard.addView(text("Folder profil akun", 18, TEXT, true));
-        addSpaced(profileCard, text(
-                "Semua berkas .xml bernama apa pun terbaca sebagai akun, nama file "
-                        + "jadi nama akun. Isi berkas tidak pernah ditampilkan atau dilog. "
-                        + "Swap menghentikan game, membackup profil aktif, memverifikasi "
-                        + "hash, lalu memasang akun pilihan. Gagal berarti rollback.",
-                15, MUTED, false), 4);
-        Button folderButton = button("Pilih folder profil", ACCENT, ON_ACCENT);
-        folderButton.setOnClickListener(view -> pickFolder());
-        profileCard.addView(folderButton);
-        accountsView = text("Belum ada folder dipilih.", 15, MUTED, false);
-        addSpaced(profileCard, accountsView, 12);
-        accountsList = new LinearLayout(this);
-        accountsList.setOrientation(LinearLayout.VERTICAL);
-        profileCard.addView(accountsList);
-        Button restoreButton = secondaryButton("Pulihkan backup swap terakhir");
-        restoreButton.setOnClickListener(view -> confirmRestore());
-        profileCard.addView(restoreButton);
     }
 
     private void renderAccounts() {
         if (accountsList == null) {
             return;
         }
+        java.util.Set<String> done = profileStore.doneToday();
+        Map<String, AccountDatabaseStore.Row> rows = AccountDatabaseStore.rows(this);
         String signature = accounts.size() + "|" + checkedOrder + "|"
                 + ShellState.activeAccount + "|" + ShellState.running + "|"
-                + ShellState.swapping + "|" + profileStore.doneToday();
+                + ShellState.swapping + "|" + done + "|" + accountQuery + "|"
+                + Prefs.lastResultNew(this) + "|" + rows.size();
         if (signature.equals(accountsSignature)) {
             return;
         }
         accountsSignature = signature;
         accountsList.removeAllViews();
-        java.util.Set<String> done = profileStore.doneToday();
+        String today = todayDate();
+        boolean locked = ShellState.running || ShellState.swapping;
+        int shown = 0;
         for (ProfileStore.Account account : accounts) {
+            if (!accountQuery.isEmpty()
+                    && !account.name.toLowerCase(Locale.US).contains(accountQuery)) {
+                continue;
+            }
+            shown++;
             boolean active = account.name.equals(ShellState.activeAccount);
             int order = checkedOrder.indexOf(account.name);
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
+            int status = todayStatus(account.name, done, rows, today);
+            AccountDatabaseStore.Row row = rows.get(account.name);
+
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(0, dp(4), 0, dp(4));
             CheckBox check = new CheckBox(this);
             check.setChecked(order >= 0);
-            check.setMinHeight(dp(52));
-            check.setMinWidth(dp(52));
-            check.setEnabled(!ShellState.running && !ShellState.swapping);
+            check.setMinHeight(dp(48));
+            check.setMinWidth(dp(48));
+            check.setEnabled(!locked);
             check.setContentDescription("Centang akun " + account.name);
             check.setOnCheckedChangeListener((button, checked) -> {
                 if (checked && !checkedOrder.contains(account.name)) {
@@ -1039,34 +1660,53 @@ public final class MainActivity extends Activity {
                 saveCheckedOrder();
                 refresh();
             });
-            row.addView(check);
-            String label = (order >= 0 ? (order + 1) + ". " : "")
-                    + account.name
-                    + (active ? " (aktif)" : "")
-                    + (done.contains(account.name) ? " (selesai hari ini)" : "");
-            TextView name = text(label, 16, TEXT, order >= 0);
-            row.addView(name, new LinearLayout.LayoutParams(0,
+            line.addView(check);
+
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            String title = (order >= 0 ? (order + 1) + ". " : "") + account.name
+                    + (active ? "  (aktif)" : "");
+            info.addView(text(title, 15, TEXT, true));
+            TextView badge = text(todayLabel(status)
+                    + (status == TODAY_FAILED && row != null
+                            ? ": " + row.status.replaceFirst("(?i)^gagal\\s*", "") : ""),
+                    13, todayColor(status), true);
+            info.addView(badge);
+            if (row != null) {
+                info.addView(text(row.summary(), 12, MUTED, false));
+            }
+            line.addView(info, new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
             Button swap = secondaryButton("Swap");
-            swap.setLayoutParams(new LinearLayout.LayoutParams(dp(96), dp(52)));
-            swap.setEnabled(!active && !ShellState.swapping && !ShellState.running);
+            LinearLayout.LayoutParams swapParams =
+                    new LinearLayout.LayoutParams(dp(76), dp(44));
+            swap.setLayoutParams(swapParams);
+            swap.setTextSize(14);
+            swap.setEnabled(!active && !locked);
             swap.setOnClickListener(view -> confirmSwap(account));
-            row.addView(swap);
-            accountsList.addView(row);
+            line.addView(swap);
+            accountsList.addView(line);
+        }
+        if (shown == 0) {
+            accountsList.addView(text(accounts.isEmpty()
+                    ? "Folder profil belum dipilih atau kosong."
+                    : "Tidak ada akun cocok dengan pencarian.", 15, MUTED, false));
         }
         if (accountsView != null) {
             accountsView.setText(accounts.isEmpty()
-                    ? "Belum ada akun .xml terbaca dari folder ini."
-                    : accounts.size() + " akun terbaca, " + checkedOrder.size()
-                    + " dicentang. Urutan centang adalah urutan proses NEW.");
+                    ? "Belum ada akun .xml terbaca. Pilih folder profil di bawah."
+                    : accounts.size() + " akun, " + checkedOrder.size()
+                    + " dicentang untuk NEW.");
         }
     }
 
     // --- Setting REROLL ---
 
     private void buildSettingReroll(LinearLayout parent) {
+        addBack(parent, "Lainnya");
         LinearLayout rerollCard = card(parent);
-        rerollCard.addView(text("Setting REROLL", 20, TEXT, true));
+        rerollCard.addView(text("Pengaturan REROLL", 20, TEXT, true));
         addSpaced(rerollCard, text(
                 "Manual saja, tanpa jadwal. Target kosong tidak boleh disimpan.",
                 15, MUTED, false), 4);
@@ -1272,8 +1912,8 @@ public final class MainActivity extends Activity {
                         + "akun apa pun dan tidak menghapus folder backup; verdict "
                         + "manual tercatat ke inventaris CSV.",
                 15, MUTED, false), 4);
-        Button back = secondaryButton("Kembali ke Kontrol");
-        back.setOnClickListener(view -> showTab("Kontrol"));
+        Button back = secondaryButton("< Kembali");
+        back.setOnClickListener(view -> showTab("Beranda"));
         head.addView(back);
 
         java.util.List<ReviewStore.Entry> entries = ReviewStore.list(this);
@@ -1427,6 +2067,7 @@ public final class MainActivity extends Activity {
     // --- Log ---
 
     private void buildLog(LinearLayout parent) {
+        addBack(parent, "Lainnya");
         LinearLayout logCard = card(parent);
         logCard.addView(text("Log", 20, TEXT, true));
         addSpaced(logCard, text(
@@ -1636,6 +2277,20 @@ public final class MainActivity extends Activity {
     // --- Lainnya ---
 
     private void buildLainnya(LinearLayout parent) {
+        LinearLayout menu = card(parent);
+        menu.addView(text("Pengaturan", 20, TEXT, true));
+        String[][] pages = {
+                {"Pengaturan NEW dan jadwal", "Setting NEW"},
+                {"Pengaturan REROLL", "Setting REROLL"},
+                {"Log dan screenshot error", "Log"},
+        };
+        for (String[] page : pages) {
+            Button item = secondaryButton(page[0] + "  >");
+            item.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            item.setPadding(dp(16), 0, dp(16), 0);
+            item.setOnClickListener(view -> showTab(page[1]));
+            menu.addView(item);
+        }
         LinearLayout permissionCard = card(parent);
         permissionCard.addView(text("Izin", 20, TEXT, true));
         permissionStatusView = text(permissionText(), 15, TEXT, false);
@@ -2152,8 +2807,8 @@ public final class MainActivity extends Activity {
             pendingImportFiles.clear();
             handler.post(() -> {
                 toast(done + " profil dipulihkan ke folder pilihan. "
-                        + "Pilih folder itu sebagai folder profil di Setting NEW.");
-                showTab("Setting NEW");
+                        + "Pilih folder itu sebagai folder profil di tab Akun.");
+                showTab("Akun");
             });
             ShellLog.log("CADANGAN", "Impor profil",
                     done + " profil ditulis ke folder pilihan", "OK",
@@ -2197,6 +2852,32 @@ public final class MainActivity extends Activity {
                     ? (visible ? "Sembunyikan overlay" : "Tampilkan overlay")
                     : "Beri izin overlay");
         }
+        if (todayView != null) {
+            todayView.setText(todaySummary());
+        }
+        renderToday();
+        if (primaryAction != null && actionBar.getVisibility() == View.VISIBLE) {
+            boolean runningNew = ShellState.running && "NEW".equals(ShellState.mode);
+            boolean locked = ShellState.running && !"NEW".equals(ShellState.mode);
+            int n = selectedNewAccounts().size();
+            String label = runningNew ? "Stop"
+                    : locked ? "REROLL sedang jalan"
+                    : n == 0 && checkedOrder.isEmpty() ? "Pilih akun dulu"
+                    : n == 0 ? "Semua akun selesai"
+                    : "Jalankan " + n + " akun sisa";
+            primaryAction.setText((runningNew ? "\u25A0  " : n > 0 && !locked ? "\u25B6  " : "")
+                    + label);
+            primaryAction.setContentDescription(label);
+            primaryAction.setEnabled(!locked && !ShellState.swapping
+                    && (runningNew || n > 0 || checkedOrder.isEmpty()));
+            primaryAction.setAlpha(primaryAction.isEnabled() ? 1f : 0.5f);
+            primaryAction.setBackground(rounded(runningNew ? DANGER : ACCENT, 12));
+            primaryAction.setTextColor(runningNew ? Color.WHITE : ON_ACCENT);
+            actionHint.setText(runningNew
+                    ? render[1] + " \u00B7 akun yang sedang jalan dicatat Dihentikan bila di-Stop"
+                    : ScheduleManager.nextRunText(this).replace(
+                            ". Jadwal selalu menjalankan NEW, tidak pernah REROLL.", ""));
+        }
         if (newCardStatus != null) {
             newCardStatus.setText(newReadiness() + "\n"
                     + Prefs.lastResultNew(this) + "\n"
@@ -2213,7 +2894,7 @@ public final class MainActivity extends Activity {
                     : locked ? "NEW terkunci, REROLL jalan"
                     : "Mulai NEW (" + selectedNewAccounts().size() + " akun)");
             newCardButton.setEnabled(!locked && !ShellState.swapping);
-            newCardButton.setBackground(rounded(runningNew ? DANGER : ACCENT, 14));
+            newCardButton.setBackground(rounded(runningNew ? DANGER : ACCENT, 12));
             newCardButton.setTextColor(runningNew ? Color.WHITE : ON_ACCENT);
         }
         if (rerollCardButton != null) {
@@ -2224,8 +2905,8 @@ public final class MainActivity extends Activity {
                     : Prefs.rerollArchivePending(this) ? "Ulangi backup/arsip"
                     : "Mulai REROLL");
             rerollCardButton.setEnabled(!locked && !ShellState.swapping);
-            rerollCardButton.setBackground(rounded(runningReroll ? DANGER : ACCENT, 14));
-            rerollCardButton.setTextColor(runningReroll ? Color.WHITE : ON_ACCENT);
+            rerollCardButton.setBackground(rounded(runningReroll ? DANGER : SURFACE_ALT, 12));
+            rerollCardButton.setTextColor(runningReroll ? Color.WHITE : TEXT);
         }
         if (scheduleNextView != null) {
             scheduleNextView.setText(ScheduleManager.nextRunText(this));

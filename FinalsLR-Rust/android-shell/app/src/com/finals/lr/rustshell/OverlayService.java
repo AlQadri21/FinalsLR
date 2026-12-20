@@ -48,16 +48,33 @@ public final class OverlayService extends Service {
     private static final int NOTIFICATION_ID = 41;
     private static final String CHANNEL_ID = "finalslr-rust-shell";
 
-    private static final int SURFACE = Color.rgb(0x1B, 0x1F, 0x24);
+    private static final int SURFACE = Color.rgb(0x12, 0x18, 0x26);
+    private static final int SURFACE_ALT = Color.rgb(0x1A, 0x22, 0x33);
     private static final int TEXT = Color.rgb(0xF1, 0xF5, 0xF9);
-    private static final int MUTED = Color.rgb(0xA8, 0xB6, 0xC6);
-    private static final int ACCENT = Color.rgb(0x22, 0xD4, 0x7F);
-    private static final int DANGER = Color.rgb(0xC2, 0x26, 0x26);
+    private static final int MUTED = Color.rgb(0x94, 0xA3, 0xB8);
+    private static final int ACCENT = Color.rgb(0x22, 0xC5, 0x5E);
+    private static final int ON_ACCENT = Color.rgb(0x05, 0x2E, 0x16);
+    private static final int DANGER = Color.rgb(0xDC, 0x26, 0x26);
+
+    // Switcher kiri-kanan (1.0.13): hanya melewati akun sisa.
+    private LinearLayout switcherBox;
+    private TextView swName;
+    private TextView swStatus;
+    private TextView swCount;
+    private Button swPrev;
+    private Button swNext;
+    private Button swManual;
+    private Button swRun;
+    private java.util.List<ProfileStore.Account> swAccounts = new java.util.ArrayList<>();
+    private String swSelectedName = "";
+    private boolean swLoading;
 
     private WindowManager windowManager;
     private LinearLayout overlayView;
     private TextView titleView;
     private TextView detailView;
+    private LinearLayout bottomRow;
+    private boolean compact = true;
     private Button stopButton;
     private Button accountButton;
     private LinearLayout pickerView;
@@ -379,11 +396,21 @@ public final class OverlayService extends Service {
         overlayView.setBackground(rounded(SURFACE, 16));
         overlayView.setPadding(dp(14), dp(12), dp(14), dp(12));
 
+        // Baris atas selalu tampil: judul (ketuk = kecil/besar,
+        // seret = pindah) + Stop. Mode kecil menyembunyikan sisanya.
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+        overlayView.addView(topRow);
+
         titleView = new TextView(this);
         titleView.setTextColor(TEXT);
-        titleView.setTextSize(18);
+        titleView.setTextSize(15);
         titleView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        overlayView.addView(titleView);
+        titleView.setMaxLines(2);
+        titleView.setContentDescription("Ketuk untuk perbesar atau perkecil overlay");
+        topRow.addView(titleView, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
         detailView = new TextView(this);
         detailView.setTextColor(MUTED);
@@ -395,6 +422,7 @@ public final class OverlayService extends Service {
         overlayView.addView(detailView, detailParams);
 
         LinearLayout row = new LinearLayout(this);
+        bottomRow = row;
         row.setOrientation(LinearLayout.HORIZONTAL);
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -402,56 +430,50 @@ public final class OverlayService extends Service {
         rowParams.topMargin = dp(10);
         overlayView.addView(row, rowParams);
 
-        accountButton = new Button(this);
-        accountButton.setText("Akun");
-        accountButton.setTextSize(16);
-        accountButton.setTextColor(Color.WHITE);
-        accountButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        accountButton.setBackground(rounded(Color.rgb(0x1D, 0x4E, 0xD8), 12));
-        accountButton.setAllCaps(false);
-        accountButton.setContentDescription("Pilih akun untuk login");
-        accountButton.setMinHeight(dp(56));
-        accountButton.setOnClickListener(view -> togglePicker());
-        row.addView(accountButton, new LinearLayout.LayoutParams(0, dp(56), 1f));
-
+        accountButton = null;
         stopButton = new Button(this);
         stopButton.setText("Stop");
-        stopButton.setTextSize(16);
+        stopButton.setTextSize(14);
         stopButton.setTextColor(Color.WHITE);
-        stopButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        stopButton.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         stopButton.setBackground(rounded(DANGER, 12));
         stopButton.setAllCaps(false);
         stopButton.setContentDescription("Stop bot");
-        stopButton.setClickable(true);
         stopButton.setFocusable(false);
-        stopButton.setMinHeight(dp(56));
+        stopButton.setMinHeight(dp(44));
+        stopButton.setMinWidth(dp(72));
+        stopButton.setPadding(dp(12), 0, dp(12), 0);
         stopButton.setOnClickListener(view -> stopActivity("Dihentikan James", "overlay"));
         LinearLayout.LayoutParams stopParams =
-                new LinearLayout.LayoutParams(0, dp(56), 1f);
+                new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
         stopParams.leftMargin = dp(8);
-        row.addView(stopButton, stopParams);
+        topRow.addView(stopButton, stopParams);
+        bottomRow.setOrientation(LinearLayout.VERTICAL);
+        buildSwitcher(bottomRow);
 
+        // Kecilkan = sembunyikan isi (panel jadi baris judul saja).
         Button hideButton = new Button(this);
-        hideButton.setText("Sembunyi");
-        hideButton.setTextSize(15);
-        hideButton.setTextColor(TEXT);
-        hideButton.setBackground(rounded(Color.rgb(0x2A, 0x31, 0x3A), 12));
+        hideButton.setText("\u2212");
+        hideButton.setTextSize(20);
+        hideButton.setTextColor(MUTED);
+        hideButton.setBackground(rounded(SURFACE_ALT, 24));
         hideButton.setAllCaps(false);
-        hideButton.setContentDescription("Sembunyikan overlay");
+        hideButton.setPadding(0, 0, 0, 0);
+        hideButton.setContentDescription("Kecilkan overlay");
         hideButton.setOnClickListener(view -> {
-            ShellState.overlay("hide", "");
-            ShellLog.log("OVERLAY", "Tampilan", "Overlay disembunyikan", "OK",
-                    "evt=overlay-sembunyi bot-tetap-jalan");
+            compact = !compact;
+            applyCompact();
         });
-        hideButton.setMinHeight(dp(56));
-        LinearLayout.LayoutParams hideParams = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        LinearLayout.LayoutParams hideParams = new LinearLayout.LayoutParams(dp(44), dp(44));
         hideParams.leftMargin = dp(8);
-        row.addView(hideButton, hideParams);
+        topRow.addView(hideButton, 1, hideParams);
 
         buildPickerView();
 
+        applyCompact();
+
         overlayParams = new WindowManager.LayoutParams(
-                dp(300),
+                dp(320),
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -472,6 +494,14 @@ public final class OverlayService extends Service {
                     drag[2] = (int) event.getRawX();
                     drag[3] = (int) event.getRawY();
                     return true;
+                case MotionEvent.ACTION_UP:
+                    // Gerak kecil = ketuk: ganti mode kecil/besar.
+                    if (Math.abs((int) event.getRawX() - drag[2]) < dp(8)
+                            && Math.abs((int) event.getRawY() - drag[3]) < dp(8)) {
+                        compact = !compact;
+                        applyCompact();
+                    }
+                    return true;
                 case MotionEvent.ACTION_MOVE:
                     int maxX = Math.max(0, getResources().getDisplayMetrics().widthPixels
                             - overlayView.getWidth());
@@ -489,6 +519,22 @@ public final class OverlayService extends Service {
                     return false;
             }
         });
+    }
+
+    private void applyCompact() {
+        if (overlayView == null) return;
+        int state = compact ? android.view.View.GONE : android.view.View.VISIBLE;
+        detailView.setVisibility(state);
+        if (bottomRow != null) bottomRow.setVisibility(state);
+        if (compact && pickerOpen && pickerView != null && overlayParams != null) {
+            togglePicker(); // tutup pemilih + kembalikan flag fokus
+        }
+        if (overlayParams != null) {
+            overlayParams.width = dp(compact ? 250 : 320);
+            if (overlayAttached) {
+                windowManager.updateViewLayout(overlayView, overlayParams);
+            }
+        }
     }
 
     private void render() {
@@ -529,13 +575,7 @@ public final class OverlayService extends Service {
         if (!stopLabel.equals(stopButton.getText().toString())) {
             stopButton.setText(stopLabel);
         }
-        if (accountButton != null) {
-            String label = pickerOpen ? "Tutup akun" : "Akun";
-            if (!label.equals(accountButton.getText().toString())) {
-                accountButton.setText(label);
-            }
-        }
-        stopButton.bringToFront();
+        renderSwitcher();
     }
 
     // --- Pemilih akun overlay (seperti overlay lama, ditingkatkan) ---
@@ -592,14 +632,28 @@ public final class OverlayService extends Service {
         pickerConfirmText.setTextColor(TEXT);
         pickerConfirmText.setTextSize(15);
         pickerConfirm.addView(pickerConfirmText);
+        Button runNewButton = new Button(this);
+        runNewButton.setText("Jalankan NEW akun ini");
+        runNewButton.setTextSize(16);
+        runNewButton.setTextColor(Color.rgb(0x0B, 0x1F, 0x14));
+        runNewButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        runNewButton.setBackground(rounded(ACCENT, 12));
+        runNewButton.setAllCaps(false);
+        runNewButton.setMinHeight(dp(56));
+        runNewButton.setContentDescription("Ganti ke akun ini lalu jalankan NEW");
+        runNewButton.setOnClickListener(view -> confirmPickerRunNew());
+        LinearLayout.LayoutParams runParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
+        runParams.topMargin = dp(8);
+        pickerConfirm.addView(runNewButton, runParams);
         LinearLayout confirmRow = new LinearLayout(this);
         confirmRow.setOrientation(LinearLayout.HORIZONTAL);
         Button loginButton = new Button(this);
-        loginButton.setText("Login akun ini");
+        loginButton.setText("Login saja");
         loginButton.setTextSize(16);
-        loginButton.setTextColor(Color.WHITE);
+        loginButton.setTextColor(TEXT);
         loginButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        loginButton.setBackground(rounded(ACCENT, 12));
+        loginButton.setBackground(rounded(Color.rgb(0x2A, 0x31, 0x3A), 12));
         loginButton.setAllCaps(false);
         loginButton.setMinHeight(dp(56));
         loginButton.setOnClickListener(view -> confirmPickerLogin());
@@ -640,7 +694,7 @@ public final class OverlayService extends Service {
             pickerConfirm.setVisibility(View.GONE);
         }
         pickerView.setVisibility(pickerOpen ? View.VISIBLE : View.GONE);
-        overlayParams.width = dp(pickerOpen ? 430 : 300);
+        overlayParams.width = dp(pickerOpen ? 430 : 320);
         // Pencarian butuh fokus keyboard hanya saat pemilih buka.
         overlayParams.flags = pickerOpen
                 ? WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -648,12 +702,191 @@ public final class OverlayService extends Service {
         if (overlayAttached) {
             windowManager.updateViewLayout(overlayView, overlayParams);
         }
-        if (accountButton != null) {
-            accountButton.setText(pickerOpen ? "Tutup akun" : "Akun");
-        }
         if (pickerOpen) {
             loadPickerAccounts();
         }
+    }
+
+    private Button swButton(String label, int fill, int color, int sp) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(sp);
+        b.setTextColor(color);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setBackground(rounded(fill, 12));
+        b.setAllCaps(false);
+        b.setPadding(dp(4), 0, dp(4), 0);
+        b.setMinHeight(dp(48));
+        b.setStateListAnimator(null);
+        return b;
+    }
+
+    private void buildSwitcher(LinearLayout parent) {
+        switcherBox = new LinearLayout(this);
+        switcherBox.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        swPrev = swButton("\u2039", SURFACE_ALT, TEXT, 24);
+        swPrev.setContentDescription("Akun sebelumnya");
+        swPrev.setOnClickListener(v -> swStep(-1));
+        row.addView(swPrev, new LinearLayout.LayoutParams(dp(48), dp(72)));
+        LinearLayout center = new LinearLayout(this);
+        center.setOrientation(LinearLayout.VERTICAL);
+        center.setGravity(Gravity.CENTER);
+        center.setClickable(true);
+        center.setContentDescription("Buka daftar akun");
+        center.setOnClickListener(v -> togglePicker());
+        swName = new TextView(this);
+        swName.setTextColor(TEXT);
+        swName.setTextSize(16);
+        swName.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        swName.setSingleLine(true);
+        swName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        swName.setGravity(Gravity.CENTER);
+        center.addView(swName);
+        swStatus = new TextView(this);
+        swStatus.setTextColor(MUTED);
+        swStatus.setTextSize(12);
+        swStatus.setSingleLine(true);
+        swStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        swStatus.setGravity(Gravity.CENTER);
+        center.addView(swStatus);
+        swCount = new TextView(this);
+        swCount.setTextColor(MUTED);
+        swCount.setTextSize(12);
+        swCount.setGravity(Gravity.CENTER);
+        center.addView(swCount);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, dp(72), 1f);
+        cp.leftMargin = dp(8);
+        cp.rightMargin = dp(8);
+        row.addView(center, cp);
+        swNext = swButton("\u203A", SURFACE_ALT, TEXT, 24);
+        swNext.setContentDescription("Akun berikutnya");
+        swNext.setOnClickListener(v -> swStep(1));
+        row.addView(swNext, new LinearLayout.LayoutParams(dp(48), dp(72)));
+        switcherBox.addView(row);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        swManual = swButton("Pakai manual", SURFACE_ALT, TEXT, 14);
+        swManual.setOnClickListener(v -> swAct(false));
+        actions.addView(swManual, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        swRun = swButton("\u25B6  Jalankan bot", ACCENT, ON_ACCENT, 14);
+        swRun.setOnClickListener(v -> swAct(true));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        rp.leftMargin = dp(8);
+        actions.addView(swRun, rp);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ap.topMargin = dp(8);
+        switcherBox.addView(actions, ap);
+        parent.addView(switcherBox);
+    }
+
+    /** Akun sisa hari ini (belum selesai), urutan folder. */
+    private java.util.List<ProfileStore.Account> swRemaining() {
+        java.util.Set<String> done = new ProfileStore(this).doneToday();
+        java.util.List<ProfileStore.Account> out = new java.util.ArrayList<>();
+        for (ProfileStore.Account a : swAccounts) {
+            if (!done.contains(a.name)) out.add(a);
+        }
+        return out;
+    }
+
+    private void swStep(int delta) {
+        java.util.List<ProfileStore.Account> list = swRemaining();
+        if (list.isEmpty()) return;
+        int i = swIndexOf(list);
+        i = ((i < 0 ? 0 : i + delta) % list.size() + list.size()) % list.size();
+        swSelectedName = list.get(i).name;
+        renderSwitcher();
+    }
+
+    private int swIndexOf(java.util.List<ProfileStore.Account> list) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).name.equals(swSelectedName)) return i;
+        }
+        return -1;
+    }
+
+    private void swAct(boolean runBot) {
+        java.util.List<ProfileStore.Account> list = swRemaining();
+        int i = swIndexOf(list);
+        if (i < 0) return;
+        pickerSelected = list.get(i);
+        if (runBot) confirmPickerRunNew(); else confirmPickerLogin();
+    }
+
+    private void renderSwitcher() {
+        if (switcherBox == null) return;
+        if (swAccounts.isEmpty() && !swLoading) {
+            swLoading = true;
+            new Thread(() -> {
+                ProfileStore store = new ProfileStore(this);
+                String folder = store.savedFolderUri();
+                java.util.List<ProfileStore.Account> found = new java.util.ArrayList<>();
+                if (folder != null && !folder.isEmpty()) {
+                    found = store.scan(android.net.Uri.parse(folder));
+                }
+                java.util.List<ProfileStore.Account> result = found;
+                handler.post(() -> {
+                    swAccounts = result;
+                    renderSwitcher();
+                    // Gagal/kosong boleh dicoba lagi pada render berikutnya.
+                    handler.postDelayed(() -> swLoading = false, 5000);
+                });
+            }, "overlay-switcher-scan").start();
+        }
+        boolean locked = ShellState.running || ShellState.swapping;
+        // Saat bot jalan: panah dan tombol pilih disembunyikan.
+        switcherBox.setVisibility(locked ? View.GONE : View.VISIBLE);
+        if (locked) return;
+        java.util.List<ProfileStore.Account> list = swRemaining();
+        if (list.isEmpty()) {
+            swName.setText(swAccounts.isEmpty() ? "Belum ada akun" : "Semua akun selesai");
+            swStatus.setText(swAccounts.isEmpty() ? "Pilih folder di aplikasi" : "Tidak ada sisa hari ini");
+            swCount.setText("");
+            swRun.setEnabled(false);
+            swManual.setEnabled(false);
+            swRun.setAlpha(0.5f);
+            swManual.setAlpha(0.5f);
+            return;
+        }
+        int i = swIndexOf(list);
+        if (i < 0) {
+            i = 0;
+            swSelectedName = list.get(0).name;
+        }
+        ProfileStore.Account acc = list.get(i);
+        AccountDatabaseStore.Row row = AccountDatabaseStore.rows(this).get(acc.name);
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                .format(new java.util.Date());
+        String status = "Belum";
+        int color = MUTED;
+        if (row != null && row.lastLogin.startsWith(today)) {
+            String st = row.status.toLowerCase(java.util.Locale.US);
+            if (st.startsWith("gagal") || st.startsWith("dihentikan")) {
+                status = "Gagal \u00B7 " + FailReason.fromStatus(row.status).shortLabel;
+                color = Color.rgb(0xFC, 0xA5, 0xA5);
+            } else if (st.contains("manual")) {
+                status = "Klaim manual";
+                color = Color.rgb(0xFC, 0xD3, 0x4D);
+            }
+        }
+        swName.setText(acc.name);
+        swStatus.setText(status);
+        swStatus.setTextColor(color);
+        swCount.setText((i + 1) + " dari " + list.size() + " sisa \u25BE");
+        swRun.setEnabled(true);
+        swManual.setEnabled(true);
+        swRun.setAlpha(1f);
+        swManual.setAlpha(1f);
+        boolean multi = list.size() > 1;
+        swPrev.setEnabled(multi);
+        swNext.setEnabled(multi);
+        swPrev.setAlpha(multi ? 1f : 0.4f);
+        swNext.setAlpha(multi ? 1f : 0.4f);
     }
 
     private void loadPickerAccounts() {
@@ -733,16 +966,16 @@ public final class OverlayService extends Service {
                     : Color.rgb(0x2A, 0x31, 0x3A), 12));
             item.setPadding(dp(14), dp(10), dp(14), dp(10));
             item.setMinHeight(dp(64));
-            item.setEnabled(!locked && !isActive);
+            item.setEnabled(!locked);
             item.setAlpha(item.isEnabled() ? 1f : 0.55f);
             item.setContentDescription("Login akun " + account.name);
             ProfileStore.Account chosen = account;
             item.setOnClickListener(view -> {
                 pickerSelected = chosen;
-                pickerConfirmText.setText("Login akun " + chosen.name
-                        + "? Game berhenti terbukti, backup + hash + "
-                        + "rollback, lalu game dibuka. Checklist NEW "
-                        + "tidak diubah.");
+                pickerConfirmText.setText(chosen.name
+                        + "\nJalankan NEW: bot ganti ke akun ini lalu login "
+                        + "harian otomatis.\nLogin saja: ganti akun dan buka "
+                        + "game, tanpa bot.");
                 pickerConfirm.setVisibility(View.VISIBLE);
             });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
@@ -753,7 +986,7 @@ public final class OverlayService extends Service {
         }
         if (pickerAccounts.isEmpty()) {
             pickerStatus.setText("Folder profil belum dipilih atau kosong. "
-                    + "Pilih folder di Setting NEW dulu.");
+                    + "Pilih folder di tab Akun dulu.");
         } else if (locked) {
             pickerStatus.setText(ShellState.swapping
                     ? "Swap berjalan, pilihan akun dikunci."
@@ -761,9 +994,41 @@ public final class OverlayService extends Service {
                     + " jalan, pilihan akun dikunci. Stop dulu.");
         } else {
             pickerStatus.setText(pickerAccounts.size() + " akun. "
-                    + "Ketuk akun, lalu Login akun ini."
+                    + "Ketuk akun, lalu Jalankan NEW atau Login saja."
                     + (shown == 0 ? " Tidak ada hasil pencarian." : ""));
         }
+    }
+
+    /** Satu akun pilihan overlay dijalankan NEW. NewBot sendiri
+     *  yang stop game, backup, swap + cek hash, lalu login harian,
+     *  sama persis seperti batch biasa. Checklist tidak diubah. */
+    private void confirmPickerRunNew() {
+        ProfileStore.Account account = pickerSelected;
+        if (account == null) {
+            return;
+        }
+        if (ShellState.running || ShellState.swapping) {
+            pickerStatus.setText("Bot/swap sedang jalan. Stop dulu, "
+                    + "lalu pilih akun lagi.");
+            rebuildPickerList();
+            return;
+        }
+        pickerSelected = null;
+        pickerConfirm.setVisibility(View.GONE);
+        if (pickerOpen) {
+            togglePicker();
+        }
+        ShellLog.log("OVERLAY", "Pilih akun",
+                "Jalankan NEW satu akun dari overlay: " + account.name, "JALAN",
+                "evt=overlay-run-new akun=" + account.name);
+        java.util.List<ProfileStore.Account> one = new java.util.ArrayList<>();
+        one.add(account);
+        ShellState.pendingAccounts = one;
+        ShellState.pendingClaim7d = Prefs.of(this).getBoolean("claim_7d", true);
+        ShellState.pendingClaimGiftBox = Prefs.of(this).getBoolean("claim_giftbox", true);
+        startNewBot();
+        ShellState.notifyChanged();
+        handler.post(this::render);
     }
 
     private void confirmPickerLogin() {

@@ -1,5 +1,87 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.13-rust (versionCode 18) — 2026-12-20
+
+UI dirapikan dengan dasar desain (hirarki, grid, jarak, skala huruf,
+warna) sesuai `docs/DESIGN-UI-1.0.13.md`. Logika bot, swap, engine Rust,
+dan format data tidak diubah. packVersion: tidak berubah.
+
+### Update/Fitur
+
+- **Hari ini**: angka sisa besar, bilah progres + rincian satu baris,
+  baris Kendala (label pendek per alasan), tab Sisa · Selesai · Semua,
+  baris akun dengan ikon status + "Status · alasan".
+- **Bilah aksi tetap di bawah**: "Jalankan N akun sisa" berubah jadi Stop
+  di tempat yang sama. Navigasi pindah ke bawah (Hari ini, Akun, Lainnya).
+- **Detail akun** (ketuk baris): alasan gagal dalam kata biasa, angka akun,
+  tombol Jalankan bot / Pakai manual / Tandai selesai (+ Urungkan).
+- **Overlay kiri-kanan**: ‹ nama akun › hanya melewati akun sisa, status
+  tiap akun, Pakai manual · Jalankan bot. Ketuk tengah = daftar + cari.
+  Panah hilang saat bot jalan. Tombol − untuk mengecilkan.
+- `FailReason.java`: peta kode gagal → label pendek, judul, penjelasan.
+
+### Perbaikan
+
+- Palet baru dengan kontras dihitung (Stop #DC2626, teks redup #94A3B8).
+
+### Bug yang diperbaiki
+
+- Tidak ada (rilis UI).
+
+### Diketahui/belum teruji
+
+- Belum dites di HP. Jurnal akun (bagian 8 desain) belum dikerjakan.
+- Belum di-commit/push/merge; tidak ada OTA.
+
+## 1.0.12-rust (versionCode 17) — 2026-12-20
+
+UI aplikasi dan overlay disederhanakan atas permintaan James
+("simple ajah, membantu"). Logika bot, swap, aturan keamanan, dan
+format data tersimpan tidak diubah; core Rust tetap 1.0.11-rust.
+packVersion: tidak berubah (tidak ada template/OTA baru).
+
+### Update/Fitur
+
+- **3 tab tetap** (Beranda, Akun, Lainnya) menggantikan 6 tab
+  geser + halaman Review terpisah. Sub-halaman punya tombol
+  Kembali.
+- **Beranda "Hari ini"**: jumlah Selesai / Gagal / Klaim manual /
+  Belum dari akun dicentang (atau semua akun bila belum ada yang
+  dicentang), satu tombol Mulai NEW, status bot, REROLL ringkas.
+- **Bagikan daftar akun belum selesai**: teks berisi nama file XML
+  + status (Gagal dengan kode, Klaim manual, Belum) untuk dikerjakan
+  manual. Isi profil tidak pernah ikut.
+- **Tab Akun**: daftar akun + status hari ini berwarna + Level/Ruby/
+  Tiket terakhir + Swap, pencarian, tombol Centang semua /
+  Kosongkan. Menggabungkan tab Database dan daftar akun Setting NEW.
+- **Overlay ringkas**: default hanya judul + Stop. Ketuk judul
+  untuk perbesar (detail, Akun, Sembunyi); seret judul tetap
+  memindahkan overlay.
+- **Jalankan NEW satu akun dari overlay**: buka Akun di overlay,
+  pilih XML, tekan "Jalankan NEW akun ini". Bot yang stop game,
+  backup, swap + cek hash, lalu login harian akun itu saja.
+  "Login saja" tetap ada untuk ganti akun tanpa bot.
+
+### Perbaikan
+
+- Tombol Mulai NEW tidak lagi muncul ganda di dua tab.
+- REROLL memakai tombol sekunder di Beranda supaya tidak tertekan
+  tanpa sengaja.
+
+### Bug yang diperbaiki
+
+- Tidak ada bug bot baru yang diperbaiki di versi ini.
+
+### Diketahui/belum teruji
+
+- BELUM teruji di HP. Java ter-compile dan APK terbangun di PC.
+- APK ditandatangani kunci debug Android (bukan keystore permanen)
+  atas persetujuan James: harus uninstall versi lama dulu, data
+  aplikasi ikut terhapus.
+- Status "Gagal/Klaim manual hari ini" dibaca dari kolom status
+  Database Akun; akun yang login manual lewat overlay tampil Belum.
+- Belum push, belum merge, OTA belum publish.
+
 ## 1.0.11-rust (versionCode 16) — 2026-12-20
 
 Perbaikan akar GUEST_LOGIN_STUCK dan POPUP_CLOSE_FAILED dari run
