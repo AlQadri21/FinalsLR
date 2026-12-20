@@ -571,6 +571,10 @@ public final class OverlayService extends Service {
                 return;
             }
         }
+        // Switcher dirender tiap kali, bukan hanya saat core berubah:
+        // akhir NEW mengubah core SEBELUM releaseBot, sehingga dulu
+        // switcher tersembunyi permanen (audit 2026-12-20).
+        renderSwitcher();
         if (!changed) {
             return; // Anti-kedip: state sama, view tidak disentuh.
         }
@@ -585,7 +589,6 @@ public final class OverlayService extends Service {
         if (!stopLabel.equals(stopButton.getText().toString())) {
             stopButton.setText(stopLabel);
         }
-        renderSwitcher();
     }
 
     // --- Pemilih akun overlay (seperti overlay lama, ditingkatkan) ---

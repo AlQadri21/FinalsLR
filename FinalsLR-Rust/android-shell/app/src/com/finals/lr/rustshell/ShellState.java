@@ -63,8 +63,14 @@ final class ShellState {
         return true;
     }
 
-    static synchronized void releaseBot() { running = false; }
-    static synchronized void releaseSwap() { swapping = false; }
+    static void releaseBot() {
+        synchronized (ShellState.class) { running = false; }
+        notifyChanged(); // overlay: munculkan lagi switcher ‹ ›
+    }
+    static void releaseSwap() {
+        synchronized (ShellState.class) { swapping = false; }
+        notifyChanged();
+    }
 
     /** Gerbang pemulihan lintas mode: arsip pull tertunda atau
      *  swap terputus mengunci NEW/REROLL/swap/restore/jadwal
@@ -89,12 +95,24 @@ final class ShellState {
     }
 
     private static volatile long lastNotifyMs;
+    private static volatile boolean trailingPending;
+    private static final android.os.Handler MAIN =
+            new android.os.Handler(android.os.Looper.getMainLooper());
 
     /** UI/overlay tidak boleh memperlambat bot: redraw dibatasi
      *  4x/detik. State-nya sendiri selalu terbaru saat dibaca. */
     static void notifyChanged() {
         long now = android.os.SystemClock.elapsedRealtime();
         if (now - lastNotifyMs < 250L) {
+            // Jangan buang perubahan terakhir: satu redraw susulan.
+            if (!trailingPending) {
+                trailingPending = true;
+                MAIN.postDelayed(() -> {
+                    trailingPending = false;
+                    lastNotifyMs = 0L;
+                    notifyChanged();
+                }, 300L);
+            }
             return;
         }
         lastNotifyMs = now;

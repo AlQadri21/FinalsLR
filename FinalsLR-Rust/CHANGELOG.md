@@ -1,5 +1,34 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.16-rust (versionCode 21) — 2026-12-20
+
+Audit overlay switcher ganti akun. Engine Rust tidak diubah.
+packVersion: tidak berubah.
+
+### Update/Fitur
+
+- Tidak ada fitur baru.
+
+### Perbaikan
+
+- `ShellState.notifyChanged()` tidak lagi membuang perubahan terakhir
+  saat dibatasi 4×/detik: satu redraw susulan 300 ms dijadwalkan.
+- `releaseBot()`/`releaseSwap()` memberi tahu overlay sesudah kunci lepas.
+
+### Bug yang diperbaiki
+
+- Switcher ‹ › tidak pernah muncul lagi sesudah NEW/swap selesai.
+  Penyebab: akhir NEW mengubah status overlay di core sebelum
+  `releaseBot()`, sehingga render terakhir melihat bot masih jalan dan
+  menyembunyikan switcher; render berikutnya dilewati karena core
+  "tidak berubah". Sekarang switcher dirender di setiap render overlay.
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Hanya build lulus.
+- Selama bot jalan/swap switcher tetap disembunyikan (disengaja).
+- Belum commit/push, tidak ada OTA.
+
 ## 1.0.15-rust (versionCode 20) — 2026-12-20
 
 Perbaikan overlay. Engine Rust tidak diubah. packVersion: tidak berubah.
