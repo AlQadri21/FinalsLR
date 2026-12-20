@@ -1,0 +1,19 @@
+[package]
+name = "finalslr-shell-bridge"
+version = "0.1.0"
+edition = "2021"
+description = "Jembatan JNI tipis shell Android ke finalslr-core. Tanpa dependensi eksternal."
+
+[lib]
+name = "finalslr_shell"
+crate-type = ["cdylib"]
+
+[dependencies]
+finalslr-core = { path = "../.." }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

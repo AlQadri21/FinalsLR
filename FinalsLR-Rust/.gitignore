@@ -1,0 +1,8 @@
+target/
+android-shell/build/
+android-shell/bridge/target/
+__pycache__/
+*.apk
+*.keystore
+*.jks
+password.txt

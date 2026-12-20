@@ -1,0 +1,17 @@
+[package]
+name = "finalslr-core"
+version = "0.1.0"
+edition = "2021"
+description = "Inti Rust FinalsLR: state machine bot, visi, config, log, root allowlist, OTA. Tanpa UI, tanpa dependensi eksternal."
+license = "MIT"
+
+[lib]
+name = "finalslr_core"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
