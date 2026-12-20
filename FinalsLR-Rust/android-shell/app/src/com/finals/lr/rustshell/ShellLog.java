@@ -35,11 +35,23 @@ final class ShellLog {
             // Log lama dimuat lagi supaya hasil run tidak hilang
             // sesudah aplikasi ditutup/dibuka.
             if (BUFFER.length() == 0 && logFile.exists()) {
-                try {
-                    byte[] all = java.nio.file.Files.readAllBytes(logFile.toPath());
-                    int from = Math.max(0, all.length - 256 * 1024);
-                    byte[] bytes = java.util.Arrays.copyOfRange(all, from, all.length);
-                    String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+                // Hanya ekor 256 KB yang dibaca (file bisa 6 MB; ini
+                // jalan di thread UI saat app dibuka).
+                try (java.io.RandomAccessFile raf =
+                             new java.io.RandomAccessFile(logFile, "r")) {
+                    long length = raf.length();
+                    long from = Math.max(0, length - 256 * 1024);
+                    byte[] bytes = new byte[(int) (length - from)];
+                    raf.seek(from);
+                    raf.readFully(bytes);
+                    int start = 0;
+                    if (from > 0) {
+                        // Potong sampai awal baris: tidak ada baris/UTF-8 terpotong.
+                        while (start < bytes.length && bytes[start] != '\n') start++;
+                        if (start < bytes.length) start++;
+                    }
+                    String text = new String(bytes, start, bytes.length - start,
+                            java.nio.charset.StandardCharsets.UTF_8);
                     BUFFER.append(text);
                     trimBuffer();
                 } catch (Exception ignored) {
@@ -67,6 +79,32 @@ final class ShellLog {
             throw new IllegalStateException(
                     "Redaksi log gagal, ekspor dibatalkan demi keamanan.", error);
         }
+    }
+
+    /** Sensor buffer layar (300 baris) untuk Salin/Bagikan:
+     *  berkas penuh bisa MB-an dan menjatuhkan clipboard/intent. */
+    static String redactedScreenText() {
+        try {
+            String redacted = MainActivity.nativeRedactLog(text());
+            if (redacted == null) {
+                throw new IllegalStateException("redaksi log kosong");
+            }
+            return redacted;
+        } catch (Throwable error) {
+            throw new IllegalStateException(
+                    "Redaksi log gagal, dibatalkan demi keamanan.", error);
+        }
+    }
+
+    /** Hapus log layar + berkas. Baris tanggal ditulis ulang di
+     *  catatan berikutnya. */
+    static synchronized boolean clear() {
+        BUFFER.setLength(0);
+        lastDay = null;
+        if (logFile != null && logFile.exists()) {
+            return logFile.delete();
+        }
+        return true;
     }
 
     static void log(String feature, String stage, String action, String result, String evidence) {

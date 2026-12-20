@@ -197,6 +197,7 @@ public final class MainActivity extends Activity {
     private TextView scheduleNextView;
     private TextView logView;
     private boolean showFullLog;
+    private boolean showDecidedReviews;
     private String logFilter = "Semua";
     private TextView otaResultView;
     private Button otaInstallButton;
@@ -637,7 +638,14 @@ public final class MainActivity extends Activity {
         AccountDatabaseStore.Row row = rows.get(name);
         if (row != null && row.lastLogin.startsWith(today)) {
             String status = row.status.toLowerCase(Locale.US);
-            if (status.startsWith("gagal")) return TODAY_FAILED;
+            // Sama dengan overlay: Dihentikan = gagal; dipakai manual /
+            // tandai selesai yang dibatalkan BUKAN "ada sisa hadiah".
+            if (status.startsWith("gagal") || status.startsWith("dihentikan")) {
+                return TODAY_FAILED;
+            }
+            if (status.contains("login manual") || status.contains("selesai manual")) {
+                return TODAY_PENDING;
+            }
             if (status.contains("manual")) return TODAY_MANUAL;
         }
         return TODAY_PENDING;
@@ -1203,9 +1211,13 @@ public final class MainActivity extends Activity {
                 profileStore.unmarkDoneToday(account.name);
                 toast(account.name + " kembali ke Sisa.");
             } else {
+                AccountDatabaseStore.Row before =
+                        AccountDatabaseStore.rows(this).get(account.name);
+                String prevStatus = before != null && before.lastLogin.startsWith(todayDate())
+                        ? before.status : null;
                 profileStore.markDoneToday(account.name);
                 AccountDatabaseStore.update(this, account.name, "Selesai manual", "");
-                showUndo(account.name);
+                showUndo(account.name, prevStatus);
             }
             todaySignature = "";
             refresh();
@@ -1225,12 +1237,44 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void showUndo(String name) {
+    /** Urutan centang = urutan proses; susunan manual 61 akun jangan
+     *  hilang karena satu ketukan. Selalu bisa diurungkan. */
+    private void replaceCheckedOrder(List<String> next, String message) {
+        if (ShellState.running || ShellState.swapping) {
+            toast("Bot sedang jalan, centang terkunci. Stop dulu.");
+            return;
+        }
+        List<String> before = new ArrayList<>(checkedOrder);
+        checkedOrder.clear();
+        checkedOrder.addAll(next);
+        saveCheckedOrder();
+        refresh();
+        if (before.isEmpty() || before.equals(checkedOrder)) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage(message)
+                .setPositiveButton("Oke", null)
+                .setNegativeButton("Urungkan", (d, w) -> {
+                    if (ShellState.running || ShellState.swapping) return;
+                    checkedOrder.clear();
+                    checkedOrder.addAll(before);
+                    saveCheckedOrder();
+                    refresh();
+                })
+                .show();
+    }
+
+    private void showUndo(String name, String prevStatus) {
         new AlertDialog.Builder(this)
                 .setMessage(name + " ditandai selesai.")
                 .setPositiveButton("Oke", null)
                 .setNegativeButton("Urungkan", (d, w) -> {
                     profileStore.unmarkDoneToday(name);
+                    if (prevStatus != null && !prevStatus.isEmpty()) {
+                        // Alasan lama (mis. Gagal <kode>) kembali.
+                        AccountDatabaseStore.update(this, name, prevStatus, "");
+                    }
                     todaySignature = "";
                     refresh();
                 })
@@ -1479,20 +1523,11 @@ public final class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         Button all = secondaryButton("Centang semua");
-        all.setOnClickListener(view -> {
-            if (ShellState.running || ShellState.swapping) return;
-            checkedOrder.clear();
-            checkedOrder.addAll(accountNames());
-            saveCheckedOrder();
-            refresh();
-        });
+        all.setOnClickListener(view -> replaceCheckedOrder(accountNames(),
+                "Semua akun dicentang (urutan folder)."));
         Button none = secondaryButton("Kosongkan");
-        none.setOnClickListener(view -> {
-            if (ShellState.running || ShellState.swapping) return;
-            checkedOrder.clear();
-            saveCheckedOrder();
-            refresh();
-        });
+        none.setOnClickListener(view -> replaceCheckedOrder(new ArrayList<>(),
+                "Centang dikosongkan."));
         LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(48), 1f);
         left.topMargin = dp(10);
         LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
@@ -1571,6 +1606,7 @@ public final class MainActivity extends Activity {
         scheduleSwitch.setMinHeight(dp(52));
         scheduleSwitch.setChecked(ScheduleManager.enabled(this));
         addSpaced(scheduleCard, scheduleSwitch, 8);
+        // Saklar lain di app langsung tersimpan; saklar jadwal juga.
         LinearLayout timeRow = new LinearLayout(this);
         timeRow.setOrientation(LinearLayout.HORIZONTAL);
         EditText hourEdit = editText(String.valueOf(ScheduleManager.hour(this)),
@@ -1600,13 +1636,30 @@ public final class MainActivity extends Activity {
             ScheduleManager.save(this, scheduleSwitch.isChecked(), hour, minute);
             ShellLog.log("JADWAL", "Simpan",
                     scheduleSwitch.isChecked()
-                            ? "Jadwal NEW aktif jam " + hour + ":" + minute
+                            ? "Jadwal NEW aktif jam "
+                            + String.format(Locale.US, "%d:%02d", hour, minute)
                             : "Jadwal NEW mati",
                     "OK", "evt=jadwal-simpan");
             toast(ScheduleManager.nextRunText(this));
             refresh();
         });
         scheduleCard.addView(saveSchedule);
+        scheduleSwitch.setOnCheckedChangeListener((view, checked) -> {
+            int hour = parseInt(hourEdit.getText().toString(), -1);
+            int minute = parseInt(minuteEdit.getText().toString(), -1);
+            if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+                toast("Isi jam 0-23 dan menit 0-59, lalu Simpan jadwal.");
+                return;
+            }
+            ScheduleManager.save(this, checked, hour, minute);
+            ShellLog.log("JADWAL", "Simpan",
+                    checked ? "Jadwal NEW aktif jam "
+                            + String.format(Locale.US, "%d:%02d", hour, minute)
+                            : "Jadwal NEW mati",
+                    "OK", "evt=jadwal-saklar");
+            toast(checked ? ScheduleManager.nextRunText(this) : "Jadwal NEW dimatikan.");
+            refresh();
+        });
         scheduleNextView = text(ScheduleManager.nextRunText(this), 15, MUTED, false);
         addSpaced(scheduleCard, scheduleNextView, 8);
 
@@ -1787,7 +1840,20 @@ public final class MainActivity extends Activity {
         rerollCard.addView(save);
 
         rerollCardButton = button("Mulai REROLL", ACCENT, ON_ACCENT);
-        rerollCardButton.setOnClickListener(view -> startOrStopReroll());
+        rerollCardButton.setOnClickListener(view -> {
+            boolean dirty = !targetsEdit.getText().toString().trim()
+                    .equals(Prefs.rerollTargets(this).trim())
+                    || parseInt(maxEdit.getText().toString(), -1)
+                    != Prefs.rerollMaxAttempts(this)
+                    || !folderEdit.getText().toString().trim()
+                    .equals(Prefs.rerollBackupFolder(this));
+            if (!ShellState.running && dirty) {
+                // Mulai memakai setting tersimpan; isian baru belum.
+                toast("Ada isian belum disimpan. Ketuk Simpan setting REROLL dulu.");
+                return;
+            }
+            startOrStopReroll();
+        });
         rerollCard.addView(rerollCardButton);
         rerollCardStatus = text("", 15, MUTED, false);
         addSpaced(rerollCard, rerollCardStatus, 8);
@@ -1929,13 +1995,28 @@ public final class MainActivity extends Activity {
         }
         // Yang menunggu verdict dulu (terbaru di atas), yang sudah
         // divonis akhir sesudahnya sebagai catatan.
+        int decided = 0;
+        for (ReviewStore.Entry entry : entries) {
+            if (!entry.awaitingVerdict()) decided++;
+        }
         for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1 && !showDecidedReviews) break;
             for (int i = entries.size() - 1; i >= 0; i--) {
                 ReviewStore.Entry entry = entries.get(i);
                 if ((pass == 0) == entry.awaitingVerdict()) {
                     buildReviewEntry(parent, entry);
                 }
             }
+        }
+        if (decided > 0) {
+            Button toggleDecided = secondaryButton(showDecidedReviews
+                    ? "Sembunyikan " + decided + " yang sudah divonis"
+                    : "Tampilkan " + decided + " yang sudah divonis");
+            toggleDecided.setOnClickListener(view -> {
+                showDecidedReviews = !showDecidedReviews;
+                showTab("Review");
+            });
+            addSpaced(parent, toggleDecided, 8);
         }
     }
 
@@ -1961,11 +2042,11 @@ public final class MainActivity extends Activity {
             }
             Button target = button("Target ketemu", ACCENT, ON_ACCENT);
             target.setOnClickListener(view ->
-                    markReview(entry, ReviewStore.VERDICT_TARGET));
+                    confirmReview(entry, ReviewStore.VERDICT_TARGET, "Target ketemu"));
             item.addView(target);
             Button notTarget = secondaryButton("Bukan target");
             notTarget.setOnClickListener(view ->
-                    markReview(entry, ReviewStore.VERDICT_NOT_TARGET));
+                    confirmReview(entry, ReviewStore.VERDICT_NOT_TARGET, "Bukan target"));
             item.addView(notTarget);
             if (ReviewStore.VERDICT_PENDING.equals(entry.verdict)) {
                 Button keep = secondaryButton("Simpan untuk dicek");
@@ -1980,7 +2061,31 @@ public final class MainActivity extends Activity {
                             + ". Akun tetap di folder backup di atas; tidak ada "
                             + "reset dari layar ini.",
                     15, target ? ACCENT : MUTED, true), 8);
+            Button reopen = secondaryButton("Kembalikan ke menunggu review");
+            reopen.setOnClickListener(view -> {
+                if (ReviewStore.updateVerdict(this, entry.id,
+                        ReviewStore.VERDICT_PENDING) == null) {
+                    toast("Gagal mengubah verdict.");
+                    return;
+                }
+                ShellLog.log("REROLL", "Review akun", "Verdict " + entry.label
+                                + " dikembalikan ke menunggu review", "OK",
+                        "evt=reroll-review-buka-lagi");
+                showTab("Review");
+            });
+            item.addView(reopen);
         }
+    }
+
+    private void confirmReview(ReviewStore.Entry entry, String verdict, String human) {
+        new AlertDialog.Builder(this)
+                .setTitle("Tandai " + (entry.label.isEmpty() ? "akun ini" : entry.label)
+                        + "?")
+                .setMessage("Verdict: " + human + ". Bisa dikembalikan ke menunggu "
+                        + "review nanti. Folder backup tidak disentuh.")
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Ya, " + human, (d, w) -> markReview(entry, verdict))
+                .show();
     }
 
     private void addReviewScreenshot(LinearLayout parent, ReviewStore.Entry entry) {
@@ -2077,14 +2182,17 @@ public final class MainActivity extends Activity {
         LinearLayout filterRow = new LinearLayout(this);
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
         for (String filter : new String[]{"Semua", "NEW", "REROLL"}) {
-            Button filterButton = secondaryButton(filter);
+            boolean active = filter.equals(logFilter);
+            Button filterButton = active
+                    ? button("\u2713 " + filter, ACCENT, ON_ACCENT)
+                    : secondaryButton(filter);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(52), 1f);
             params.topMargin = dp(12);
             params.rightMargin = dp(8);
             filterButton.setLayoutParams(params);
             filterButton.setOnClickListener(view -> {
                 logFilter = filter;
-                refresh();
+                showTab("Log"); // bangun ulang supaya tombol aktif tersorot
             });
             filterRow.addView(filterButton);
         }
@@ -2092,7 +2200,7 @@ public final class MainActivity extends Activity {
         logView = text("", 14, TEXT, false);
         addSpaced(logCard, logView, 12);
         Button toggle = secondaryButton(showFullLog
-                ? "Tampilkan ringkasan log" : "Lihat log penuh");
+                ? "Tampilkan ringkasan log" : "Lihat 300 baris terakhir");
         toggle.setOnClickListener(view -> {
             showFullLog = !showFullLog;
             showTab("Log");
@@ -2105,21 +2213,22 @@ public final class MainActivity extends Activity {
             if (clipboard != null) {
                 try {
                     clipboard.setPrimaryClip(ClipData.newPlainText(
-                            "FinalsLR log", ShellLog.redactedText()));
-                    toast("Log tersalin (sudah tersensor).");
+                            "FinalsLR log", ShellLog.redactedScreenText()));
+                    toast("300 baris terakhir tersalin (tersensor). "
+                            + "Log lengkap: Download zip.");
                 } catch (RuntimeException error) {
                     toast("Redaksi log gagal, salin dibatalkan demi keamanan.");
                 }
             }
         });
         logCard.addView(copy);
-        Button share = secondaryButton("Bagikan log");
+        Button share = secondaryButton("Bagikan 300 baris terakhir");
         share.setOnClickListener(view -> {
             try {
                 Intent intent = new Intent(Intent.ACTION_SEND)
                         .setType("text/plain")
                         .putExtra(Intent.EXTRA_SUBJECT, "Log FinalsLR Rust")
-                        .putExtra(Intent.EXTRA_TEXT, ShellLog.redactedText());
+                        .putExtra(Intent.EXTRA_TEXT, ShellLog.redactedScreenText());
                 startActivity(Intent.createChooser(intent, "Bagikan log"));
             } catch (RuntimeException error) {
                 toast("Redaksi log gagal, bagikan dibatalkan demi keamanan.");
@@ -2129,14 +2238,21 @@ public final class MainActivity extends Activity {
         Button download = button("Download Log Keseluruhan (zip)", ACCENT, ON_ACCENT);
         download.setOnClickListener(view -> confirmDownloadLog());
         logCard.addView(download);
+        Button clearLog = secondaryButton("Hapus log");
+        clearLog.setOnClickListener(view -> confirmClearLog());
+        logCard.addView(clearLog);
 
         LinearLayout shotCard = card(parent);
-        shotCard.addView(text("Screenshot error", 18, TEXT, true));
+        shotCard.addView(text("Screenshot error, Gift Box & statistik", 18, TEXT, true));
         File[] files = getFilesDir().listFiles((dir, name) ->
-                name.startsWith("error-") && name.endsWith(".png"));
+                ErrorFileProvider.isEvidenceFile(name));
         if (files == null || files.length == 0) {
-            addSpaced(shotCard, text("Belum ada screenshot error.", 15, MUTED, false), 4);
+            addSpaced(shotCard, text("Belum ada screenshot.", 15, MUTED, false), 4);
         } else {
+            addSpaced(shotCard, text(files.length > 10
+                    ? "10 terbaru dari " + files.length + " screenshot."
+                    + " Semua ikut Download zip / Hapus log."
+                    : files.length + " screenshot.", 14, MUTED, false), 4);
             java.util.Arrays.sort(files, (a, b) ->
                     Long.compare(b.lastModified(), a.lastModified()));
             int shown = 0;
@@ -2178,13 +2294,96 @@ public final class MainActivity extends Activity {
                 .appendPath(file.getName())
                 .build();
         Intent intent = new Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, "image/png")
+                .setDataAndType(uri, ErrorFileProvider.mimeOf(file.getName()))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try {
             startActivity(intent);
         } catch (Exception error) {
             toast("Tidak ada aplikasi gambar untuk membuka screenshot.");
         }
+    }
+
+    /** Hapus log + screenshot error/Gift Box. Inventaris, ringkasan
+     *  run, status selesai hari ini, dan profil akun tidak disentuh. */
+    private void confirmClearLog() {
+        if (ShellState.running || ShellState.swapping) {
+            toast("Bot sedang jalan. Hentikan dulu sebelum hapus log.");
+            return;
+        }
+        // Screenshot TEAM yang masih ditunggu Review tidak ikut dihapus.
+        java.util.Set<String> keep = pendingReviewShots(this);
+        File[] shots = getFilesDir().listFiles((dir, name) ->
+                ErrorFileProvider.isEvidenceFile(name) && !keep.contains(name));
+        int shotCount = shots == null ? 0 : shots.length;
+        new AlertDialog.Builder(this)
+                .setTitle("Hapus log?")
+                .setMessage("Yang dihapus: semua log dan " + shotCount
+                        + " screenshot (error, Gift Box, statistik). Tidak bisa "
+                        + "dikembalikan.\n\n"
+                        + "Tetap aman: inventaris, ringkasan run, status selesai "
+                        + "hari ini, profil akun"
+                        + (keep.isEmpty() ? "" : ", dan " + keep.size()
+                        + " screenshot TEAM yang menunggu Review") + ".\n\n"
+                        + "Tips: Download Log dulu kalau masih perlu.")
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Hapus log", (dialog, which) -> {
+                    int deleted = 0;
+                    if (shots != null) {
+                        for (File file : shots) {
+                            if (file.delete()) deleted++;
+                        }
+                    }
+                    boolean ok = ShellLog.clear();
+                    ShellLog.log("LOG", "Hapus", "Log dan " + deleted
+                                    + " screenshot dihapus James", ok ? "OK" : "GAGAL",
+                            "evt=log-hapus screenshot=" + deleted);
+                    toast(ok ? "Log dihapus." : "Sebagian log gagal dihapus.");
+                    showTab("Log");
+                })
+                .show();
+    }
+
+    private void confirmClearInventory() {
+        if (ShellState.running || ShellState.swapping) {
+            toast("Bot sedang jalan. Stop dulu.");
+            return;
+        }
+        int rows = InventoryStore.rows(this).size();
+        if (rows == 0) {
+            toast("Inventaris sudah kosong.");
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Kosongkan inventaris?")
+                .setMessage(rows + " baris inventaris dihapus. Ekspor dulu kalau "
+                        + "masih perlu; tidak bisa dikembalikan.\n\nTetap aman: "
+                        + "database akun (Level/Ruby/Tiket), log, status selesai, "
+                        + "dan profil akun.")
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Kosongkan", (d, w) -> {
+                    boolean ok = InventoryStore.clear(this);
+                    ShellLog.log("INVENTORY", "Hapus", rows + " baris inventaris "
+                                    + "dikosongkan James", ok ? "OK" : "GAGAL",
+                            "evt=inventory-hapus baris=" + rows);
+                    toast(ok ? "Inventaris dikosongkan." : "Inventaris gagal dihapus.");
+                    showTab("Lainnya");
+                })
+                .show();
+    }
+
+    /** Nama berkas screenshot TEAM milik entri Review yang belum divonis. */
+    static java.util.Set<String> pendingReviewShots(Context context) {
+        java.util.Set<String> keep = new java.util.HashSet<>();
+        try {
+            for (ReviewStore.Entry entry : ReviewStore.list(context)) {
+                if (entry.awaitingVerdict() && entry.screenshot != null
+                        && !entry.screenshot.isEmpty()) {
+                    keep.add(new File(entry.screenshot).getName());
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return keep;
     }
 
     private void confirmDownloadLog() {
@@ -2351,10 +2550,24 @@ public final class MainActivity extends Activity {
         EditText urlEdit = editText(
                 prefs().getString("ota_url", defaultOtaUrl()), "URL server OTA", false);
         otaCard.addView(urlEdit);
+        Button otaDefault = secondaryButton("Pakai URL bawaan");
+        otaDefault.setOnClickListener(view -> {
+            prefs().edit().remove("ota_url").apply();
+            urlEdit.setText(defaultOtaUrl());
+            toast("URL OTA kembali ke bawaan.");
+        });
+        otaCard.addView(otaDefault);
         Button otaButton = button("Cek & Sinkronkan Update", ACCENT, ON_ACCENT);
         otaButton.setOnClickListener(view -> {
             String url = urlEdit.getText().toString().trim();
-            prefs().edit().putString("ota_url", url).apply();
+            if (url.isEmpty()) {
+                // Kosong = kembali ke URL bawaan, bukan menyimpan "".
+                url = defaultOtaUrl();
+                urlEdit.setText(url);
+                prefs().edit().remove("ota_url").apply();
+            } else {
+                prefs().edit().putString("ota_url", url).apply();
+            }
             if (otaResultView != null) {
                 otaResultView.setText("Mengecek update...");
             }
@@ -2404,13 +2617,27 @@ public final class MainActivity extends Activity {
         inventoryCard.addView(exportCsv);
         Button shareCsv = secondaryButton("Bagikan inventaris CSV");
         shareCsv.setOnClickListener(view -> {
-            Intent intent = new Intent(Intent.ACTION_SEND)
-                    .setType("text/plain")
-                    .putExtra(Intent.EXTRA_SUBJECT, "Inventaris LINE Rangers")
-                    .putExtra(Intent.EXTRA_TEXT, InventoryStore.csv(this));
-            startActivity(Intent.createChooser(intent, "Bagikan inventaris"));
+            String csv = InventoryStore.csv(this);
+            // Teks besar lewat Intent = TransactionTooLarge (crash).
+            if (csv.length() > 200_000) {
+                toast("Inventaris terlalu besar untuk dibagikan. "
+                        + "Pakai Ekspor inventaris CSV.");
+                return;
+            }
+            try {
+                Intent intent = new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, "Inventaris LINE Rangers")
+                        .putExtra(Intent.EXTRA_TEXT, csv);
+                startActivity(Intent.createChooser(intent, "Bagikan inventaris"));
+            } catch (RuntimeException error) {
+                toast("Gagal membagikan. Pakai Ekspor inventaris CSV.");
+            }
         });
         inventoryCard.addView(shareCsv);
+        Button clearInventory = secondaryButton("Kosongkan inventaris");
+        clearInventory.setOnClickListener(view -> confirmClearInventory());
+        inventoryCard.addView(clearInventory);
 
         LinearLayout backupCard = card(parent);
         backupCard.addView(text("Cadangan terenkripsi", 18, TEXT, true));
@@ -2985,6 +3212,23 @@ public final class MainActivity extends Activity {
                 accounts.clear();
                 accounts.addAll(found);
                 accountsSignature = "";
+                // Centang nama yang tidak ada di folder ini dibuang;
+                // dulu tombol jadi "Semua akun selesai" tanpa alasan.
+                // Scan kosong (folder sementara tak terbaca) tidak menghapus.
+                if (!found.isEmpty()) {
+                    java.util.Set<String> names = new java.util.HashSet<>();
+                    for (ProfileStore.Account account : found) names.add(account.name);
+                    int before = checkedOrder.size();
+                    checkedOrder.retainAll(names);
+                    int removed = before - checkedOrder.size();
+                    if (removed > 0) {
+                        saveCheckedOrder();
+                        ShellLog.log("AKUN", "Folder", removed + " centang lama dibuang",
+                                "OK", "evt=centang-basi dibuang=" + removed);
+                        toast(found.size() + " akun terbaca. " + removed
+                                + " centang lama dibuang (tidak ada di folder ini).");
+                    }
+                }
                 refresh();
             });
         }, "profile-scan").start();

@@ -551,7 +551,10 @@ final class RerollBot {
                 if (shots != null && shots.length > 50) {
                     java.util.Arrays.sort(shots,
                             (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+                    // Screenshot TEAM yang masih ditunggu Review dipertahankan.
+                    java.util.Set<String> keep = MainActivity.pendingReviewShots(context);
                     for (int i = 0; i < shots.length - 50; i++) {
+                        if (keep.contains(shots[i].getName())) continue;
                         //noinspection ResultOfMethodCallIgnored
                         shots[i].delete();
                     }

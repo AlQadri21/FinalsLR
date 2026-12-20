@@ -148,7 +148,8 @@ final class AccountDatabaseStore {
             names.addAll(accountNames);
         }
         for (String name : all.keySet()) {
-            if (!names.contains(name)) names.add(name);
+            // Baris lama dari kunci REROLL/Review tidak diekspor sebagai akun.
+            if (!names.contains(name) && isProfileName(name)) names.add(name);
         }
         for (String name : names) {
             Row row = all.get(name);
@@ -162,6 +163,12 @@ final class AccountDatabaseStore {
                     .append('\n');
         }
         return out.toString();
+    }
+
+    /** Nama file profil, bukan kunci attempt REROLL / folder arsip. */
+    static boolean isProfileName(String name) {
+        return name != null && !name.isEmpty() && !name.startsWith("REROLL-")
+                && !name.startsWith("/") && !name.contains("/");
     }
 
     private static String csvCell(String value) {

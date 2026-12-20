@@ -9,8 +9,8 @@ import android.os.ParcelFileDescriptor;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Membuka screenshot error privat shell ke aplikasi gambar,
- *  hanya berkas error-*.png di folder privat. */
+/** Membuka screenshot privat shell ke aplikasi gambar, hanya
+ *  error-*.png dan bukti gift-*.jpg di folder privat. */
 public final class ErrorFileProvider extends ContentProvider {
     @Override
     public boolean onCreate() {
@@ -21,8 +21,8 @@ public final class ErrorFileProvider extends ContentProvider {
     public ParcelFileDescriptor openFile(Uri uri, String mode)
             throws FileNotFoundException {
         String name = uri.getLastPathSegment();
-        if (name == null || !name.startsWith("error-") || !name.endsWith(".png")
-                || name.contains("/") || name.contains("..")) {
+        boolean allowed = isEvidenceFile(name);
+        if (!allowed || name.contains("/") || name.contains("..")) {
             throw new FileNotFoundException("berkas tidak diizinkan");
         }
         File file = new File(getContext().getFilesDir(), name);
@@ -31,7 +31,21 @@ public final class ErrorFileProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
-        return "image/png";
+        String name = uri.getLastPathSegment();
+        return mimeOf(name);
+    }
+
+    /** Satu aturan untuk daftar, Hapus log, zip, dan provider:
+     *  error-*.png, gift-*.jpg (bukti Gift Box), stats-*.png. */
+    static boolean isEvidenceFile(String name) {
+        return name != null && !name.contains("/") && !name.contains("..")
+                && ((name.startsWith("error-") && name.endsWith(".png"))
+                || (name.startsWith("gift-") && name.endsWith(".jpg"))
+                || (name.startsWith("stats-") && name.endsWith(".png")));
+    }
+
+    static String mimeOf(String name) {
+        return name != null && name.endsWith(".jpg") ? "image/jpeg" : "image/png";
     }
 
     @Override

@@ -38,7 +38,11 @@ final class InventoryStore {
             return;
         }
         boolean written = upsert(context, date, gameId, row);
-        AccountDatabaseStore.update(context, gameId, status, "");
+        // Kunci attempt REROLL (folder arsip / REROLL-n-ms) dan label
+        // Review bukan nama file akun: jangan jadi "akun" palsu di database.
+        if (AccountDatabaseStore.isProfileName(gameId)) {
+            AccountDatabaseStore.update(context, gameId, status, "");
+        }
         ShellLog.log("INVENTORY", "Catat",
                 written ? "Hasil dicatat ke inventaris" : "Inventaris gagal ditulis",
                 written ? "OK" : "GAGAL",
@@ -177,6 +181,11 @@ final class InventoryStore {
             }
         }
         return rows;
+    }
+
+    static synchronized boolean clear(Context context) {
+        File file = file(context);
+        return !file.exists() || file.delete();
     }
 
     static synchronized List<String> rows(Context context) {

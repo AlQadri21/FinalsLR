@@ -1,5 +1,67 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.24-rust (versionCode 29) — 2026-12-21
+
+Overlay baru (kecil) + 20 celah kecil dari audit app. Engine Rust tidak
+diubah. packVersion: tidak berubah.
+
+### Update/Fitur
+
+- **Overlay jadi pil kecil** satu baris (titik status + tahap + akun,
+  ■ Stop saat jalan). Ketuk = panel 232 dp; ✕ / ketuk judul = kecil lagi.
+- Bot mulai jalan: overlay otomatis jadi pil (tidak menutupi template).
+- Seret overlay: menempel ke tepi kiri/kanan, tidak keluar layar.
+- Pemilih akun muat di landscape: daftar 170 dp, tombol 36 dp, baris
+  dua baris (nama / status). Pilih akun = daftar disembunyikan, hanya
+  konfirmasi. Tombol **Tutup** dan tombol Back menutup pemilih.
+- Run sukses tampil "Selesai" (hijau), bukan "Berhenti" seperti Stop.
+- Switcher: akun yang sudah selesai / sedang aktif minta **ketuk dua
+  kali** sebelum swap.
+- **Hapus log** (tab Log), **Kosongkan inventaris** (Lainnya), tombol
+  **Pakai URL bawaan** OTA, **Kembalikan ke menunggu review** (Review).
+- Centang semua / Kosongkan sekarang bisa **Urungkan**.
+- Screenshot statistik (`stats-*.png`) kini terlihat dan ikut Hapus log.
+
+### Perbaikan
+
+- Tombol filter log aktif ditandai ✓; label jujur "300 baris terakhir"
+  untuk Lihat/Salin/Bagikan; kartu screenshot menulis "10 terbaru dari N".
+- Saklar Jadwal NEW langsung tersimpan; log jam ditulis 6:05 (bukan 6:5).
+- Mulai REROLL menolak bila isian belum disimpan (dulu diam-diam pakai
+  setting lama).
+- Verdict Review minta konfirmasi; yang sudah divonis disembunyikan di
+  balik tombol Tampilkan.
+- ShellLog membaca ekor 256 KB saja saat app dibuka (dulu sampai 6 MB di
+  thread UI).
+- Penolakan Jalankan/Pakai dari overlay tampil di panel, tidak hilang.
+
+### Bug yang diperbaiki
+
+- Salin/Bagikan log memakai file 6 MB (regresi 1.0.23) → crash. Kini 300
+  baris tersensor.
+- "Dipakai manual" dan "Batalkan selesai" tampil "Klaim manual · ada
+  sisa hadiah". Urungkan kini mengembalikan alasan gagal lama.
+- Ganti folder profil: centang lama tidak dibuang, tombol jadi "Semua
+  akun selesai" dan mati tanpa alasan.
+- Hapus log ikut menghapus screenshot TEAM yang masih ditunggu Review
+  (juga pangkas 50 file di REROLL). Sekarang dipertahankan.
+- Bagikan inventaris CSV bisa crash bila besar (TransactionTooLarge).
+- Kunci attempt REROLL masuk database akun sebagai "akun" palsu.
+- Stop saat tidak ada bot menimpa alasan gagal terakhir; Stop saat swap
+  tidak memberi tanda apa-apa di notifikasi.
+- Jalankan NEW dari overlay melewati cek recovery dan menutup panel.
+- Daftar ‹ › overlay tidak diperbarui sesudah ganti folder.
+- Pencarian lama di pemilih terbawa saat dibuka lagi; jumlah tidak
+  memperhitungkan filter.
+- URL OTA kosong tersimpan dan URL bawaan tidak bisa kembali.
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Hanya build lulus. Ukuran overlay dihitung dari
+  angka dp (layar landscape ~393 dp), belum dilihat langsung.
+- Zip log tidak memuat `stats-*.png` (PNG penuh ~61 akun terlalu besar).
+- 1.0.23 sudah di-push. 1.0.24 belum di-push, tidak ada OTA.
+
 ## 1.0.23-rust (versionCode 28) — 2026-12-21
 
 Log dan zip diperbaiki supaya satu batch penuh bisa diaudit.
