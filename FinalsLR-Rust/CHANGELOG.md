@@ -1,5 +1,69 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.23-rust (versionCode 28) — 2026-12-21
+
+Log dan zip diperbaiki supaya satu batch penuh bisa diaudit.
+Engine Rust tidak diubah. packVersion: tidak berubah.
+
+### Update/Fitur
+
+- Zip log sekarang memuat **berkas log penuh** (maks 6 MB, sekitar dua
+  batch 61 akun), bukan 300 baris terakhir layar.
+- Baris tanggal `=== Tanggal YYYY-MM-DD ===` ditulis saat hari berganti
+  atau app dibuka, karena log berisi beberapa hari.
+- Bukti Gift Box: saat bot memutuskan "sisa claim manual", frame yang
+  dinilai engine disimpan sebagai `gift-<akun>-sisa.jpg` (JPEG setengah
+  resolusi). File ini ikut zip.
+
+### Perbaikan
+
+- Berkas log dipangkas ke 3 MB terakhir bila lewat 6 MB (dulu 512 KB
+  bila lewat 2 MB), dan selalu dipotong di awal baris.
+
+### Bug yang diperbaiki
+
+- Zip HP 2026-12-21 hanya memuat ~3 akun dari 28: tampilan dan ekspor
+  memakai buffer 300 baris yang sama.
+- "Pakai & masuk" sesudah batch menggeser penanda run, jadi 7
+  screenshot error batch tidak ikut zip ("disertakan: 0").
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Hanya build lulus.
+- Layar log di app tetap menampilkan 300 baris terakhir (sengaja).
+- 1.0.22 dan 1.0.23 belum di-push, tidak ada OTA.
+
+## 1.0.22-rust (versionCode 27) — 2026-12-21
+
+Pulih bertingkat untuk akun gagal. Engine Rust tidak diubah.
+packVersion: tidak berubah.
+
+### Update/Fitur
+
+- **Tingkat 1, restart sekali:** akun yang gagal (mis.
+  TAP_TO_START_STUCK) langsung dicoba lagi: game ditutup paksa, tunggu
+  2,5 dtk, dibuka ulang dengan akun yang sama. Log `evt=new-restart-sekali`.
+- **Tingkat 2, putaran ulang:** kalau masih gagal, akun ditaruh di
+  antrean akhir batch dan diproses sekali lagi (swap ulang + login).
+  Log `evt=new-jadwal-ulang` dan `evt=new-putaran-ulang`.
+- Kalau ulangan sukses, gagal lama dihapus dari ringkasan.
+
+### Perbaikan
+
+- Tidak ada.
+
+### Bug yang diperbaiki
+
+- Log HP 2026-12-21: 6 dari 28 akun gagal TAP_TO_START_STUCK, padahal
+  Brown-1 masuk lobby saat dibuka ulang lewat "Pakai & masuk".
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Hanya build lulus.
+- Swap gagal tidak diulang (sengaja, keamanan profil).
+- Circuit breaker 3 gagal kode sama tetap berlaku.
+- Belum push, tidak ada OTA.
+
 ## 1.0.21-rust (versionCode 26) — 2026-12-21
 
 Popup Sale tidak lagi mematikan bot, dan status "selesai hari ini"

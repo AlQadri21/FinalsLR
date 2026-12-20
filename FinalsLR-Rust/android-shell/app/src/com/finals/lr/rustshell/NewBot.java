@@ -84,15 +84,27 @@ final class NewBot {
                 + 6L * 60L * 60L * 1000L;
         List<String> failed = new ArrayList<>();
         List<String> statsLines = new ArrayList<>();
+        // Pulih bertingkat (laporan HP 2026-12-21): akun gagal dapat
+        // 1x restart game di tempat, lalu 1x putaran ulang (swap
+        // ulang) di akhir batch. Gagal lama dihapus bila ulangan sukses.
+        List<ProfileStore.Account> queue = new ArrayList<>(accounts);
+        final int firstPass = accounts.size();
+        java.util.Set<String> retried = new java.util.HashSet<>();
+        java.util.Map<String, String> failedMap = new java.util.LinkedHashMap<>();
         ShellState.running = true;
-        Prefs.markRunStarted(context);
+        // "Pakai & masuk" bukan run batch: penanda run tidak
+        // digeser, supaya screenshot error batch tetap ikut zip
+        // (laporan HP 2026-12-21: "disertakan: 0").
+        if (!loginOnly) {
+            Prefs.markRunStarted(context);
+        }
         // stopRequested hanya direset tryAcquireBot (audit 1.0.8).
         ShellState.mode = "NEW";
         ShellState.overlay("start-new", loginOnly ? "Pakai akun" : "Menyiapkan akun");
         ShellLog.log("NEW", "Mulai", accounts.size() + " akun dicentang diproses",
                 "JALAN", "evt=new-mulai akun=" + accounts.size());
         try {
-            for (int i = 0; i < accounts.size(); i++) {
+            for (int i = 0; i < queue.size(); i++) {
                 if (stopped()) {
                     break;
                 }
@@ -109,19 +121,24 @@ final class NewBot {
                             "GAGAL", "evt=new-circuit-breaker kode=" + lastFailCode);
                     break;
                 }
-                ProfileStore.Account account = accounts.get(i);
+                ProfileStore.Account account = queue.get(i);
+                final boolean retryRound = i >= firstPass;
+                final String pos = retryRound ? "ulang" : (i + 1) + "/" + accounts.size();
+                if (retryRound) {
+                    ShellLog.log("NEW", "Pulih", "Putaran ulang: " + account.name,
+                            "JALAN", "evt=new-putaran-ulang akun=" + account.name);
+                }
                 ShellState.activeAccount = account.name;
                 ShellState.overlay("stage",
-                        "Swap profil\tAkun " + (i + 1) + "/" + accounts.size()
+                        "Swap profil\tAkun " + pos
                                 + ": " + account.name);
                 ShellLog.log("NEW", "Akun",
-                        "Memproses " + account.name + " (" + (i + 1) + "/"
-                                + accounts.size() + ")", "JALAN",
+                        "Memproses " + account.name + " (" + pos + ")", "JALAN",
                         "evt=new-akun akun=" + account.name);
                 String swapMessage = profileStore.swapInternal(account);
                 if (swapMessage != null) {
-                    processed++;
-                    failed.add(account.name + " (" + swapMessage + ")");
+                    if (!retryRound) processed++;
+                    failedMap.put(account.name, account.name + " (" + swapMessage + ")");
                     InventoryStore.addStats(context, account.name,
                             "Gagal swap", "", "");
                     if ("SWAP".equals(lastFailCode)) sameFailStreak++;
@@ -137,22 +154,41 @@ final class NewBot {
                     continue;
                 }
                 String outcome = runAccount(account);
+                if (outcome != null && outcome.startsWith("GAGAL:") && !stopped()) {
+                    // Tingkat 1: restart game sekali, akun sama.
+                    String firstCode = outcome.substring(6).split("\\|", 2)[0];
+                    ShellLog.log("NEW", "Pulih", "Restart game sekali untuk "
+                                    + account.name + " sesudah " + firstCode, "JALAN",
+                            "evt=new-restart-sekali kode=" + firstCode
+                                    + " akun=" + account.name);
+                    ShellState.overlay("stage", "Restart game\tPulih dari " + firstCode);
+                    root("stop-game", "", 15000L);
+                    outcome = sleep(2500L) ? runAccount(account) : null;
+                }
                 if (outcome == null) {
                     InventoryStore.addStats(context, account.name,
                             "Dihentikan James", "", "");
                     break;
                 }
-                processed++;
+                if (!retryRound) processed++;
                 String stats = "";
                 int bar = outcome.indexOf('|');
                 if (bar >= 0) {
                     stats = outcome.substring(bar + 1);
                     outcome = outcome.substring(0, bar);
                 }
+                statsLines.removeIf(line -> line.startsWith(account.name + " "));
                 statsLines.add(account.name + " " + statsSummary(stats));
                 if (outcome.startsWith("GAGAL:")) {
                     String code = outcome.substring(6);
-                    failed.add(account.name + " (" + code + ")");
+                    failedMap.put(account.name, account.name + " (" + code + ")");
+                    // Tingkat 2: satu putaran ulang di akhir batch.
+                    if (!loginOnly && !retryRound && retried.add(account.name)) {
+                        queue.add(account);
+                        ShellLog.log("NEW", "Pulih", account.name
+                                        + " dijadwalkan ulang di akhir batch", "TUNGGU",
+                                "evt=new-jadwal-ulang kode=" + code + " akun=" + account.name);
+                    }
                     InventoryStore.addStats(context, account.name,
                             "Gagal " + code, "", stats);
                     if (code.equals(lastFailCode)) sameFailStreak++;
@@ -160,6 +196,7 @@ final class NewBot {
                 } else if ("login-only".equals(outcome)) {
                     // Pakai manual: sudah di Lobby, bukan selesai harian.
                     loginReady++;
+                    failedMap.remove(account.name);
                     sameFailStreak = 0;
                     AccountDatabaseStore.update(context, account.name,
                             "Login manual overlay", "");
@@ -167,7 +204,7 @@ final class NewBot {
                             account.name + " sudah di lobby, silakan main",
                             "OK", "evt=login-only-lobby akun=" + account.name);
                 } else if (!isKnownDoneOutcome(outcome)) {
-                    failed.add(account.name + " (outcome tidak dikenal: "
+                    failedMap.put(account.name, account.name + " (outcome tidak dikenal: "
                             + outcome + ")");
                     InventoryStore.addStats(context, account.name,
                             "Gagal outcome tidak dikenal", "", stats);
@@ -177,6 +214,7 @@ final class NewBot {
                             "GAGAL", "evt=new-outcome-asing");
                 } else if ("leftover-manual".equals(outcome)) {
                     leftover++;
+                    failedMap.remove(account.name);
                     sameFailStreak = 0;
                     // Sisa Gift Box claim manual: terlihat, tidak
                     // ditandai selesai hari ini.
@@ -188,6 +226,7 @@ final class NewBot {
                             "TUNGGU", "evt=new-leftover-manual akun=" + account.name);
                 } else {
                     done++;
+                    failedMap.remove(account.name);
                     sameFailStreak = 0;
                     InventoryStore.addStats(context, account.name, "Baru", "", stats);
                     profileStore.markDoneToday(account.name);
@@ -198,6 +237,8 @@ final class NewBot {
                 }
             }
         } finally {
+            failed.clear();
+            failed.addAll(failedMap.values());
             try {
                 MainActivity.nativeNewStop();
             } catch (Throwable ignored) {
@@ -337,6 +378,11 @@ final class NewBot {
                 String[] parts = lines[i].split("\t", -1);
                 if (parts.length >= 5 && "LOG".equals(parts[0])) {
                     ShellLog.log("NEW", parts[1], parts[2], parts[3], parts[4]);
+                    // Bukti sisa Gift Box: frame yang sama yang dinilai
+                    // engine, disimpan sebelum tap tutup dikirim.
+                    if ("giftbox-sisa-claim-manual".equals(parts[2])) {
+                        saveGiftEvidence(account);
+                    }
                 } else if (parts.length >= 2 && "STATS".equals(parts[0])) {
                     lastStats = parts[1];
                 }
@@ -460,6 +506,19 @@ final class NewBot {
             ShellLog.log("NEW", "Catat",
                     "Screenshot menu gacha tersimpan: " + target.getName(),
                     "OK", "evt=stats-screenshot berkas=" + target.getName());
+        }
+    }
+
+    /** Bukti ringan (JPEG setengah resolusi) layar Gift Box saat
+     *  bot memutuskan "sisa claim manual". Ikut zip log. */
+    private void saveGiftEvidence(ProfileStore.Account account) {
+        String safe = account.name.replaceAll("[^A-Za-z0-9._-]", "_")
+                + "-" + Integer.toHexString(account.name.hashCode());
+        File target = new File(context.getFilesDir(), "gift-" + safe + "-sisa.jpg");
+        if (FrameCapture.saveEvidenceJpeg(context, target)) {
+            ShellLog.log("NEW", "Gift Box",
+                    "Screenshot Gift Box sisa tersimpan: " + target.getName(),
+                    "OK", "evt=gift-bukti berkas=" + target.getName());
         }
     }
 

@@ -15,9 +15,16 @@ import java.util.Locale;
  * Isi file profil tidak pernah masuk log.
  */
 final class ShellLog {
+    /** Tampilan di layar saja. Ekspor zip membaca berkas penuh. */
     private static final int MAX_LINES = 300;
+    /** Berkas log: satu batch 61 akun ~1 MB. Dipangkas ke 3 MB
+     *  terakhir bila lewat 6 MB, jadi minimal dua batch utuh
+     *  (laporan HP 2026-12-21: zip cuma memuat 300 baris, 3 akun). */
+    private static final long FILE_MAX_BYTES = 6L * 1024 * 1024;
+    private static final int FILE_KEEP_BYTES = 3 * 1024 * 1024;
     private static final StringBuilder BUFFER = new StringBuilder();
     private static File logFile;
+    private static String lastDay;
 
     private ShellLog() {
     }
@@ -49,7 +56,7 @@ final class ShellLog {
      *  Fail-closed (audit 1.0.8): redaksi gagal = ekspor batal,
      *  bukan teks tanpa sensor yang ikut terkirim. */
     static String redactedText() {
-        String full = text();
+        String full = fileText();
         try {
             String redacted = MainActivity.nativeRedactLog(full);
             if (redacted == null) {
@@ -71,19 +78,36 @@ final class ShellLog {
             line = time + " " + feature + " | " + stage + " | " + action + " | " + result;
         }
         synchronized (ShellLog.class) {
+            // Jam saja tidak cukup bila berkas memuat beberapa hari:
+            // baris tanggal ditulis saat hari berganti / app dibuka.
+            String day = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+            String dayLine = null;
+            if (!day.equals(lastDay)) {
+                lastDay = day;
+                dayLine = "=== Tanggal " + day + " ===";
+                BUFFER.append(dayLine).append('\n');
+            }
             BUFFER.append(line).append('\n');
             trimBuffer();
             if (logFile != null) {
                 try {
-                    if (logFile.length() > 2L * 1024 * 1024) {
+                    if (logFile.length() > FILE_MAX_BYTES) {
                         byte[] all = java.nio.file.Files.readAllBytes(logFile.toPath());
-                        int from = Math.max(0, all.length - 512 * 1024);
+                        int from = Math.max(0, all.length - FILE_KEEP_BYTES);
+                        // Potong di awal baris, bukan di tengah baris/UTF-8.
+                        while (from > 0 && from < all.length && all[from - 1] != '\n') {
+                            from++;
+                        }
                         java.nio.file.Files.write(logFile.toPath(),
                                 java.util.Arrays.copyOfRange(all, from, all.length));
                     }
                 } catch (Exception ignored) {
                 }
                 try (FileWriter writer = new FileWriter(logFile, true)) {
+                    if (dayLine != null) {
+                        writer.write(dayLine);
+                        writer.write('\n');
+                    }
                     writer.write(line);
                     writer.write('\n');
                 } catch (Exception ignored) {
@@ -109,6 +133,21 @@ final class ShellLog {
 
     static synchronized String text() {
         return BUFFER.length() == 0 ? "Belum ada catatan." : BUFFER.toString();
+    }
+
+    /** Isi berkas log penuh (maks 6 MB) untuk ekspor; buffer
+     *  layar bila berkas belum ada atau gagal dibaca. */
+    static synchronized String fileText() {
+        if (logFile != null && logFile.exists()) {
+            try {
+                byte[] all = java.nio.file.Files.readAllBytes(logFile.toPath());
+                if (all.length > 0) {
+                    return new String(all, java.nio.charset.StandardCharsets.UTF_8);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return text();
     }
 
     /** Tampilan ringkas dari core: 8 baris manusia terakhir tanpa evt.

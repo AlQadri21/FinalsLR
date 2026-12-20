@@ -119,6 +119,38 @@ final class FrameCapture {
 
     /** Simpan frame terakhir sebagai PNG (error/stats/review).
      *  Hanya dipanggil saat screenshot memang dibutuhkan. */
+    /** Bukti ringan: frame terakhir yang dinilai engine, JPEG
+     *  setengah resolusi (~150 KB) supaya zip log tetap kecil. */
+    static boolean saveEvidenceJpeg(Context context, File target) {
+        Frame frame = readRaw(new File(context.getFilesDir(), "frame.raw"));
+        if (frame == null) {
+            return false;
+        }
+        try {
+            int[] pixels = new int[frame.width * frame.height];
+            for (int i = 0; i < pixels.length; i++) {
+                int r = frame.rgba[i * 4] & 0xFF;
+                int g = frame.rgba[i * 4 + 1] & 0xFF;
+                int b = frame.rgba[i * 4 + 2] & 0xFF;
+                pixels[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            }
+            Bitmap full = Bitmap.createBitmap(
+                    pixels, frame.width, frame.height, Bitmap.Config.ARGB_8888);
+            Bitmap half = Bitmap.createScaledBitmap(
+                    full, Math.max(1, frame.width / 2), Math.max(1, frame.height / 2), true);
+            if (half != full) {
+                full.recycle();
+            }
+            try (FileOutputStream out = new FileOutputStream(target)) {
+                boolean ok = half.compress(Bitmap.CompressFormat.JPEG, 80, out);
+                half.recycle();
+                return ok;
+            }
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     static boolean saveScreenshot(Context context, File target) {
         Frame frame = readRaw(new File(context.getFilesDir(), "frame.raw"));
         if (frame != null) {

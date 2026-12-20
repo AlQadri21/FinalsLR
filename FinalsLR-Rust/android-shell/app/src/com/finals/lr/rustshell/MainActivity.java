@@ -2191,7 +2191,7 @@ public final class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Download Log Keseluruhan?")
                 .setMessage("Zip berisi log rapi tersensor, ringkasan, inventaris CSV, "
-                        + "dan screenshot error. Screenshot bisa memuat nama akun dan "
+                        + "screenshot error, dan bukti Gift Box sisa. Screenshot bisa memuat nama akun dan "
                         + "layar game. Isi file profil dan rahasia tidak ikut.")
                 .setNegativeButton("Batal", null)
                 .setPositiveButton("Download zip", (dialog, which) -> {
@@ -2223,8 +2223,10 @@ public final class MainActivity extends Activity {
                 // yang ikut ter-zip membingungkan audit (log HP
                 // 2026-12-15, 5 screenshot lama + 5 baru).
                 long runStarted = Prefs.lastRunStartedMs(this);
+                // Bukti Gift Box sisa (gift-*.jpg) ikut, aturan run sama.
                 File[] all = getFilesDir().listFiles((dir, name) ->
-                        name.startsWith("error-") && name.endsWith(".png"));
+                        (name.startsWith("error-") && name.endsWith(".png"))
+                                || (name.startsWith("gift-") && name.endsWith(".jpg")));
                 java.util.List<File> files = new java.util.ArrayList<>();
                 int excluded = 0;
                 if (all != null) {
@@ -2238,9 +2240,10 @@ public final class MainActivity extends Activity {
                     }
                 }
                 writeZipEntry(zip, "screenshot-run-terakhir.txt",
-                        "Screenshot error disertakan: " + files.size()
+                        "Screenshot error/Gift Box disertakan: " + files.size()
                                 + " dari run terakhir. Screenshot run lama"
-                                + " tidak disertakan: " + excluded + ".\n");
+                                + " tidak disertakan: " + excluded + ".\n"
+                                + "Log: berkas penuh (maks 6 MB), bukan 300 baris layar.\n");
                 if (true) {
                     for (File file : files) {
                         zip.putNextEntry(new ZipEntry("screenshot/" + file.getName()));
