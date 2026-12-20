@@ -36,6 +36,7 @@ final class FailReason {
         {"GIFTBOX_CLAIM_TIMEOUT", "Gift Box lambat", "Gift Box terlalu lama diklaim", "Biasanya koneksi lambat dan berhasil kalau dicoba lagi."},
         {"GIFTBOX_CONGRATULATIONS_STUCK", "Hadiah Gift Box macet", "Layar hadiah Gift Box macet", "Tekan OK dengan Pakai manual, lalu jalankan bot."},
         {"GIFTBOX_POPUP_BLOCKED", "Gift Box tertutup popup", "Popup menutupi Gift Box", "Tutup dengan Pakai manual, lalu jalankan bot."},
+        {"GIFTBOX_EXIT_LOST", "Nyasar sesudah Gift Box", "Sesudah Gift Box tidak bisa kembali ke lobby", "Bot berhenti supaya tidak salah langkah di layar lain. Cek dengan Pakai manual, lalu jalankan bot."},
         {"NEW_ACCOUNT_TIMEOUT", "Lewat batas waktu", "Akun melewati batas waktu", "Lihat log untuk tahu macet di mana."},
         {"ACCOUNT_TIMEOUT", "Lewat batas waktu", "Akun melewati batas waktu", "Lihat log untuk tahu macet di mana."},
         {"SCREENSHOT_GAGAL", "Layar tak terlihat", "Bot tidak bisa melihat layar", "Cek izin root FinalsLR di Magisk."},

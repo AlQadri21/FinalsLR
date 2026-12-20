@@ -1,5 +1,46 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.14-rust (versionCode 19) — 2026-12-20
+
+Perbaikan Gift Box tahap pertama dari `docs/DESIGN-ALUR-BOT-SADAR-LAYAR.md`
+(bot sadar layar + tangga pemulihan). packVersion: tidak berubah.
+
+### Update/Fitur
+
+- **Gerbang keluar Gift Box** (fase `GiftExit`): sesudah Gift Box beres,
+  bot wajib melihat Lobby terbukti (≥2 ikon lobby, stabil 600 ms) sebelum
+  tahap Catat. Kalau masih ada dialog → tekan OK/X terbukti; layar asing
+  (mis. Shop) stabil → Back aman maks 3×; tetap tidak ke lobby → gagal
+  jelas `GIFTBOX_EXIT_LOST`, tidak pernah lanjut di layar salah.
+- Log baru: `kembali-lobby-terbukti`, `keluar-ok`, `keluar-tutup`.
+- `FailReason`: label "Nyasar sesudah Gift Box".
+
+### Perbaikan
+
+- ACCEPT satuan (saat Accept All tidak ada) maksimal 2 ronde per akun;
+  sesudah itu item sisa diserahkan "claim manual", bukan ditekan terus.
+- Hasil "claimed"/"empty" dihitung dari bukti (pernah ada ACCEPT + daftar
+  kosong stabil), bukan dari hitungan tap.
+
+### Bug yang diperbaiki
+
+- Laporan HP 2026-12-20: tanpa Accept All, bot menekan ACCEPT satuan,
+  muncul dialog lain, lalu bot menutup X dan langsung menganggap
+  "claimed" + pindah ke Catat/ganti akun padahal belum beres. Sekarang
+  dialog ditutup lalu isi Gift Box dicek ulang.
+- Panel Gift Box tidak lagi dianggap terbuka hanya karena tombol ACCEPT
+  yang mau ditekan terlihat (bukti melingkar).
+- Bot tidak lagi masuk tahap Catat dari Shop/layar asing sesudah Gift Box.
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Lulus tes unit/replay sintetis saja.
+- Belum ada template layar Shop & pembaca penghitung n/200; layar asing
+  dikenali sebagai "bukan lobby/bukan dialog terbukti".
+- Tahap Login/Popup/7D/Catat belum dipindah ke pola sadar layar.
+- Batas waktu per akun tetap 12 menit (usulan 6 menit belum diputuskan).
+- Belum commit/push, tidak ada OTA.
+
 ## 1.0.13-rust (versionCode 18) — 2026-12-20
 
 UI dirapikan dengan dasar desain (hirarki, grid, jarak, skala huruf,
