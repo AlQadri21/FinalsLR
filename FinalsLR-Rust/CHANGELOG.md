@@ -60,7 +60,7 @@ diubah. packVersion: tidak berubah.
 - **Belum dites di HP.** Hanya build lulus. Ukuran overlay dihitung dari
   angka dp (layar landscape ~393 dp), belum dilihat langsung.
 - Zip log tidak memuat `stats-*.png` (PNG penuh ~61 akun terlalu besar).
-- 1.0.23 sudah di-push. 1.0.24 belum di-push, tidak ada OTA.
+- 1.0.24 sudah di-push ke branch rust-1.0.12-ui-simple (07166aa). Tidak ada OTA.
 
 ## 1.0.23-rust (versionCode 28) — 2026-12-21
 
