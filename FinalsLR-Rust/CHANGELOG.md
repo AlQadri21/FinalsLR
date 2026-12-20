@@ -1,5 +1,40 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.18-rust (versionCode 23) — 2026-12-20
+
+Overlay "Pakai & masuk": pilih akun lalu tekan, bot swap + buka game +
+login otomatis sampai Lobby, lalu berhenti. packVersion: tidak berubah.
+
+### Update/Fitur
+
+- Mode **Login saja** (`NewConfig.login_only`): engine NEW yang sama
+  (loading, Terms, guest login, TAP TO START, tutup popup) berhenti
+  begitu Lobby terbukti, outcome `login-only`. 7D, Gift Box, dan Catat
+  tidak dijalankan.
+- Tombol overlay "Pakai manual" → **"Pakai & masuk"**, memakai jalur NEW
+  (backup, cek hash, Stop aktif) untuk satu akun.
+- Hasil: overlay "<akun> sudah di lobby. Silakan main."; database akun
+  dicatat "Login manual overlay".
+- JNI `nativeNewStart(claim7d, claimGiftBox, loginOnly)`.
+
+### Perbaikan
+
+- Login saja tidak menimpa "Run terakhir" NEW dan tidak menandai akun
+  selesai hari ini.
+
+### Bug yang diperbaiki
+
+- Tidak ada.
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Lulus tes Rust (termasuk tes baru
+  `login_only_berhenti_di_lobby_tanpa_7d_giftbox`) dan build.
+- Tombol "Pakai & masuk" ada di mode besar overlay (tekan "+").
+- Jalur lama (swap + buka game tanpa login) disimpan sebagai cadangan
+  di kode, tidak dipakai.
+- Belum commit/push, tidak ada OTA.
+
 ## 1.0.17-rust (versionCode 22) — 2026-12-20
 
 Overlay dikecilkan atas permintaan James (terlalu besar, takut menutupi

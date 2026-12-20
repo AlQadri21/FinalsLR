@@ -1034,6 +1034,16 @@ impl NewEngine {
                 format!("cleared={}", self.tracker.cleared()),
                 format!("home_giftbox:{} home_7d:{} home_gacha:{}",
                     fmt_score(gift), fmt_score(home7d), fmt_score(gacha))));
+            if self.config.login_only {
+                // Pakai manual: berhenti di Lobby, James main sendiri.
+                self.phase = Phase::Finished;
+                logs.push(Self::log("Lobby", "login-saja-selesai",
+                    "outcome=login-only".into(), "evt=login-only-lobby".into()));
+                let mut out = self.out(EngineAction::Done { outcome: "login-only" },
+                    "Lobby", "Sudah di lobby, silakan main", logs);
+                out.terminal_outcome = Some("login-only");
+                return out;
+            }
             if self.config.claim_7d {
                 self.goto(Phase::SevenDay, now_ms);
                 return self.out(EngineAction::Wait { wait_ms: 100 },
@@ -2761,6 +2771,29 @@ mod tests {
         // Kembali lobby: tap gacha lagi sesudah jeda.
         let out = e.poll(11_000, &lobby);
         assert!(matches!(out.action, EngineAction::Tap { .. }), "{out:?}");
+    }
+
+    #[test]
+    fn login_only_berhenti_di_lobby_tanpa_7d_giftbox() {
+        let mut e = NewEngine::new(NewConfig {
+            checked_accounts: vec!["Uji".into()],
+            login_only: true,
+            ..Default::default()
+        });
+        let mut lobby = blank();
+        paste(&mut lobby, HOME_GIFTBOX, 1778, 922);
+        paste(&mut lobby, HOME_7D, 1660, 922);
+        let mut out = e.poll(0, &lobby);
+        for t in [400, 800, 1200] {
+            if out.terminal_outcome.is_some() { break; }
+            out = e.poll(t, &lobby);
+        }
+        assert_eq!(out.terminal_outcome, Some("login-only"), "{out:?}");
+        assert!(matches!(out.action, EngineAction::Done { outcome: "login-only" }), "{out:?}");
+        assert!(!out.logs.iter().any(|l| l.stage == "7D" || l.stage == "Gift Box"), "{out:?}");
+        // Sesudah selesai tidak ada tap lagi.
+        let out = e.poll(2000, &lobby);
+        assert!(matches!(out.action, EngineAction::Wait { .. }), "{out:?}");
     }
 
     #[test]

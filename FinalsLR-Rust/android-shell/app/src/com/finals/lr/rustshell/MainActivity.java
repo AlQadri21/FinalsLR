@@ -111,7 +111,7 @@ public final class MainActivity extends Activity {
 
     static native String nativeLogSummary(String logText);
 
-    static native String nativeNewStart(int claim7d, int claimGiftBox);
+    static native String nativeNewStart(int claim7d, int claimGiftBox, int loginOnly);
 
     static native String nativeNewStop();
 

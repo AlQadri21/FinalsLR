@@ -21,17 +21,20 @@ final class NewBot {
     private final List<ProfileStore.Account> accounts;
     private final boolean claim7d;
     private final boolean claimGiftBox;
+    private final boolean loginOnly;
     private final Listener listener;
     private Thread thread;
 
     NewBot(Context context, ProfileStore profileStore,
            List<ProfileStore.Account> accounts,
-           boolean claim7d, boolean claimGiftBox, Listener listener) {
+           boolean claim7d, boolean claimGiftBox, boolean loginOnly,
+           Listener listener) {
         this.context = context.getApplicationContext();
         this.profileStore = profileStore;
         this.accounts = new ArrayList<>(accounts);
         this.claim7d = claim7d;
         this.claimGiftBox = claimGiftBox;
+        this.loginOnly = loginOnly;
         this.listener = listener;
     }
 
@@ -73,6 +76,7 @@ final class NewBot {
     private void runBatch() {
         int done = 0;
         int leftover = 0;
+        int loginReady = 0;
         int processed = 0;
         String lastFailCode = "";
         int sameFailStreak = 0;
@@ -84,7 +88,7 @@ final class NewBot {
         Prefs.markRunStarted(context);
         // stopRequested hanya direset tryAcquireBot (audit 1.0.8).
         ShellState.mode = "NEW";
-        ShellState.overlay("start-new", "Menyiapkan akun");
+        ShellState.overlay("start-new", loginOnly ? "Pakai akun" : "Menyiapkan akun");
         ShellLog.log("NEW", "Mulai", accounts.size() + " akun dicentang diproses",
                 "JALAN", "evt=new-mulai akun=" + accounts.size());
         try {
@@ -153,6 +157,15 @@ final class NewBot {
                             "Gagal " + code, "", stats);
                     if (code.equals(lastFailCode)) sameFailStreak++;
                     else { lastFailCode = code; sameFailStreak = 1; }
+                } else if ("login-only".equals(outcome)) {
+                    // Pakai manual: sudah di Lobby, bukan selesai harian.
+                    loginReady++;
+                    sameFailStreak = 0;
+                    AccountDatabaseStore.update(context, account.name,
+                            "Login manual overlay", "");
+                    ShellLog.log("NEW", "Pakai akun",
+                            account.name + " sudah di lobby, silakan main",
+                            "OK", "evt=login-only-lobby akun=" + account.name);
                 } else if (!isKnownDoneOutcome(outcome)) {
                     failed.add(account.name + " (outcome tidak dikenal: "
                             + outcome + ")");
@@ -193,7 +206,19 @@ final class NewBot {
             ShellState.overlay("terms-release", "");
             boolean wasStopped = stopped();
             String summary;
-            if (wasStopped) {
+            if (loginOnly) {
+                String name = accounts.isEmpty() ? "" : accounts.get(0).name;
+                if (wasStopped) {
+                    summary = "Pakai akun " + name + " dihentikan James.";
+                    ShellState.overlay("stop", "Dihentikan James");
+                } else if (loginReady > 0) {
+                    summary = name + " sudah di lobby. Silakan main.";
+                    ShellState.overlay("stop", summary);
+                } else {
+                    summary = "Gagal masuk " + name + ": " + join(failed);
+                    ShellState.overlay("fail", summary);
+                }
+            } else if (wasStopped) {
                 summary = "NEW dihentikan James. Selesai " + done
                         + ", gagal " + failed.size()
                         + (failed.isEmpty() ? "." : ": " + join(failed));
@@ -219,7 +244,9 @@ final class NewBot {
             if (!statsLines.isEmpty()) {
                 summary = summary + " " + join(statsLines) + ".";
             }
-            Prefs.saveLastResultNew(context, "Run terakhir: " + summary);
+            if (!loginOnly) {
+                Prefs.saveLastResultNew(context, "Run terakhir: " + summary);
+            }
             ShellLog.log("NEW", "Hasil", summary,
                     failed.isEmpty() && !wasStopped ? "OK" : "GAGAL",
                     "evt=new-hasil selesai=" + done + " gagal=" + failed.size());
@@ -270,7 +297,8 @@ final class NewBot {
             return null;
         }
         try {
-            MainActivity.nativeNewStart(claim7d ? 1 : 0, claimGiftBox ? 1 : 0);
+            MainActivity.nativeNewStart(claim7d ? 1 : 0, claimGiftBox ? 1 : 0,
+                    loginOnly ? 1 : 0);
         } catch (Throwable error) {
             return "GAGAL:ENGINE_TIDAK_TERBACA";
         }

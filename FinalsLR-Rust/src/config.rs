@@ -8,6 +8,9 @@ pub struct NewConfig {
     pub claim_7d: bool,
     pub claim_gift_box: bool,
     pub skip_done_today: bool,
+    /// Pakai manual dari overlay: login sampai Lobby terbukti lalu
+    /// berhenti (tanpa 7D/Gift Box/Catat). Akun tidak ditandai selesai.
+    pub login_only: bool,
 }
 
 impl Default for NewConfig {
@@ -17,6 +20,7 @@ impl Default for NewConfig {
             claim_7d: true,
             claim_gift_box: true,
             skip_done_today: true,
+            login_only: false,
         }
     }
 }

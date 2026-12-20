@@ -21,6 +21,8 @@ final class ShellState {
     static volatile java.util.List<ProfileStore.Account> pendingAccounts;
     static volatile boolean pendingClaim7d = true;
     static volatile boolean pendingClaimGiftBox = true;
+    /** Pakai manual overlay: swap + login sampai Lobby saja. */
+    static volatile boolean pendingLoginOnly = false;
     static volatile String mode = "NEW";
     static volatile String activeAccount = "";
     static volatile String lastResult = "Belum ada hasil run.";

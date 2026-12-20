@@ -181,6 +181,8 @@ public final class OverlayService extends Service {
                     "evt=new-tanpa-akun");
             return;
         }
+        boolean loginOnly = ShellState.pendingLoginOnly;
+        ShellState.pendingLoginOnly = false;
         if (!ShellState.tryAcquireBot("NEW")) {
             ShellLog.log("NEW", "Mulai", "NEW ditolak, bot lain jalan", "GAGAL",
                     "evt=run-gate terkunci");
@@ -188,9 +190,10 @@ public final class OverlayService extends Service {
         }
         newBot = new NewBot(this, new ProfileStore(this), pending,
                 ShellState.pendingClaim7d, ShellState.pendingClaimGiftBox,
+                loginOnly,
                 summary -> handler.post(() -> {
-                    updateNotification("NEW | Hasil", summary);
-                    notifyResult("NEW selesai", summary);
+                    updateNotification((loginOnly ? "Pakai akun" : "NEW") + " | Hasil", summary);
+                    notifyResult(loginOnly ? "Pakai akun" : "NEW selesai", summary);
                 }));
         updateNotification("NEW | Berjalan", pending.size()
                 + " akun dicentang. Ketuk Stop untuk menghentikan");
@@ -800,7 +803,7 @@ public final class OverlayService extends Service {
         LinearLayout actions = new LinearLayout(this);
         swActions = actions;
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        swManual = swButton("Pakai manual", SURFACE_ALT, TEXT, 12);
+        swManual = swButton("Pakai & masuk", SURFACE_ALT, TEXT, 12);
         swManual.setOnClickListener(v -> swAct(false));
         actions.addView(swManual, new LinearLayout.LayoutParams(0, dp(34), 1f));
         swRun = swButton("\u25B6 Jalankan", ACCENT, ON_ACCENT, 12);
@@ -1083,10 +1086,26 @@ public final class OverlayService extends Service {
         if (pickerOpen) {
             togglePicker();
         }
-        detailView.setText("Swap ke " + account.name + "...");
+        detailView.setText("Pakai " + account.name + "...");
         ShellLog.log("OVERLAY", "Pilih akun",
-                "Login manual overlay: " + account.name, "JALAN",
-                "evt=overlay-pilih-akun akun=" + account.name);
+                "Pakai akun (swap + login sampai lobby): " + account.name, "JALAN",
+                "evt=overlay-pakai-akun akun=" + account.name);
+        // Swap + buka game + login otomatis sampai Lobby memakai jalur
+        // NEW yang sudah teruji (backup, hash, Stop aktif), lalu berhenti.
+        java.util.List<ProfileStore.Account> one = new java.util.ArrayList<>();
+        one.add(account);
+        ShellState.pendingAccounts = one;
+        ShellState.pendingClaim7d = false;
+        ShellState.pendingClaimGiftBox = false;
+        ShellState.pendingLoginOnly = true;
+        startNewBot();
+        ShellState.notifyChanged();
+        handler.post(this::render);
+    }
+
+    /** Jalur lama: swap + buka game tanpa login otomatis (cadangan). */
+    @SuppressWarnings("unused")
+    private void swapAndLaunchOnly(ProfileStore.Account account) {
         new ProfileStore(this).swapTo(account, (ok, message) -> handler.post(() -> {
             detailView.setText(message);
             updateNotification(ok ? "Akun aktif" : "Swap gagal", message);

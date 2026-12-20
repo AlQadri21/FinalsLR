@@ -496,13 +496,14 @@ fn new_engine() -> &'static Mutex<Option<NewEngine>> {
 }
 
 /// Mulai engine NEW satu akun. claim7d/giftbox dari Setting shell.
-fn new_start(claim_7d: bool, claim_gift_box: bool) -> String {
+fn new_start(claim_7d: bool, claim_gift_box: bool, login_only: bool) -> String {
     let mut slot = new_engine().lock().unwrap_or_else(|e| e.into_inner());
     *slot = Some(NewEngine::new(NewConfig {
         checked_accounts: Vec::new(),
         claim_7d,
         claim_gift_box,
         skip_done_today: true,
+        login_only,
     }));
     "OK".into()
 }
@@ -611,9 +612,10 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeNewStart(
     _this: JObject,
     claim_7d: i32,
     claim_gift_box: i32,
+    login_only: i32,
 ) -> JString {
     jni_guard(env, "Java_com_finals_lr_rustshell_MainActivity_nativeNewStart", move || -> JString {
-        unsafe { to_jstring(env, &new_start(claim_7d != 0, claim_gift_box != 0)) }
+        unsafe { to_jstring(env, &new_start(claim_7d != 0, claim_gift_box != 0, login_only != 0)) }
     })
 }
 
@@ -688,7 +690,7 @@ pub extern "C" fn Java_com_finals_lr_rustshell_MainActivity_nativeNewPoll(
 mod new_bridge_tests {
     #[test]
     fn new_poll_lobby_to_seven_day_and_bot_commands() {
-        assert_eq!(super::new_start(true, true), "OK");
+        assert_eq!(super::new_start(true, true, false), "OK");
         // Frame kosong landscape: engine menunggu login, bukan klik buta.
         let rgb = vec![24u8; 2340 * 1080 * 3];
         let out = super::new_poll(rgb, 2340, 1080, 0);
