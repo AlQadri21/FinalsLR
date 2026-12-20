@@ -72,6 +72,11 @@ const POPUP_TIMEOUT_MS: u64 = 120_000;
 /// ini, bukan mati di tengah antrean (log HP 2026-12-15:
 /// POPUP_DISMISS_TIMEOUT sesudah 12 tap).
 const POPUP_EXTENSION_MS: u64 = 60_000;
+/// Sesudah popup terverifikasi hilang, layar bisa loading lama
+/// (popup Sale: ~1 menit loading sesudah X, laporan HP
+/// 2026-12-21). Budget tunggu sesudah clear dibuat lebih panjang
+/// dari durasi loading itu; tetap dibatasi ACCOUNT_CAP_MS.
+const POPUP_CLEARED_LOADING_MS: u64 = 150_000;
 const LOBBY_IDLE_TIMEOUT_MS: u64 = 300_000;
 const SEVEN_DAY_TIMEOUT_MS: u64 = 60_000;
 const GIFTBOX_TIMEOUT_MS: u64 = 30_000;
@@ -1011,7 +1016,7 @@ impl NewEngine {
             self.dont_show_done_for = None;
             self.dont_show_verify = None;
             self.popup_deadline_ms = Some(
-                self.popup_deadline_ms.unwrap_or(0).max(now_ms + POPUP_EXTENSION_MS));
+                self.popup_deadline_ms.unwrap_or(0).max(now_ms + POPUP_CLEARED_LOADING_MS));
             self.loading_deadline_ms = Some(now_ms + LOADING_TIMEOUT_MS);
             logs.push(Self::log("Popup", "popup-terverifikasi-hilang",
                 format!("cleared={total_cleared}"), "evt=popup-cleared".into()));
@@ -2094,6 +2099,36 @@ mod tests {
         assert!(matches!(out.action, EngineAction::Back { .. }), "{out:?}");
         assert_eq!(out.terminal_outcome, Some("empty"));
         assert!(out.stats.is_empty(), "frame sintetis tanpa angka, kosong jujur");
+    }
+
+    #[test]
+    fn popup_sale_loading_satu_menit_sesudah_x_tidak_mati() {
+        // Laporan HP 2026-12-21: popup Sale ditutup, lalu loading
+        // ~1 menit tanpa popup/lobby. Bot dulu mati
+        // POPUP_DISMISS_TIMEOUT 60 dtk sesudah clear.
+        let mut e = engine();
+        let mut popup = blank();
+        paste(&mut popup, TUTUP_POPUP, 1964, 76);
+        e.poll(0, &popup);
+        let out = e.poll(400, &popup);
+        assert!(matches!(out.action, EngineAction::Tap { .. }), "{out:?}");
+        let loading = blank();
+        let mut t = 1_500;
+        while t <= 110_000 {
+            let out = e.poll(t, &loading);
+            assert!(out.terminal_outcome.is_none()
+                && !matches!(out.action, EngineAction::Fail { .. }),
+                "tidak boleh mati saat loading t={t}: {out:?}");
+            t += 1_000;
+        }
+        let mut lobby = blank();
+        paste(&mut lobby, HOME_GIFTBOX, 1778, 922);
+        paste(&mut lobby, HOME_7D, 2180, 500);
+        let mut stage = String::new();
+        for t in [111_000, 112_000, 113_000] {
+            stage = e.poll(t, &lobby).stage.to_string();
+        }
+        assert_eq!(stage, "7D");
     }
 
     #[test]

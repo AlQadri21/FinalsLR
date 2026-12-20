@@ -1,5 +1,41 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.21-rust (versionCode 26) — 2026-12-21
+
+Popup Sale tidak lagi mematikan bot, dan status "selesai hari ini"
+sekarang dikunci ke isi XML, bukan nama folder.
+packVersion: tidak berubah.
+
+### Update/Fitur
+
+- Status "Selesai hari ini" sekarang disimpan per **hash SHA-256 isi
+  XML akun**, bukan per nama. XML hanya dibaca untuk hash; isinya
+  tidak diubah dan tidak dilog. Hash dihitung saat folder dipindai.
+
+### Perbaikan
+
+- Sesudah popup terverifikasi hilang, bot menunggu loading sampai
+  150 dtk (dulu 60 dtk). Tetap dibatasi plafon 12 menit per akun.
+
+### Bug yang diperbaiki
+
+- Popup Sale: sesudah X ada loading ~1 menit, lalu bot mati
+  `POPUP_DISMISS_TIMEOUT`. Tes replay baru:
+  `popup_sale_loading_satu_menit_sesudah_x_tidak_mati`.
+- Akun bernama sama di folder lain (mis. Cony-1 di folder A dan
+  folder X) ikut tercatat selesai. Sekarang hanya XML yang benar-benar
+  sama yang dianggap selesai.
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Tes engine lulus, build lulus.
+- Centang Don't show sudah ada sejak lama, tapi template hanya teks
+  "Don't show today". Popup "Don't show again" belum dikenali:
+  butuh screenshot untuk template baru.
+- Catatan selesai hari ini dari versi lama (berbasis nama) hanya
+  berlaku sampai ganti hari.
+- Belum push, tidak ada OTA.
+
 ## 1.0.20-rust (versionCode 25) — 2026-12-20
 
 Switcher overlay bisa memilih semua akun. Engine Rust tidak diubah.

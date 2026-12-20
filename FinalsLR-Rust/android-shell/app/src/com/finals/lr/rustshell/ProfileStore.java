@@ -85,29 +85,86 @@ final class ProfileStore {
         prefs().edit().putString(KEY_FOLDER, uri.toString()).apply();
     }
 
-    java.util.Set<String> doneToday() {
-        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+    /**
+     * "Selesai hari ini" dikunci ke hash SHA-256 isi XML akun, bukan
+     * nama folder (laporan HP 2026-12-21: Cony-1 di folder lain
+     * ikut tercatat selesai karena namanya sama). XML hanya dibaca
+     * untuk hash, tidak pernah diubah atau dilog isinya. Nama ->
+     * hash diisi saat folder dipindai.
+     */
+    private static final java.util.Map<String, String> NAME_HASH =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final String HASH_PREFIX = "h:";
+
+    private static String today() {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
                 .format(new java.util.Date());
-        if (!today.equals(prefs().getString("done_date", ""))) {
+    }
+
+    private java.util.Set<String> doneKeys() {
+        if (!today().equals(prefs().getString("done_date", ""))) {
             return new HashSet<>();
         }
         return new HashSet<>(prefs().getStringSet("done_accounts", new HashSet<>()));
     }
 
+    /** Kunci simpan: hash isi XML bila diketahui, nama bila tidak. */
+    private static String keyFor(String account) {
+        String hash = NAME_HASH.get(account);
+        return hash != null ? HASH_PREFIX + hash : account;
+    }
+
+    /** Nama akun (dari pindaian terakhir) yang selesai hari ini. */
+    java.util.Set<String> doneToday() {
+        java.util.Set<String> keys = doneKeys();
+        java.util.Set<String> names = new HashSet<>();
+        for (java.util.Map.Entry<String, String> entry : NAME_HASH.entrySet()) {
+            if (keys.contains(HASH_PREFIX + entry.getValue())) names.add(entry.getKey());
+        }
+        // Kunci lama berbasis nama (sebelum 1.0.21) hanya berlaku
+        // untuk nama yang tidak punya hash.
+        for (String key : keys) {
+            if (!key.startsWith(HASH_PREFIX) && !NAME_HASH.containsKey(key)) names.add(key);
+        }
+        return names;
+    }
+
     void markDoneToday(String account) {
-        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-                .format(new java.util.Date());
-        java.util.Set<String> done = doneToday();
-        done.add(account);
-        prefs().edit().putString("done_date", today)
+        java.util.Set<String> done = doneKeys();
+        done.add(keyFor(account));
+        prefs().edit().putString("done_date", today())
                 .putStringSet("done_accounts", done).commit();
     }
 
     /** Untuk Urungkan "Tandai selesai". */
     void unmarkDoneToday(String account) {
-        java.util.Set<String> done = doneToday();
-        if (done.remove(account)) {
+        java.util.Set<String> done = doneKeys();
+        boolean changed = done.remove(keyFor(account));
+        changed |= done.remove(account);
+        if (changed) {
             prefs().edit().putStringSet("done_accounts", done).commit();
+        }
+    }
+
+    /** Hash isi berkas akun, baca saja. Null bila gagal dibaca. */
+    private String hashOf(Uri uri) {
+        try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+            if (input == null) return null;
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            int read;
+            while ((read = input.read(buffer)) > 0) {
+                total += read;
+                if (total > MAX_PROFILE_BYTES) return null;
+                digest.update(buffer, 0, read);
+            }
+            if (total == 0) return null;
+            StringBuilder hex = new StringBuilder();
+            for (byte b : digest.digest()) hex.append(String.format("%02x", b));
+            return hex.toString();
+        } catch (Exception error) {
+            return null;
         }
     }
 
@@ -163,8 +220,17 @@ final class ProfileStore {
             }
         }
         accounts.sort(Comparator.comparing(a -> a.name.toLowerCase()));
+        NAME_HASH.clear();
+        int hashed = 0;
+        for (Account account : accounts) {
+            String hash = hashOf(account.uri);
+            if (hash != null) {
+                NAME_HASH.put(account.name, hash);
+                hashed++;
+            }
+        }
         ShellLog.log("PROFIL", "Folder", "Folder profil dipindai", "OK",
-                "evt=profil-scan akun=" + accounts.size());
+                "evt=profil-scan akun=" + accounts.size() + " hash=" + hashed);
         return accounts;
     }
 
