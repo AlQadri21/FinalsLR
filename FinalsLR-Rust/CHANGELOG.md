@@ -1,5 +1,32 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.15-rust (versionCode 20) — 2026-12-20
+
+Perbaikan overlay. Engine Rust tidak diubah. packVersion: tidak berubah.
+
+### Update/Fitur
+
+- Mode ringkas overlay sekarang tetap menampilkan baris ‹ nama akun ›;
+  yang disembunyikan hanya teks detail dan tombol aksi.
+- Tombol ringkas berganti label "−" (kecilkan) / "+" (besarkan).
+
+### Perbaikan
+
+- Lebar overlay ringkas 280 dp (sebelumnya 250) supaya nama akun muat.
+
+### Bug yang diperbaiki
+
+- Laporan James 2026-12-20: switcher ganti akun ‹ › tidak terlihat.
+  Penyebab: overlay dibuka dalam mode ringkas (default) yang
+  menyembunyikan seluruh baris switcher, dan tombol tetap berlabel "−".
+  Sekarang overlay dibuka dalam mode besar.
+
+### Diketahui/belum teruji
+
+- **Belum dites di HP.** Hanya build lulus.
+- Switcher disembunyikan selama bot jalan/swap (disengaja).
+- Belum commit/push, tidak ada OTA.
+
 ## 1.0.14-rust (versionCode 19) — 2026-12-20
 
 Perbaikan Gift Box tahap pertama dari `docs/DESIGN-ALUR-BOT-SADAR-LAYAR.md`

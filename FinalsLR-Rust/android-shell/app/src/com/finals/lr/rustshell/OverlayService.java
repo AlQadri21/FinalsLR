@@ -74,7 +74,11 @@ public final class OverlayService extends Service {
     private TextView titleView;
     private TextView detailView;
     private LinearLayout bottomRow;
-    private boolean compact = true;
+    // Default besar: switcher ‹ › langsung terlihat (laporan James
+    // 2026-12-20: overlay ganti akun tidak muncul karena default ringkas).
+    private boolean compact = false;
+    private Button hideButton;
+    private LinearLayout swActions;
     private Button stopButton;
     private Button accountButton;
     private LinearLayout pickerView;
@@ -452,7 +456,7 @@ public final class OverlayService extends Service {
         buildSwitcher(bottomRow);
 
         // Kecilkan = sembunyikan isi (panel jadi baris judul saja).
-        Button hideButton = new Button(this);
+        hideButton = new Button(this);
         hideButton.setText("\u2212");
         hideButton.setTextSize(20);
         hideButton.setTextColor(MUTED);
@@ -524,13 +528,19 @@ public final class OverlayService extends Service {
     private void applyCompact() {
         if (overlayView == null) return;
         int state = compact ? android.view.View.GONE : android.view.View.VISIBLE;
+        // Ringkas: sembunyikan detail + tombol aksi saja; baris ‹ nama ›
+        // tetap tampil supaya ganti akun selalu bisa.
         detailView.setVisibility(state);
-        if (bottomRow != null) bottomRow.setVisibility(state);
+        if (swActions != null) swActions.setVisibility(state);
+        if (hideButton != null) {
+            hideButton.setText(compact ? "+" : "\u2212");
+            hideButton.setContentDescription(compact ? "Besarkan overlay" : "Kecilkan overlay");
+        }
         if (compact && pickerOpen && pickerView != null && overlayParams != null) {
             togglePicker(); // tutup pemilih + kembalikan flag fokus
         }
         if (overlayParams != null) {
-            overlayParams.width = dp(compact ? 250 : 320);
+            overlayParams.width = dp(compact ? 280 : 320);
             if (overlayAttached) {
                 windowManager.updateViewLayout(overlayView, overlayParams);
             }
@@ -768,6 +778,7 @@ public final class OverlayService extends Service {
         switcherBox.addView(row);
 
         LinearLayout actions = new LinearLayout(this);
+        swActions = actions;
         actions.setOrientation(LinearLayout.HORIZONTAL);
         swManual = swButton("Pakai manual", SURFACE_ALT, TEXT, 14);
         swManual.setOnClickListener(v -> swAct(false));
