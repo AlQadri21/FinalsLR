@@ -2418,20 +2418,19 @@ public final class MainActivity extends Activity {
                                 + Prefs.lastResultReroll(this) + "\n"
                                 + ScheduleManager.nextRunText(this) + "\n");
                 writeZipEntry(zip, "inventory.csv", InventoryStore.csv(this));
-                // Hanya screenshot error run terakhir: run lama
-                // yang ikut ter-zip membingungkan audit (log HP
-                // 2026-12-15, 5 screenshot lama + 5 baru).
-                long runStarted = Prefs.lastRunStartedMs(this);
-                // Bukti Gift Box sisa (gift-*.jpg) ikut, aturan run sama.
+                // Log HP 2026-12-21: run 4 detik menggeser penanda
+                // run, 30 screenshot hilang dari zip. Aturan baru:
+                // semua bukti 24 jam terakhir, terbaru dulu, maks 80.
+                long since = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
                 File[] all = getFilesDir().listFiles((dir, name) ->
-                        (name.startsWith("error-") && name.endsWith(".png"))
-                                || (name.startsWith("gift-") && name.endsWith(".jpg")));
+                        ErrorFileProvider.isEvidenceFile(name));
                 java.util.List<File> files = new java.util.ArrayList<>();
                 int excluded = 0;
                 if (all != null) {
+                    java.util.Arrays.sort(all, (x, y) ->
+                            Long.compare(y.lastModified(), x.lastModified()));
                     for (File file : all) {
-                        if (runStarted == 0
-                                || file.lastModified() >= runStarted - 5000) {
+                        if (file.lastModified() >= since && files.size() < 80) {
                             files.add(file);
                         } else {
                             excluded++;
@@ -2439,9 +2438,9 @@ public final class MainActivity extends Activity {
                     }
                 }
                 writeZipEntry(zip, "screenshot-run-terakhir.txt",
-                        "Screenshot error/Gift Box disertakan: " + files.size()
-                                + " dari run terakhir. Screenshot run lama"
-                                + " tidak disertakan: " + excluded + ".\n"
+                        "Screenshot error/Gift Box/statistik disertakan: " + files.size()
+                                + " (24 jam terakhir, maks 80). Tidak disertakan: "
+                                + excluded + ".\n"
                                 + "Log: berkas penuh (maks 6 MB), bukan 300 baris layar.\n");
                 if (true) {
                     for (File file : files) {

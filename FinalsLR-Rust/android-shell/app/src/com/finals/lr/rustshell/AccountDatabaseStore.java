@@ -115,10 +115,23 @@ final class AccountDatabaseStore {
             if (p.length > 1 && !p[1].trim().isEmpty()) row.ruby = p[1].trim();
             if (p.length > 2 && !p[2].trim().isEmpty()) row.ticket = p[2].trim();
             if (p.length > 3 && !p[3].trim().isEmpty()) row.stamp = p[3].trim();
+            String previousLogin = row.lastLogin == null ? "" : row.lastLogin;
             row.lastLogin = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
                     .format(new Date());
             if (status != null && !status.trim().isEmpty()) {
-                row.status = clean(status);
+                // Log HP 2026-12-21: "Dihentikan James" menimpa
+                // "Sisa claim manual" hari yang sama. Gagal/stop
+                // otomatis tidak menurunkan status lebih baik hari
+                // ini (aturan rank sama dengan inventaris).
+                String next = status.trim();
+                boolean automatedBad = next.startsWith("Dihentikan") || next.startsWith("Gagal");
+                boolean sameDay = previousLogin.length() >= 10 && row.lastLogin.length() >= 10
+                        && previousLogin.substring(0, 10).equals(row.lastLogin.substring(0, 10));
+                if (!(automatedBad && sameDay && row.status != null
+                        && InventoryStore.statusRank(row.status)
+                                > InventoryStore.statusRank(next))) {
+                    row.status = clean(status);
+                }
             }
             File tmp = new File(context.getFilesDir(), "account-database.tmp");
             try (FileWriter writer = new FileWriter(tmp, false)) {
@@ -137,6 +150,26 @@ final class AccountDatabaseStore {
             ShellLog.log("DATABASE", "Catat", "Panel database gagal ditulis",
                     "GAGAL", "evt=database-gagal-tulis");
         }
+    }
+
+    /** Urutan run: akun yang sudah gagal hari ini ke belakang,
+     *  urutan lain tetap (log HP 2026-12-21: tiap run ulang mulai
+     *  dari #1 lagi, ±22 menit terbuang di akun yang sama). */
+    static List<ProfileStore.Account> orderForRun(Context context,
+                                                  List<ProfileStore.Account> accounts) {
+        Map<String, Row> all = rows(context);
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        List<ProfileStore.Account> fresh = new java.util.ArrayList<>();
+        List<ProfileStore.Account> failed = new java.util.ArrayList<>();
+        for (ProfileStore.Account account : accounts) {
+            Row row = all.get(clean(account.name));
+            boolean failedToday = row != null && row.lastLogin != null
+                    && row.lastLogin.startsWith(today)
+                    && row.status != null && row.status.startsWith("Gagal");
+            (failedToday ? failed : fresh).add(account);
+        }
+        fresh.addAll(failed);
+        return fresh;
     }
 
     static String csv(Context context, List<String> accountNames) {

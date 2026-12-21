@@ -53,6 +53,25 @@ final class NewBot {
         return ShellState.stopRequested || Thread.currentThread().isInterrupted();
     }
 
+    /** Jeda bertingkat error jaringan per batch (total ±27 menit). */
+    private static final long[] NET_PAUSE_MS = {
+            2L * 60_000L, 5L * 60_000L, 10L * 60_000L, 10L * 60_000L};
+
+    /** Kode gagal fase login: tidak restart di tempat, langsung
+     *  dijadwalkan ulang di akhir batch. */
+    private static final java.util.Set<String> LOGIN_PHASE_CODES =
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    "TAP_TO_START_STUCK", "GUEST_LOGIN_STUCK", "LOGIN_REJECTED",
+                    "TERMS_STUCK", "TERMS_REPEATED"));
+
+    /** "GAGAL:KODE|stats" -> "KODE"; selain gagal -> "". */
+    private static String failCode(String outcome) {
+        if (outcome == null || !outcome.startsWith("GAGAL:")) {
+            return "";
+        }
+        return outcome.substring(6).split("\\|", 2)[0];
+    }
+
     private boolean sleep(long ms) {
         long end = System.currentTimeMillis() + ms;
         while (System.currentTimeMillis() < end) {
@@ -80,6 +99,7 @@ final class NewBot {
         int processed = 0;
         String lastFailCode = "";
         int sameFailStreak = 0;
+        int netPauseIndex = 0;
         long batchDeadline = android.os.SystemClock.elapsedRealtime()
                 + 6L * 60L * 60L * 1000L;
         List<String> failed = new ArrayList<>();
@@ -87,7 +107,12 @@ final class NewBot {
         // Pulih bertingkat (laporan HP 2026-12-21): akun gagal dapat
         // 1x restart game di tempat, lalu 1x putaran ulang (swap
         // ulang) di akhir batch. Gagal lama dihapus bila ulangan sukses.
-        List<ProfileStore.Account> queue = new ArrayList<>(accounts);
+        List<ProfileStore.Account> queue = new ArrayList<>(
+                AccountDatabaseStore.orderForRun(context, accounts));
+        if (!queue.equals(accounts)) {
+            ShellLog.log("NEW", "Urutan", "Akun yang gagal hari ini diproses paling akhir",
+                    "OK", "evt=new-urutan gagal-di-belakang");
+        }
         final int firstPass = accounts.size();
         java.util.Set<String> retried = new java.util.HashSet<>();
         java.util.Map<String, String> failedMap = new java.util.LinkedHashMap<>();
@@ -154,8 +179,43 @@ final class NewBot {
                     continue;
                 }
                 String outcome = runAccount(account);
-                if (outcome != null && outcome.startsWith("GAGAL:") && !stopped()) {
+                String netCode = failCode(outcome);
+                if ("ERROR_NETWORK".equals(netCode) && !stopped()) {
+                    // Log HP 2026-12-21: jaringan/server putus untuk
+                    // semua akun. Jeda tanpa tap, game ditutup, lalu
+                    // ulangi akun yang sama. Tidak memakai jatah
+                    // putaran ulang dan tidak dihitung breaker.
+                    if (netPauseIndex < NET_PAUSE_MS.length) {
+                        long pause = NET_PAUSE_MS[netPauseIndex++];
+                        ShellLog.log("NEW", "Jeda jaringan", "Jaringan/server bermasalah, jeda "
+                                        + (pause / 60000L) + " menit lalu ulangi " + account.name,
+                                "TUNGGU", "evt=new-jeda-jaringan menit=" + (pause / 60000L)
+                                        + " ke=" + netPauseIndex + " akun=" + account.name);
+                        ShellState.overlay("stage", "Jeda jaringan\t"
+                                + (pause / 60000L) + " menit, lalu ulangi " + account.name);
+                        root("stop-game", "", 15000L);
+                        if (sleep(pause)) {
+                            i--;
+                            continue;
+                        }
+                        outcome = null;
+                    } else {
+                        ShellLog.log("NEW", "Berhenti",
+                                "Jaringan tetap bermasalah sesudah jeda ±27 menit, batch berhenti",
+                                "GAGAL", "evt=new-jeda-jaringan-habis akun=" + account.name);
+                        failedMap.put(account.name, account.name + " (ERROR_NETWORK)");
+                        InventoryStore.addStats(context, account.name,
+                                "Gagal ERROR_NETWORK", "", "");
+                        break;
+                    }
+                }
+                if (outcome != null && outcome.startsWith("GAGAL:") && !stopped()
+                        && !LOGIN_PHASE_CODES.contains(failCode(outcome))) {
                     // Tingkat 1: restart game sekali, akun sama.
+                    // Kode fase login dilewati: log HP 2026-12-21,
+                    // sesudah login ditolak restart di tempat hampir
+                    // selalu gagal lagi; putaran ulang akhir batch
+                    // (10-25 menit kemudian) yang berhasil.
                     String firstCode = outcome.substring(6).split("\\|", 2)[0];
                     ShellLog.log("NEW", "Pulih", "Restart game sekali untuk "
                                     + account.name + " sesudah " + firstCode, "JALAN",
@@ -374,10 +434,16 @@ final class NewBot {
             }
             String[] lines = raw.split("\n", -1);
             String[] head = lines[0].split("\t", -1);
+            boolean errorCapture = false;
             for (int i = 1; i < lines.length; i++) {
                 String[] parts = lines[i].split("\t", -1);
                 if (parts.length >= 5 && "LOG".equals(parts[0])) {
                     ShellLog.log("NEW", parts[1], parts[2], parts[3], parts[4]);
+                    // Screenshot dialog error jaringan bukan layar
+                    // gacha: jangan timpa stats-*-gacha.png.
+                    if ("error-jaringan-terdeteksi".equals(parts[2])) {
+                        errorCapture = true;
+                    }
                     // Bukti sisa Gift Box: frame yang sama yang dinilai
                     // engine, disimpan sebelum tap tutup dikirim.
                     if ("giftbox-sisa-claim-manual".equals(parts[2])) {
@@ -427,7 +493,11 @@ final class NewBot {
             } else if ("CAPTURE".equals(kind) && head.length >= 6) {
                 updateStage(head[2], head[3], account);
                 setTermsHold("1".equals(head[4]));
-                saveStatsScreenshot(account);
+                if (errorCapture) {
+                    saveErrorScreenshot(account, "ERROR_NETWORK_POPUP");
+                } else {
+                    saveStatsScreenshot(account);
+                }
                 boolean slept = sleep(parseLong(head[1], 300L));
                 if (!head[5].isEmpty()) {
                     return head[5] + "|" + lastStats;

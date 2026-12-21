@@ -108,6 +108,10 @@ impl TermsSession {
         }
     }
 
+    pub fn is_finished(&self) -> bool {
+        self.finished
+    }
+
     /// Shell memanggil ini saat layar Terms sudah tidak terlihat.
     pub fn terms_gone(&mut self) -> TermsAction {
         self.finished = true;

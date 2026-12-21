@@ -1,5 +1,36 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.25-rust (versionCode 30) — 2026-12-21
+
+- packVersion: tidak berubah (template sama)
+
+### Update/Fitur
+- Jeda jaringan: error jaringan/server = bot tutup game, jeda 2/5/10/10 menit, lalu ulangi akun yang sama. Tidak dihitung gagal beruntun.
+- Urutan run: akun yang sudah gagal hari ini diproses paling akhir.
+- Zip log: semua screenshot bukti 24 jam terakhir (maks 80), tidak lagi hilang karena run pendek.
+
+### Perbaikan
+- Gift Box: sisa hanya item FREE iklan = selesai (claimed), bukan "sisa claim manual".
+- Gift Box: ACCEPT biasa yang tersisa sesudah Accept All dicoba ACCEPT satuan (maks 2 ronde) sebelum vonis manual.
+- 7D: ikon 7D tidak ada (lobby bersih 9 dtk, skor < 0,75) = lanjut Gift Box, bukan SEVEN_DAY_NOT_FOUND.
+- 7D: popup lobby susulan sebelum 7D dibuka ditutup, bukan SEVEN_DAY_UNVERIFIED.
+- Login: dialog error sebelum loading lalu Tap to Start diabaikan = LOGIN_REJECTED cepat (3 tap, bukan 8).
+- Kode gagal fase login tidak restart di tempat; langsung dijadwalkan ulang akhir batch.
+- Catat: menu gacha yang telat terbuka tetap dibaca; jeda tap ulang 10 dtk.
+
+### Bug yang diperbaiki
+- Selesai 0 sepanjang hari: semua akun divonis "sisa claim manual" karena FREE iklan.
+- TERMS_STUCK saat Terms muncul kedua kali (sesi Terms lama tidak pernah dimulai ulang).
+- Backoff RETRY terakhir (30 dtk) tidak ditunggu; kode ERROR_NEEDS_REVIEW jadi ERROR_NETWORK.
+- Screenshot error jaringan menimpa stats-*-gacha.png.
+- Status database "Sisa claim manual" ditimpa "Dihentikan James" hari yang sama.
+- Inventaris: ruby/tiket yang sudah terbaca hilang ditimpa baris kosong.
+
+### Diketahui/belum teruji
+- Belum diuji di HP. cargo test penuh 157/157 lulus.
+- Isi dialog error login (hash e830247c / 5bbe7532) belum diketahui; perlu screenshot error-*.png dari HP.
+- Sudah di-push ke branch rust-1.0.12-ui-simple. Tidak ada OTA.
+
 ## 1.0.24-rust (versionCode 29) — 2026-12-21
 
 Overlay baru (kecil) + 20 celah kecil dari audit app. Engine Rust tidak

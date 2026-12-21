@@ -102,6 +102,11 @@ final class InventoryStore {
                     // Sukses lama dipertahankan, gagal/stop baru
                     // tidak menimpanya.
                     kept.add(existingRow);
+                } else if (existingRow != null) {
+                    // Rank sama/lebih baik: sel kosong baris baru
+                    // diisi dari baris lama (log HP 2026-12-21: ruby 6
+                    // / tiket 4 Cony-6 hilang ditimpa baris kosong).
+                    kept.add(mergeCells(row, existingRow));
                 } else {
                     kept.add(row);
                 }
@@ -119,7 +124,7 @@ final class InventoryStore {
         }
     }
 
-    private static int statusRank(String status) {
+    static int statusRank(String status) {
         if (status == null) return 0;
         String value = status.trim();
         if (value.equals("Baru") || value.equals("Target")) return 3;
@@ -133,6 +138,27 @@ final class InventoryStore {
     private static String statusOf(String row) {
         List<String> cells = cellsOf(row, 6);
         return cells.size() > 5 ? cells.get(5) : "";
+    }
+
+    /** Sel kosong di baris baru diisi sel baris lama (status
+     *  dan tanggal dari baris baru tetap). */
+    static String mergeCells(String fresh, String old) {
+        List<String> a = cellsOf(fresh, Integer.MAX_VALUE);
+        List<String> b = cellsOf(old, Integer.MAX_VALUE);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < a.size(); i++) {
+            String cell = a.get(i);
+            if (cell.trim().isEmpty() && i < b.size()) {
+                cell = b.get(i);
+            }
+            if (i > 0) out.append(',');
+            if (cell.contains(",") || cell.contains("\"") || cell.contains("\n")) {
+                out.append('"').append(cell.replace("\"", "\"\"")).append('"');
+            } else {
+                out.append(cell);
+            }
+        }
+        return out.toString();
     }
 
     /** Sel CSV pertama sebanyak maxCells, sadar kutip. */
