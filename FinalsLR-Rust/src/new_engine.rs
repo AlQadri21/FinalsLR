@@ -110,6 +110,21 @@ const LOADING_HEARTBEAT_MS: u64 = 15_000;
 /// portrait/Terms yang terbukti tidak boleh memperpanjang
 /// tanpa batas sampai mengunci batch semalaman.
 const ACCOUNT_CAP_MS: u64 = 720_000;
+/// Loading / dialog jaringan di tengah tahap menghentikan jam
+/// tahap itu, maksimal sekian per akun supaya tetap ada ujungnya.
+const STAGE_HOLD_MAX_MS: u64 = 150_000;
+/// Dialog jaringan tidak terlihat selama ini = sudah pulih;
+/// berikutnya gangguan baru dengan jatah RETRY baru.
+const ERROR_INCIDENT_GAP_MS: u64 = 30_000;
+/// CANCEL dialog keluar game sebelum divonis macet.
+const END_GAME_MAX_TAPS: u32 = 8;
+/// Popup susulan di atas lobby sebelum panel 7D / Gift Box
+/// terbuka: maks tutup per tahap, dan maks OK per popup yang
+/// hanya punya OK.
+const LATE_POPUP_MAX: u32 = 10;
+const LATE_OK_MAX: u32 = 3;
+/// Jeda minimum antar tap ikon 7D / Gift Box di lobby.
+const ICON_RETAP_MS: u64 = 2_400;
 
 /// Disiplin don't-show sama seperti Terms: klik sekali, tunggu
 /// settle, verifikasi dari frame baru. Retry hanya bila dua
@@ -141,6 +156,7 @@ pub struct NewEngine {
     login: LoginPacer,
     popup_last_close_ms: Option<u64>,
     end_game_last_tap_ms: Option<u64>,
+    end_game_taps: u32,
     gift_congrats_taps: u32,
     tap_start_taps: u32,
     boot_heartbeat_ms: Option<u64>,
@@ -171,7 +187,10 @@ pub struct NewEngine {
     seven_verified: bool,
     seven_lobby_idle_since_ms: Option<u64>,
     seven_d7_max: f64,
-    seven_late_popups: u32,
+    seven_back_gate: StableGate,
+    /// Divonis "7D tidak ada"; dicek sekali lagi sesudah Gift Box.
+    seven_absent: bool,
+    seven_rechecked: bool,
     terms_restarts: u32,
     pre_loading_popup: bool,
     // Gift Box
@@ -181,8 +200,7 @@ pub struct NewEngine {
     gift_rewards_taps: u32,
     gift_confirmed_ok: bool,
     gift_claim_evidence: bool,
-    gift_banner_dismissals: u32,
-    gift_reopen: bool,
+    gift_opened_ms: Option<u64>,
     gift_accept_tapped_ms: Option<u64>,
     gift_empty_gate: StableGate,
     gift_leftover_gate: StableGate,
@@ -190,6 +208,7 @@ pub struct NewEngine {
     gift_btn_left_gate: StableGate,
     gift_reward_gate: StableGate,
     gift_inactive_gate: StableGate,
+    gift_unknown_gate: StableGate,
     gift_started: bool,
     gift_single_rounds: u32,
     login_lobby_since_ms: Option<u64>,
@@ -212,17 +231,32 @@ pub struct NewEngine {
     stats_last_gacha_tap_ms: u64,
     stats_close_taps: u32,
     stats_heartbeat_ms: Option<u64>,
+    stats_portrait_gate: StableGate,
     account_started_ms: Option<u64>,
     terms_done_since_ms: Option<u64>,
     /// Layar nyasar (mis. masuk toko): poll tanpa bukti tujuan
     /// sesudah tap, dan jumlah Back pemulihan per fase.
     stray_gate: StableGate,
     stray_backs: u32,
+    /// Popup susulan per tahap (lihat [`Self::close_late_popup`]).
+    late_popups: u32,
+    late_ok_taps: u32,
+    late_ok_gate: StableGate,
+    /// X panel tampil sebelum isinya: tunggu stabil dulu.
+    unproven_gate: StableGate,
+    /// Layar login terlihat di tengah tahap, poll beruntun.
+    outside_gate: StableGate,
+    outside_poll: u64,
+    /// Jam tahap: jarak antar poll dan total waktu yang ditahan.
+    last_poll_ms: Option<u64>,
+    poll_gap_ms: u64,
+    stage_held_ms: u64,
     // Cut pack 2026-12-20: error jaringan RETRY terbatas +
     // pencatatan reward popup sekali per identitas popup.
     error_retries: u32,
     error_next_retry_ms: u64,
     error_captured: bool,
+    error_last_seen_ms: Option<u64>,
     popup_reward_hashes: Vec<u64>,
 }
 
@@ -239,6 +273,7 @@ impl NewEngine {
             login: LoginPacer::new(),
             popup_last_close_ms: None,
             end_game_last_tap_ms: None,
+            end_game_taps: 0,
             gift_congrats_taps: 0,
             tap_start_taps: 0,
             boot_heartbeat_ms: None,
@@ -265,7 +300,9 @@ impl NewEngine {
             seven_verified: false,
             seven_lobby_idle_since_ms: None,
             seven_d7_max: 0.0,
-            seven_late_popups: 0,
+            seven_back_gate: StableGate::new(),
+            seven_absent: false,
+            seven_rechecked: false,
             terms_restarts: 0,
             pre_loading_popup: false,
             gift_open_taps: 0,
@@ -274,8 +311,7 @@ impl NewEngine {
             gift_rewards_taps: 0,
             gift_confirmed_ok: false,
             gift_claim_evidence: false,
-            gift_banner_dismissals: 0,
-            gift_reopen: false,
+            gift_opened_ms: None,
             gift_accept_tapped_ms: None,
             gift_empty_gate: StableGate::new(),
             gift_leftover_gate: StableGate::new(),
@@ -283,6 +319,7 @@ impl NewEngine {
             gift_btn_left_gate: StableGate::new(),
             gift_reward_gate: StableGate::new(),
             gift_inactive_gate: StableGate::new(),
+            gift_unknown_gate: StableGate::new(),
             gift_started: false,
             gift_single_rounds: 0,
             login_lobby_since_ms: None,
@@ -302,13 +339,24 @@ impl NewEngine {
             stats_last_gacha_tap_ms: 0,
             stats_close_taps: 0,
             stats_heartbeat_ms: None,
+            stats_portrait_gate: StableGate::new(),
             account_started_ms: None,
             terms_done_since_ms: None,
             stray_gate: StableGate::new(),
             stray_backs: 0,
+            late_popups: 0,
+            late_ok_taps: 0,
+            late_ok_gate: StableGate::new(),
+            unproven_gate: StableGate::new(),
+            outside_gate: StableGate::new(),
+            outside_poll: 0,
+            last_poll_ms: None,
+            poll_gap_ms: 0,
+            stage_held_ms: 0,
             error_retries: 0,
             error_next_retry_ms: 0,
             error_captured: false,
+            error_last_seen_ms: None,
             popup_reward_hashes: Vec::new(),
         }
     }
@@ -345,7 +393,24 @@ impl NewEngine {
     }
 
     pub fn poll(&mut self, now_ms: u64, frame: &RgbFrame) -> EngineOut {
+        let recording = self.phase == Phase::Stats;
+        let out = self.poll_phase(now_ms, frame);
+        // Catat: claim sudah beres dan lobby sudah terbukti. Game
+        // mati, jaringan putus, atau batas waktu di sini hanya
+        // berarti angka tidak terbaca, bukan akun gagal.
+        match out.action {
+            EngineAction::Fail { code } if recording => self.stats_done(vec![
+                Self::log("Catat", "statistik-gagal",
+                    format!("Angka belum terbaca ({code}), akun tetap selesai"),
+                    format!("evt=stats-gagal kode={code}"))]),
+            _ => out,
+        }
+    }
+
+    fn poll_phase(&mut self, now_ms: u64, frame: &RgbFrame) -> EngineOut {
         self.polls += 1;
+        self.poll_gap_ms = now_ms.saturating_sub(self.last_poll_ms.unwrap_or(now_ms));
+        self.last_poll_ms = Some(now_ms);
         if self.phase_started_ms.is_none() {
             self.phase_started_ms = Some(now_ms);
             self.loading_deadline_ms = Some(now_ms + LOADING_TIMEOUT_MS);
@@ -364,16 +429,23 @@ impl NewEngine {
             }
         }
         if !frame.is_landscape_canvas() {
+            if self.phase == Phase::Stats
+                && self.stats_portrait_gate.observe(true, now_ms, 5_000, 3)
+            {
+                return self.fail("GAME_CLOSED", "Catat", "evt=portrait-saat-catat".into());
+            }
             // Portrait bukan Terms: tunggu rotasi/loading, budget fase.
             if self.phase_elapsed(now_ms) > BOOT_TIMEOUT_MS {
                 return self.fail("GAME_BOOT_TIMEOUT", "Login", format!("frame={}x{} fase={:?}", frame.width, frame.height, self.phase));
             }
             return self.wait("Login", "Menunggu layar game landscape");
         }
+        self.stats_portrait_gate.reset();
         if let Some(out) = self.handle_end_game_dialog(now_ms, frame) {
             return out;
         }
         if let Some(out) = self.handle_error_popup(now_ms, frame) {
+            self.hold_stage();
             return out;
         }
         match self.phase {
@@ -396,6 +468,124 @@ impl NewEngine {
         self.phase_started_ms = Some(now_ms);
         self.stray_gate.reset();
         self.stray_backs = 0;
+        self.late_popups = 0;
+        self.late_ok_taps = 0;
+        self.late_ok_gate.reset();
+        self.unproven_gate.reset();
+    }
+
+    /// Jam tahap berhenti sepanjang poll ini: layar terbukti sedang
+    /// loading / dialog jaringan, bukan tahap yang macet. Jendela
+    /// "ikon 7D tidak ada" ikut mulai dari nol.
+    fn hold_stage(&mut self) {
+        let gap = self.poll_gap_ms
+            .min(STAGE_HOLD_MAX_MS.saturating_sub(self.stage_held_ms));
+        self.stage_held_ms += gap;
+        if let Some(started) = self.phase_started_ms.as_mut() {
+            *started += gap;
+        }
+        self.seven_lobby_idle_since_ms = None;
+        self.seven_d7_max = 0.0;
+    }
+
+    /// Layar di luar lobby saat 7D / Gift Box / pulang, dicek
+    /// sebelum Back: login atau Tap to Start stabil = sesi terputus
+    /// (shell membuka ulang game sekali); loading terbukti =
+    /// tunggu tanpa Back. None = bukan keduanya.
+    fn outside_lobby(
+        &mut self,
+        now_ms: u64,
+        frame: &RgbFrame,
+        stage: &'static str,
+    ) -> Option<EngineOut> {
+        if self.outside_poll + 1 != self.polls {
+            self.outside_gate.reset();
+        }
+        let login = self.login_tap(frame).map(|(_, _, evidence)| evidence)
+            .or_else(|| TAP_TO_START.usable(frame)
+                .map(|m| format!("tap_to_start:{:.3}", m.score)));
+        if let Some(evidence) = login {
+            self.outside_poll = self.polls;
+            return Some(if self.outside_gate.observe(true, now_ms, 1_200, 2) {
+                self.fail("SESSION_DROPPED", stage,
+                    format!("evt=terlempar-ke-login {evidence}"))
+            } else {
+                self.wait(stage, "Layar login terlihat, memastikan sesi terputus")
+            });
+        }
+        let Some(evidence) = Self::loading_evidence(frame) else {
+            self.loading_since_ms = None;
+            self.loading_heartbeat_ms = None;
+            return None;
+        };
+        self.hold_stage();
+        let logs = self.note_loading(now_ms, &evidence);
+        Some(self.out(EngineAction::Wait { wait_ms: LOADING_POLL_MS },
+            "Loading", "Game memuat ulang, bot menunggu", logs))
+    }
+
+    /// Tutup popup susulan di atas lobby, sebelum panel 7D / Gift
+    /// Box terbuka. Jeda 900 ms antar tap (HP lambat menjawab X),
+    /// maks [`LATE_POPUP_MAX`] per tahap lalu gagal `code`.
+    fn close_late_popup(
+        &mut self,
+        now_ms: u64,
+        popup: Match,
+        stage: &'static str,
+        action: &str,
+        code: &'static str,
+        evidence: String,
+    ) -> EngineOut {
+        if self.popup_last_close_ms
+            .map(|last| now_ms.saturating_sub(last) < POPUP_CLOSE_COOLDOWN_MS)
+            .unwrap_or(false)
+        {
+            return self.wait(stage, "Popup susulan ditutup, menunggu layar berubah");
+        }
+        if self.late_popups >= LATE_POPUP_MAX {
+            return self.fail(code, stage,
+                format!("evt={action} tap={} {evidence}", self.late_popups));
+        }
+        self.late_popups += 1;
+        self.popup_last_close_ms = Some(now_ms);
+        let mut out = self.tap(Point::new(popup.center_x, popup.center_y), stage,
+            "Popup susulan di lobby, menutup dulu", vec![
+                Self::log(stage, action, format!("tap={}", self.late_popups), evidence)]);
+        if let EngineAction::Tap { wait_ms, .. } = &mut out.action {
+            *wait_ms = 900;
+        }
+        out
+    }
+
+    /// Popup susulan yang hanya punya OK. Ditekan bila stabil
+    /// 900 ms, maks [`LATE_OK_MAX`] per popup. Dialog ber-CANCEL
+    /// adalah dialog pilihan: OK tidak pernah ditekan.
+    fn close_late_ok(
+        &mut self,
+        now_ms: u64,
+        frame: &RgbFrame,
+        ok: Option<Match>,
+        stage: &'static str,
+        action: &str,
+        code: &'static str,
+    ) -> Option<EngineOut> {
+        let Some(ok) = ok.filter(|_| END_GAME_CANCEL.usable(frame).is_none()) else {
+            self.late_ok_taps = 0;
+            self.late_ok_gate.reset();
+            return None;
+        };
+        if self.late_ok_taps >= LATE_OK_MAX {
+            return None;
+        }
+        if !self.late_ok_gate.observe(true, now_ms, 900, 2) {
+            return Some(self.wait(stage, "Popup OK terlihat, memastikan stabil"));
+        }
+        let out = self.close_late_popup(now_ms, ok, stage, action, code,
+            format!("popup_ok:{:.3}", ok.score));
+        if matches!(out.action, EngineAction::Tap { .. }) {
+            self.late_ok_taps += 1;
+        }
+        Some(out)
     }
 
     /// Titik di dalam tombol SHOP lobby (pusat terukur 1197,938).
@@ -675,6 +865,17 @@ impl NewEngine {
             return Some(self.wait("Popup",
                 "Dialog keluar game, menunggu CANCEL terverifikasi"));
         }
+        if self.end_game_last_tap_ms
+            .map(|last| now_ms.saturating_sub(last) >= 10_000)
+            .unwrap_or(true)
+        {
+            self.end_game_taps = 0;
+        }
+        if self.end_game_taps >= END_GAME_MAX_TAPS {
+            return Some(self.fail("END_GAME_STUCK", "Popup",
+                format!("cancel={} end_game_text:{:.3}", self.end_game_taps, text.score)));
+        }
+        self.end_game_taps += 1;
         self.end_game_last_tap_ms = Some(now_ms);
         // Dialog ini bukan popup antrean: reset tracker supaya
         // hitungan tutup popup sebelumnya tidak menghukum akun.
@@ -700,6 +901,17 @@ impl NewEngine {
         let evidence = format!(
             "error_unstable_network:{:.3} error_retry:{:.3} fase={:?}",
             text.score, retry.score, self.phase);
+        // Jatah RETRY per gangguan, bukan per akun: gangguan pendek
+        // yang selalu pulih tidak boleh menumpuk jadi gagal.
+        if self.error_last_seen_ms
+            .map(|last| now_ms.saturating_sub(last) >= ERROR_INCIDENT_GAP_MS)
+            .unwrap_or(false)
+        {
+            self.error_retries = 0;
+            self.error_next_retry_ms = 0;
+            self.error_captured = false;
+        }
+        self.error_last_seen_ms = Some(now_ms);
         match error_action(ErrorKind::Network, self.error_retries, self.error_captured) {
             ErrorAction::Capture => {
                 self.error_captured = true;
@@ -1165,6 +1377,7 @@ impl NewEngine {
         self.goto(Phase::GiftBox, now_ms);
         self.gift_started = true;
         self.gift_open_taps = 1;
+        self.gift_opened_ms = Some(now_ms);
         let point = self.lobby_gift_point;
         logs.push(Self::log("Gift Box", "giftbox-buka", "tap=1".into(),
             format!("titik=({},{})", point.x, point.y)));
@@ -1289,10 +1502,27 @@ impl NewEngine {
             }
         }
         if let Some(c) = close_u {
+            // 7D belum pernah dibuka dan tidak ada bukti panel: X
+            // ini popup lobby susulan (log HP 2026-12-21 Anya).
+            // Tidak boleh ditandai "panel terlihat": di 1.0.25 itu
+            // membuat ikon 7D tidak pernah ditekan (UNVERIFIED
+            // 60 dtk). Warna biru di banner bukan bukti panel.
+            if self.seven_checks == 0 && !panel_evidence
+                && !self.seven_claim_tapped && get_u.is_none()
+            {
+                self.seven_lobby_idle_since_ms = None;
+                self.seven_d7_max = 0.0;
+                return self.close_late_popup(now_ms, c, "7D", "popup-susulan-7d",
+                    "POPUP_DISMISS_TIMEOUT", format!("tutup_popup:{:.3}", c.score));
+            }
             // Panel terbuka: tidak ada yang bisa claim stabil
             // >=1200 ms berarti sudah di-claim hari ini (audit
             // 1.0.8; fade-in attendance/GET tidak divonis cepat).
             self.seven_panel_seen = true;
+            self.seven_back_gate.reset();
+            if panel_evidence {
+                self.unproven_gate.reset();
+            }
             if attendance.is_none() && get_u.is_none() && !self.seven_verified
                 && (panel_evidence || self.seven_claim_tapped) {
                 if self.seven_no_claim_gate.observe(true, now_ms, 1_200, 2) {
@@ -1322,24 +1552,12 @@ impl NewEngine {
                 && !panel_evidence && !self.seven_claim_tapped
             {
                 // X tanpa bukti panel (bisa banner): tutup, buka lagi
-                // terbatas, jangan vonis sudah claim.
-                // 7D belum pernah dibuka: X ini popup lobby susulan
-                // (log HP 2026-12-21 Anya: gagal UNVERIFIED tanpa
-                // satu pun buka-7d). Tutup di X terbukti, terbatas.
-                if self.seven_checks == 0 {
-                    if self.seven_late_popups >= 5 {
-                        return self.fail("POPUP_DISMISS_TIMEOUT", "7D",
-                            format!("evt=popup-susulan-7d tap={}", self.seven_late_popups));
-                    }
-                    self.seven_late_popups += 1;
-                    self.seven_lobby_idle_since_ms = None;
-                    self.seven_d7_max = 0.0;
-                    return self.tap(Point::new(c.center_x, c.center_y), "7D",
-                        "Popup susulan di lobby, menutup sebelum 7D", vec![
-                            Self::log("7D", "popup-susulan-7d",
-                                format!("tap={}", self.seven_late_popups),
-                                format!("tutup_popup:{:.3}", c.score))]);
+                // terbatas, jangan vonis sudah claim. Isi panel bisa
+                // telat tampil, jadi harus stabil dulu.
+                if !self.unproven_gate.observe(true, now_ms, 1_200, 2) {
+                    return self.wait("7D", "Menunggu isi panel 7D tampil");
                 }
+                self.unproven_gate.reset();
                 if self.seven_checks >= 3 {
                     return self.fail("SEVEN_DAY_UNVERIFIED", "7D",
                         format!("new_players_glow:{}", fmt_score(glow)));
@@ -1361,13 +1579,46 @@ impl NewEngine {
             return self.start_gift_box(now_ms, vec![
                 Self::log("7D", "lobby-sesudah-7d", "OK".into(), "evt=7d-verified".into())]);
         }
+        self.unproven_gate.reset();
+        // Panel sempat terlihat, belum terverifikasi, lalu lobby
+        // kembali stabil (mis. sesudah dialog jaringan): buka ulang,
+        // bukan menunggu panel yang sudah tidak ada.
+        if self.seven_back_gate.observe(
+            lobby_evidence && self.seven_panel_seen, now_ms, ICON_RETAP_MS, 3)
+        {
+            if self.seven_checks >= 3 {
+                return self.fail("SEVEN_DAY_UNVERIFIED", "7D",
+                    format!("evt=7d-panel-terputus cek={}", self.seven_checks));
+            }
+            self.seven_back_gate.reset();
+            self.seven_panel_seen = false;
+            self.seven_open_taps = 0;
+        }
+        let icon_settled = self.seven_open_taps == 0
+            || self.seven_opened_ms
+                .map(|at| now_ms.saturating_sub(at) >= ICON_RETAP_MS)
+                .unwrap_or(true);
+        // Popup yang hanya punya OK, sebelum panel 7D terlihat.
+        // Lobby masih terlihat = ikon 7D dicoba dulu, OK hanya bila
+        // ikon tidak merespons. Lobby tertutup sesudah ikon ditekan =
+        // bukan urusan popup: tombol di panel 7D (GO) tidak boleh
+        // sampai dikira OK.
+        let ok_allowed = !self.seven_panel_seen && !panel_evidence
+            && if lobby_evidence {
+                icon_settled && (home7d_u.is_none() || self.seven_open_taps > 0)
+            } else {
+                self.seven_open_taps == 0
+            };
+        let late_ok = if ok_allowed { POPUP_OK.usable(frame) } else { None };
+        if let Some(out) = self.close_late_ok(now_ms, frame, late_ok, "7D",
+            "popup-susulan-7d", "POPUP_DISMISS_TIMEOUT") {
+            return out;
+        }
         if let Some(m) = home7d_u {
-            if !self.seven_panel_seen
-                && (self.seven_open_taps == 0
-                    || self.seven_opened_ms
-                        .map(|at| now_ms.saturating_sub(at) >= 2_400)
-                        .unwrap_or(true))
-            {
+            // Ikon terlihat: jendela "7D tidak ada" mulai dari nol.
+            self.seven_lobby_idle_since_ms = None;
+            self.seven_d7_max = 0.0;
+            if !self.seven_panel_seen && icon_settled {
                 if self.seven_open_taps >= 3 {
                     return self.fail("SEVEN_DAY_OPEN_FAILED", "7D",
                         format!("home_7d:{:.3}", m.score));
@@ -1389,8 +1640,13 @@ impl NewEngine {
             }
             return self.wait("7D", "Menunggu panel 7D terbuka");
         }
-        if (gift_u.is_some() || gacha_u.is_some()) && self.seven_open_taps == 0 {
-            if POPUP_OK.usable(frame).is_some() || panel_evidence {
+        // Berlaku juga bila ikon hilang sesudah ditekan (event habis
+        // di tengah jalan): panel tidak akan pernah muncul.
+        if (gift_u.is_some() || gacha_u.is_some())
+            && !self.seven_panel_seen && icon_settled
+        {
+            // OK yang tidak hilang sesudah jatah tap = bukan popup.
+            if (late_ok.is_some() && self.late_ok_taps < LATE_OK_MAX) || panel_evidence {
                 self.seven_lobby_idle_since_ms = None;
                 self.seven_d7_max = 0.0;
             }
@@ -1405,6 +1661,7 @@ impl NewEngine {
                 // sepanjang jendela: lanjut Gift Box, bukan gagal.
                 let (proven, lobby_ev) = Self::lobby_proven(frame);
                 if proven && self.seven_d7_max < SEVEN_ABSENT_MAX_SCORE {
+                    self.seven_absent = true;
                     self.lobby_gift_point = gift_point;
                     return self.start_gift_box(now_ms, vec![
                         Self::log("7D", "7d-tidak-ada",
@@ -1417,7 +1674,11 @@ impl NewEngine {
                         fmt_score(gift), fmt_score(home7d), self.seven_d7_max));
             }
         }
-        let _ = self.seven_claim_tapped;
+        if !lobby_evidence {
+            if let Some(out) = self.outside_lobby(now_ms, frame, "7D") {
+                return out;
+            }
+        }
         if self.seven_open_taps > 0 && !lobby_evidence {
             if let Some(out) = self.stray_back(now_ms, "7D",
                 "sesudah tap 7D panel/lobby tidak terbukti") {
@@ -1478,6 +1739,31 @@ impl NewEngine {
         self.exit_stray_gate.reset();
     }
 
+    /// Ikon 7D baru muncul sesudah Gift Box (lobby lambat memuat
+    /// ikon): ulangi 7D lalu Gift Box sekali, karena hadiah 7D
+    /// masuk Gift Box. Keadaan tahap mulai bersih, catatan akun
+    /// dibawa.
+    fn repeat_claims(&mut self, now_ms: u64, lobby_ev: String) -> EngineOut {
+        let mut next = NewEngine::new(self.config.clone());
+        next.polls = self.polls;
+        next.last_poll_ms = self.last_poll_ms;
+        next.stage_held_ms = self.stage_held_ms;
+        next.account_started_ms = self.account_started_ms;
+        next.stats = self.stats;
+        next.error_retries = self.error_retries;
+        next.error_next_retry_ms = self.error_next_retry_ms;
+        next.error_last_seen_ms = self.error_last_seen_ms;
+        next.gift_any_accept = self.pending_outcome != Some("empty");
+        next.seven_rechecked = true;
+        *self = next;
+        self.goto(Phase::SevenDay, now_ms);
+        self.out(EngineAction::Wait { wait_ms: POLL_MS }, "7D",
+            "Ikon 7D muncul, 7D dan Gift Box diulang sekali", vec![
+                Self::log("7D", "7d-muncul-lagi",
+                    "Ikon 7D muncul sesudah Gift Box".into(),
+                    format!("evt=7d-muncul-lagi {lobby_ev}"))])
+    }
+
     /// Lobby terbukti = minimal 2 ikon lobby independen.
     fn lobby_proven(frame: &RgbFrame) -> (bool, String) {
         let gift = HOME_GIFTBOX.find(frame);
@@ -1510,6 +1796,11 @@ impl NewEngine {
         if lobby {
             self.exit_stray_gate.reset();
             if self.exit_lobby_gate.observe(true, now_ms, 600, 2) {
+                if self.seven_absent && !self.seven_rechecked
+                    && HOME_7D.usable(frame).is_some()
+                {
+                    return self.repeat_claims(now_ms, lobby_ev);
+                }
                 let outcome = self.pending_outcome.unwrap_or("claimed");
                 return self.begin_stats(now_ms, outcome, vec![
                     Self::log("Gift Box", "kembali-lobby-terbukti",
@@ -1548,19 +1839,21 @@ impl NewEngine {
                 return out;
             }
         }
-        // Layar asing (Shop/menu lain) stabil: Back aman, maks 3.
-        if self.exit_stray_gate.observe(true, now_ms, 1_200, 3) {
+        if let Some(out) = self.outside_lobby(now_ms, frame, "Gift Box") {
             self.exit_stray_gate.reset();
-            if self.exit_backs < 3 {
-                self.exit_backs += 1;
-                return self.out(EngineAction::Back { wait_ms: POST_TAP_MS }, "Gift Box",
-                    "Bukan lobby, kembali Back aman", vec![
-                        Self::log("Gift Box", "layar-nyasar-kembali",
-                            format!("back={}/3", self.exit_backs),
-                            format!("evt=layar-nyasar {lobby_ev}"))]);
-            }
-            return self.fail("GIFTBOX_EXIT_LOST", "Gift Box",
-                format!("back={} {lobby_ev}", self.exit_backs));
+            return out;
+        }
+        // Layar asing (Shop/menu lain) stabil: Back aman, maks 3.
+        // Sesudah itu tetap menunggu: lobby yang lambat dimuat
+        // punya jatah penuh GIFT_EXIT_TIMEOUT_MS.
+        if self.exit_backs < 3 && self.exit_stray_gate.observe(true, now_ms, 1_200, 3) {
+            self.exit_stray_gate.reset();
+            self.exit_backs += 1;
+            return self.out(EngineAction::Back { wait_ms: POST_TAP_MS }, "Gift Box",
+                "Bukan lobby, kembali Back aman", vec![
+                    Self::log("Gift Box", "layar-nyasar-kembali",
+                        format!("back={}/3", self.exit_backs),
+                        format!("evt=layar-nyasar {lobby_ev}"))]);
         }
         self.wait("Gift Box", "Menunggu kembali ke lobby")
     }
@@ -1839,13 +2132,10 @@ impl NewEngine {
             }
             return self.fail("GIFTBOX_CONGRATULATIONS_STUCK", "Gift Box", evidence);
         }
-        if self.gift_reopen {
-            self.gift_reopen = false;
-            self.gift_open_taps += 1;
-            let point = self.lobby_gift_point;
-            return self.tap(point, "Gift Box", "Membuka ulang Gift Box", vec![
-                Self::log("Gift Box", "giftbox-buka-ulang",
-                    format!("tap={}", self.gift_open_taps), evidence)]);
+        // Layar Congratulations hilang: layar berikutnya baru.
+        self.gift_congrats_taps = 0;
+        if gift_open {
+            self.gift_unknown_gate.reset();
         }
         if rewards_u.is_some() && (self.gift_accept_taps > 0 || self.gift_confirmed_ok) {
             self.gift_claim_evidence = true;
@@ -1885,17 +2175,22 @@ impl NewEngine {
                 }
             }
         }
-        if self.gift_confirmed_ok && self.gift_accept_taps > 0 && accept_active {
+        let on_free = |m: Match| free_ads.map(|f| point_in_free_ads(
+            Point::new(m.center_x, m.center_y),
+            Point::new(f.center_x, f.center_y),
+            GIFTBOX_FREE_ADS.width / 2, GIFTBOX_FREE_ADS.height / 2))
+            .unwrap_or(false);
+        let regular = btn_accept_u.filter(|m| !on_free(*m));
+        // Sisa 1 item: tombol Accept All hilang, ACCEPT satuan masih
+        // ada. Di 1.0.25 ini tercatat claimed (Sukses palsu).
+        let single_left = gift_open && accept_u.is_none() && regular.is_some();
+        if self.gift_confirmed_ok && self.gift_accept_taps > 0
+            && (accept_active || single_left)
+        {
             // Log HP 2026-12-21 (23 vonis, 0 akun selesai): sesudah
             // Accept All + OK, Accept All tetap vivid karena item FREE
             // iklan tidak ikut Accept All. Sisa = HANYA FREE iklan
             // (FREE terbukti, ACCEPT biasa tidak ada) = claim beres.
-            let on_free = |m: Match| free_ads.map(|f| point_in_free_ads(
-                Point::new(m.center_x, m.center_y),
-                Point::new(f.center_x, f.center_y),
-                GIFTBOX_FREE_ADS.width / 2, GIFTBOX_FREE_ADS.height / 2))
-                .unwrap_or(false);
-            let regular = btn_accept_u.filter(|m| !on_free(*m));
             let free_only = free_ads.is_some() && regular.is_none();
             let free_only_stable =
                 self.gift_free_only_gate.observe(free_only, now_ms, 900, 2);
@@ -2114,44 +2409,78 @@ impl NewEngine {
             }
             return self.wait("Gift Box", "Menunggu dialog reward Gift Box");
         }
-        if let Some(c) = close_u {
-            if !gift_open
-                && self.gift_accept_taps == 0 && !self.gift_confirmed_ok
-            {
-                if self.gift_banner_dismissals < 2 {
-                    self.gift_banner_dismissals += 1;
-                    self.gift_reopen = true;
-                    return self.tap(Point::new(c.center_x, c.center_y), "Gift Box",
-                        "Popup menghalangi Gift Box, menutup popup", vec![
-                            Self::log("Gift Box", "popup-sesudah-lobby",
-                                format!("tutup={}/2", self.gift_banner_dismissals), evidence)]);
+        let icon_settled = self.gift_opened_ms
+            .map(|at| now_ms.saturating_sub(at) >= ICON_RETAP_MS)
+            .unwrap_or(true);
+        if !gift_open && self.gift_accept_taps == 0 && !self.gift_confirmed_ok {
+            // Popup menghalangi: X dulu, lalu popup yang hanya punya
+            // OK (hanya bila ikon Gift Box tidak merespons). Gift Box
+            // dibuka ulang dari ikon yang terbukti di bawah, tidak
+            // pernah dari koordinat selama tertutup.
+            if let Some(c) = close_u {
+                if !self.unproven_gate.observe(true, now_ms, 1_200, 2) {
+                    return self.wait("Gift Box", "Menunggu isi Gift Box tampil");
                 }
-                return self.fail("GIFTBOX_POPUP_BLOCKED", "Gift Box", evidence);
+                return self.close_late_popup(now_ms, c, "Gift Box",
+                    "popup-sesudah-lobby", "GIFTBOX_POPUP_BLOCKED", evidence);
+            }
+            self.unproven_gate.reset();
+            if let Some(out) = self.close_late_ok(now_ms, frame,
+                ok_u.filter(|_| icon_settled), "Gift Box",
+                "popup-sesudah-lobby", "GIFTBOX_POPUP_BLOCKED") {
+                return out;
+            }
+        }
+        let (mut lobby_visible, mut icon) = (false, None);
+        if !gift_open && close_u.is_none() {
+            // Ikon Gift Box bisa di bawah threshold (badge NEW):
+            // titik lobby terakhir dipakai hanya bila >=2 ikon lobby
+            // lain terbukti.
+            icon = HOME_GIFTBOX.usable(frame)
+                .map(|m| (Point::new(m.center_x, m.center_y), format!("home_giftbox:{:.3}", m.score)));
+            if icon.is_none() {
+                let (proven, lobby_ev) = Self::lobby_proven(frame);
+                if proven {
+                    icon = Some((self.lobby_gift_point, lobby_ev));
+                }
+            }
+            lobby_visible = icon.is_some()
+                || HOME_SHOP.usable(frame).is_some()
+                || HOME_7D.usable(frame).is_some()
+                || HOME_GACHA.usable(frame).is_some();
+            if !lobby_visible {
+                if let Some(out) = self.outside_lobby(now_ms, frame, "Gift Box") {
+                    return out;
+                }
             }
         }
         if self.gift_confirmed_ok {
+            // Layar tanpa bukti sesudah OK bisa cuma transisi: bukan
+            // bukti claim berhasil. Panel yang kembali dinilai di
+            // atas; 3 dtk tanpa panel = panel memang sudah tertutup.
+            if !self.gift_unknown_gate.observe(true, now_ms, 3_000, 3) {
+                return self.wait("Gift Box", "Menunggu layar sesudah OK");
+            }
             let logs = vec![Self::log("Gift Box", "giftbox-selesai",
                 "outcome=claimed".into(), evidence)];
             return self.gift_done("claimed", logs);
         }
-        // Lobby terbukti tapi Gift Box belum terbuka (mis. sesudah
-        // Back dari layar nyasar): buka lagi terbatas dari ikon
-        // yang terbukti, bukan titik geometri buta.
+        // Lobby terbukti tapi Gift Box belum terbuka (tap tidak
+        // ditangkap game, popup baru ditutup, atau sesudah Back):
+        // buka lagi, maks 3 tap dengan jeda supaya tidak habis
+        // selagi game masih memuat.
         if !gift_open && self.gift_accept_taps == 0 {
-            if let Some(m) = HOME_GIFTBOX.usable(frame) {
-                if self.gift_open_taps < 3 {
+            if let Some((point, icon_ev)) = icon {
+                if self.gift_open_taps < 3 && icon_settled {
                     self.gift_open_taps += 1;
+                    self.gift_opened_ms = Some(now_ms);
                     self.stray_gate.reset();
-                    return self.tap(Point::new(m.center_x, m.center_y),
+                    return self.tap(point,
                         "Gift Box", "Membuka Gift Box dari lobby", vec![
                             Self::log("Gift Box", "giftbox-buka",
-                                format!("tap={}", self.gift_open_taps),
-                                format!("home_giftbox:{:.3}", m.score))]);
+                                format!("tap={}", self.gift_open_taps), icon_ev)]);
                 }
-            } else if HOME_SHOP.usable(frame).is_none()
-                && HOME_7D.usable(frame).is_none()
-                && HOME_GACHA.usable(frame).is_none()
-            {
+            } else if !lobby_visible {
                 if let Some(out) = self.stray_back(now_ms, "Gift Box",
                     "sesudah tap Gift Box panel/lobby tidak terbukti") {
                     return out;
