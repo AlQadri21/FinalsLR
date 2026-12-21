@@ -573,12 +573,13 @@ fn new_poll_reply(engine: &mut NewEngine, frame: &RgbFrame, now_ms: u64) -> Stri
     lines.join("\n")
 }
 
-/// Perintah root bot dari allowlist core: launch, screencap, tap, swipe, back, stop-game.
+/// Perintah root bot dari allowlist core: launch, wake-screen, screencap, tap, swipe, back, stop-game.
 fn bot_command(action: &str, arg: &str) -> String {
     let nums: Vec<u32> = arg.split(',')
         .filter_map(|p| p.trim().parse().ok()).collect();
     let command = match action {
         "launch" => RootCommand::LaunchGame,
+        "wake-screen" => RootCommand::WakeScreen,
         "screencap" => RootCommand::ScreencapFrame,
         "screencap-png" => RootCommand::Screencap {
             path: "/data/user/0/com.finals.lr.rustshell/files/frame.png".into(),
@@ -698,6 +699,7 @@ mod new_bridge_tests {
         assert_eq!(super::new_stop(), "OK");
         assert!(super::bot_command("tap", "100,200").contains("input tap 100 200"));
         assert!(super::bot_command("screencap", "").contains("frame.raw"));
+        assert!(super::bot_command("wake-screen", "").contains("keyevent 224"));
         assert!(super::bot_command("ngawur", "").starts_with("ERR:"));
     }
 }

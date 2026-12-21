@@ -10,6 +10,9 @@ pub enum RootCommand {
     CheckUid,
     StopGame,
     LaunchGame,
+    /// Nyalakan layar dan geser kunci layar tanpa PIN. HP ber-PIN
+    /// tetap terkunci: PIN tidak pernah dilewati.
+    WakeScreen,
     Tap { x: u32, y: u32 },
     Swipe { x1: u32, y1: u32, x2: u32, y2: u32, ms: u32 },
     Back,
@@ -105,6 +108,7 @@ impl RootCommand {
             RootCommand::LaunchGame => {
                 format!("am start -n {GAME_PACKAGE}/.LineRangersAdr")
             }
+            RootCommand::WakeScreen => "input keyevent 224; wm dismiss-keyguard".into(),
             RootCommand::Tap { x, y } => format!("input tap {x} {y}"),
             RootCommand::Swipe { x1, y1, x2, y2, ms } => {
                 format!("input swipe {x1} {y1} {x2} {y2} {ms}")
@@ -428,6 +432,9 @@ mod tests {
     fn allowlist_and_path_safety() {
         assert_eq!(RootCommand::StopGame.to_shell().unwrap(),
             "am force-stop com.linecorp.LGRGS");
+        // Hanya menyalakan layar dan membuka kunci tanpa PIN.
+        assert_eq!(RootCommand::WakeScreen.to_shell().unwrap(),
+            "input keyevent 224; wm dismiss-keyguard");
         assert!(RootCommand::HashFile { path: "/data/x; rm -rf /".into() }
             .to_shell().is_err());
         assert!(RootCommand::CopyFile {
