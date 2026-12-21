@@ -1,5 +1,50 @@
 # CHANGELOG FinalsLR Rust
 
+## 1.0.26-rust (versionCode 31) — 2026-12-21
+
+- packVersion: tidak berubah (template sama)
+- Rincian tiap kebocoran dan buktinya: `docs/AUDIT-2026-12-21-KEBOCORAN.md`
+  (A1-A16 mesin, B1-B15 batch).
+
+### Update/Fitur
+- Hasil 7D per akun (diklaim / sudah diklaim / tidak ada) di ringkasan dan log, jumlah "7D tidak ada", dan 1 screenshot lobby per batch (`lobby-*.jpg`, ikut zip log).
+- 3 akun beruntun gagal kode sama: jeda 10 lalu 20 menit dan lanjut, kali ketiga baru berhenti. Kerusakan di HP/app (root, screenshot, tap, swap) tetap langsung berhenti.
+- Layar HP dinyalakan sebelum game dibuka dan dijaga menyala selama batch (izin baru `WAKE_LOCK`). PIN/pola tidak pernah dilewati.
+- "Run terakhir" ditulis sejak batch mulai. Kalau aplikasi tertutup di tengah jalan, kartu NEW menulis "belum sampai selesai".
+
+### Perbaikan
+- 7D: sesudah Gift Box, ikon 7D dicek sekali lagi; kalau muncul, 7D + Gift Box diulang sekali.
+- 7D: ikon hilang sesudah ditekan = cek lobby lagi (9 dtk), tidak menunggu 60 dtk. Akun tidak pernah ditandai permanen "tidak punya 7D".
+- Popup yang cuma punya OK di 7D / sebelum Gift Box ditekan (maks 3x, tidak pernah bila ada CANCEL).
+- Terlempar ke layar login di tengah 7D/Gift Box = `SESSION_DROPPED`; game crash = `GAME_CLOSED` (±8 dtk, dulu sampai 5 menit). Dua-duanya dibuka ulang sekali.
+- Login yang gagal diulang paling cepat 10 menit kemudian.
+- `ERROR_NETWORK` sesudah restart game ikut jeda jaringan; jatah jeda mulai ulang tiap ada akun selesai.
+- Akun lewat batas waktu dibuka maks 2x, dulu 4x (48 menit).
+- Swap gagal diulang sekali di akhir batch, kecuali keadaan profil tidak aman.
+- Loading atau dialog jaringan di tengah tahap tidak memakan jatah waktu tahap (maks 150 dtk per akun).
+- Pulang dari Gift Box ditunggu penuh 25 dtk, tetap maks 3 Back.
+- Semua kode gagal NEW punya penjelasan di aplikasi.
+
+### Bug yang diperbaiki
+- "Tidak diproses" menyebut nama akun yang salah bila urutan run berubah.
+- Popup X susulan sebelum 7D dibuka membuat ikon 7D tidak pernah ditekan.
+- "Sukses" palsu Gift Box: layar kosong sesaat dianggap claim, atau Accept All menyisakan item ber-ACCEPT.
+- Tahap Catat bisa menggagalkan akun yang claim-nya sudah beres.
+- Dialog keluar game yang macet ditekan CANCEL ratusan kali; kini maks 8x lalu `END_GAME_STUCK`.
+- Satu error Java menutup aplikasi dan seluruh batch; kini hanya akun itu yang gagal (`BOT_ERROR`).
+- Tombol Stop di overlay tersembunyi selama jeda bila akun terakhir gagal di Terms.
+- Jam HP berubah ikut menggeser jeda dan batas waktu.
+- Ringkasan: akun "Anya" menghapus baris "Anya 2"; batch yang kena batas 6 jam ditulis "NEW selesai".
+- Tombol Back di tahap mana pun dicatat "Keluar menu gacha tanpa pull".
+
+### Diketahui/belum teruji
+- **Belum diuji di HP.** Lulus di komputer: 157 unit + 27 kebocoran + 2 replay, bridge 6, simulasi batch 31 skenario (`android-shell/tests/batch/run.sh`), dan semua Java terkompilasi terhadap Android 15.
+- APK belum dibuild: butuh NDK + keystore permanen di PC James.
+- Template tombol OK (`popup_ok`) belum pernah dicek terhadap screenshot lobby asli. Pengaman: selama lobby terlihat, OK hanya ditekan bila ikon tidak merespons.
+- HP yang sudah terkunci PIN/pola tetap tidak bisa dibuka bot. Untuk jadwal, pakai kunci layar Geser atau tanpa kunci.
+- 4 usulan menunggu keputusan James (dokumen audit bagian D). REROLL tidak diaudit.
+- Ada di branch `claude/happy-albattani-bxaqke`, belum merge. Tidak ada OTA.
+
 ## 1.0.25-rust (versionCode 30) — 2026-12-21
 
 - packVersion: tidak berubah (template sama)

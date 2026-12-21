@@ -49,6 +49,7 @@ export PATH=$HOME/.cargo/bin:$PATH
 cd FinalsLR-Rust
 cargo test --release
 cd android-shell/bridge && cargo test --release
+../tests/batch/run.sh   # simulasi batch NEW, JDK saja
 cd ../.. && android-shell/build-apk.sh
 python3 tools/make_server_zip.py
 ```

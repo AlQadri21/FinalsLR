@@ -1,5 +1,7 @@
-# Audit kebocoran alur NEW + rencana 1.0.26
+# Audit kebocoran alur NEW + perbaikan 1.0.26
 
+- Status: A1-A16 dan B1-B15 sudah diperbaiki di 1.0.26-rust. Belum
+  dites di HP. Bagian D menunggu keputusan James.
 - Dasar: 1.0.25-rust (commit 3d0993f). Disetujui James 2026-12-21: 7
   perbaikan awal ("Perbaiki bocor dulu") + audit kebocoran lain.
 - Kebocoran = akun gagal, terlewat, atau tercatat "Sukses" padahal
@@ -28,14 +30,14 @@
 | A15 | Dialog "end the game" yang macet ditekan 720x | 12 menit terbuang | Maks 8 CANCEL, lalu `END_GAME_STUCK` |
 | A16 | Panel 7D / Gift Box yang X-nya tampil lebih dulu daripada isinya langsung ditutup | Dibuka-tutup sampai gagal | Tunggu isi panel 1,2 dtk dulu |
 
-## B. Batch dan app (`NewBot.java`, tes di `android-shell/tests/batch`)
+## B. Batch dan app (`NewBot.java`, tes: `android-shell/tests/batch/run.sh`)
 
 | # | Kebocoran di 1.0.25 | Perbaikan |
 |---|---|---|
-| B1 | 3 akun beruntun gagal kode sama = batch mati, akun "dijadwalkan ulang" tidak pernah diulang | Jeda 10 lalu 20 menit dan lanjut; ketiga kali baru berhenti. Kode kerusakan HP/app tetap langsung berhenti |
+| B1 | 3 akun beruntun gagal kode sama = batch mati, akun "dijadwalkan ulang" tidak pernah diulang | Jeda 10 lalu 20 menit dan lanjut; ketiga kali baru berhenti. Kode kerusakan HP/app tetap langsung berhenti. Tombol Stop tetap terlihat selama jeda |
 | B2 | Login ditolak diulang terlalu cepat pada batch kecil | Jarak minimal 10 menit sebelum putaran ulang (log HP: ulangan 10-25 menit kemudian yang berhasil) |
 | B3 | `ERROR_NETWORK` sesudah restart di tempat tidak dapat jeda | Masuk jeda jaringan yang sama |
-| B4 | Jatah jeda jaringan dihitung per batch | Mulai ulang sesudah ada akun yang selesai |
+| B4 | Jatah jeda jaringan dihitung per batch | Mulai ulang sesudah ada akun yang selesai (berlaku juga untuk jeda B1) |
 | B5 | "Tidak diproses" menyebut nama akun yang salah | Nama dari antrean yang benar-benar dijalankan |
 | B6 | Swap gagal tidak pernah diulang | 1x di putaran ulang, kecuali keadaan profil tidak aman |
 | B7 | Akun macet bisa makan 4 x 12 menit | Kode batas waktu tidak restart di tempat, langsung putaran ulang |
@@ -45,6 +47,8 @@
 | B11 | App ditutup Android di tengah batch tidak berjejak | "Run terakhir" ditulis saat mulai |
 | B12 | Hasil 7D tidak terlihat | Hasil 7D per akun, jumlah "7D tidak ada", 1 screenshot lobby per batch |
 | B13 | Kode gagal tanpa penjelasan; log Back selalu "Keluar menu gacha" | Penjelasan ditambah, log dari mesin saja |
+| B14 | Satu error Java di tengah akun menutup aplikasi, sisa batch hilang | Hanya akun itu yang gagal (`BOT_ERROR`), batch lanjut |
+| B15 | Ringkasan: "Anya" menghapus baris "Anya 2"; batch kena batas 6 jam ditulis "NEW selesai" | Baris per nama persis; "NEW selesai sebagian" bila ada yang tidak diproses |
 
 ## C. Tidak diubah
 
@@ -63,10 +67,11 @@
 4. Level akun turun dari catatan terakhir: beri peringatan (tanda
    profil salah / akun ter-reset).
 
-## E. Urutan kerja
+## E. Bukti
 
-1. Mesin A1-A16: tes gagal dulu, lalu kode, lalu seluruh tes.
-2. Batch B1-B13: simulasi gagal dulu, lalu kode, lalu kompilasi semua
-   Java terhadap android-35.
-3. Versi 1.0.26 (31), CHANGELOG, HANDOFF, push ke branch terpisah.
-4. Tes HP oleh James: `docs/PANDUAN-TES-HP.md`.
+- Mesin: 27 tes `tests/kebocoran.rs`; 23 di antaranya gagal di mesin
+  1.0.25, 4 lainnya penjaga supaya perbaikan tidak kebablasan.
+- Batch: 31 skenario memakai `NewBot.java` asli, HP tiruan, dan jam
+  virtual. Tiap perbaikan dirusak satu per satu untuk memastikan
+  tesnya menangkap.
+- Sisa: tes HP oleh James, urutannya di `docs/PANDUAN-TES-HP.md`.

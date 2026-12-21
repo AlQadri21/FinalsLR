@@ -1,5 +1,26 @@
 # Panduan tes HP FinalsLR Rust
 
+## Tes 1.0.26-rust (2026-12-21)
+
+Kirim zip log sesudah tiap langkah yang hasilnya beda.
+
+1. **2-3 akun diawasi**, termasuk Anya atau Cony-4 (yang ikon 7D-nya
+   tidak terdeteksi). Ringkasan harus menulis hasil 7D per akun. Buka
+   Lainnya > Log > `lobby-...-7d-tidak-ada.jpg`: ikon 7D memang tidak
+   ada? Kalau ternyata ada, kirim screenshot itu (template meleset).
+2. **Popup susulan**: kalau ada popup muncul saat 7D/Gift Box, log
+   `popup-susulan-7d` / `popup-sesudah-lobby` harus maks 3x untuk popup
+   OK yang sama. Bot menekan OK padahal tidak ada popup = Stop, kirim log.
+3. **Game mati**: saat bot di 7D, tutup paksa game lewat Info aplikasi.
+   Dalam ±10 dtk log menulis `GAME_CLOSED`, lalu game dibuka ulang sekali.
+4. **Layar**: kunci layar Geser / tanpa kunci, jadwal 2 menit lagi,
+   matikan layar. Layar harus menyala sendiri dan bot jalan.
+5. **Jeda jaringan**: matikan WiFi dan data saat bot di lobby. Log
+   menulis jeda 2 menit, layar tetap menyala (boleh redup), tombol Stop
+   terlihat dan bekerja. Nyalakan lagi: akun yang sama diulang.
+6. **Run terakhir**: begitu batch mulai, kartu NEW menulis "belum sampai
+   selesai", lalu berganti ringkasan saat batch selesai.
+
 ## Tes 1.0.10-rust (2026-12-20)
 
 1. Install APK menimpa shell, versi 1.0.10-rust. Buka tab
