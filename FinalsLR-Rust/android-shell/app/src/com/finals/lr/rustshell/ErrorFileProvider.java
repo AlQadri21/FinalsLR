@@ -36,11 +36,13 @@ public final class ErrorFileProvider extends ContentProvider {
     }
 
     /** Satu aturan untuk daftar, Hapus log, zip, dan provider:
-     *  error-*.png, gift-*.jpg (bukti Gift Box), stats-*.png. */
+     *  error-*.png, gift-*.jpg (bukti Gift Box), lobby-*.jpg
+     *  (lobby tanpa 7D), stats-*.png. */
     static boolean isEvidenceFile(String name) {
         return name != null && !name.contains("/") && !name.contains("..")
                 && ((name.startsWith("error-") && name.endsWith(".png"))
                 || (name.startsWith("gift-") && name.endsWith(".jpg"))
+                || (name.startsWith("lobby-") && name.endsWith(".jpg"))
                 || (name.startsWith("stats-") && name.endsWith(".png")));
     }
 
